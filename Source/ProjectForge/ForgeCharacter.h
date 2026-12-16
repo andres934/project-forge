@@ -265,6 +265,7 @@ private:
 	forge::AttackAction CurrentAttack;
 	float AttackElapsed = 0.f;
 	float CurrentLungeSpeed = 0.f;
+	TWeakObjectPtr<AActor> CounterTarget;  // Enemigo esquivado a la perfección: destino del acercamiento
 	bool bHitDone = false;
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;

@@ -146,15 +146,19 @@ void AForgeCharacter::FaceAttackTarget()
 
 AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 {
-	if (AActor* Locked = LockedTarget.Get())
+	auto InRange = [this, Range](const AActor* Actor)
 	{
-		return FVector::Dist2D(Locked->GetActorLocation(), GetActorLocation()) <= Range ? Locked : nullptr;
+		return Actor && FVector::Dist2D(Actor->GetActorLocation(), GetActorLocation()) <= Range;
+	};
+	// 1) El objetivo fijado; 2) el enemigo cuya embestida se esquivó a la perfección;
+	// 3) el más cercano en cualquier dirección (tras esquivar de lado o hacia atrás nunca queda delante).
+	if (InRange(LockedTarget.Get()))
+	{
+		return LockedTarget.Get();
 	}
-	// Sin fijar: el objetivo más cercano por delante de la cámara o del movimiento.
-	FVector Want = GetLastMovementInputVector().GetSafeNormal2D();
-	if (Want.IsNearlyZero())
+	if (InRange(CounterTarget.Get()))
 	{
-		Want = FollowCamera->GetForwardVector().GetSafeNormal2D();
+		return CounterTarget.Get();
 	}
 	AActor* Best = nullptr;
 	double BestDist = Range;
@@ -162,9 +166,8 @@ AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 	UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("Fijable"), Tagged);
 	for (AActor* Candidate : Tagged)
 	{
-		const FVector To = Candidate->GetActorLocation() - GetActorLocation();
-		const double Dist = To.Size2D();
-		if (Dist < BestDist && (To.GetSafeNormal2D() | Want) > 0.3f)
+		const double Dist = FVector::Dist2D(Candidate->GetActorLocation(), GetActorLocation());
+		if (Dist < BestDist)
 		{
 			BestDist = Dist;
 			Best = Candidate;
@@ -193,7 +196,10 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance;
 			CurrentLungeSpeed = FMath::Max(LungeSpeed, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
+			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
+			GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
 		}
+		CounterTarget.Reset();
 	}
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;

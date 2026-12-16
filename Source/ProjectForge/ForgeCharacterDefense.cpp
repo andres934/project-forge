@@ -188,6 +188,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AT
 		break;
 	case forge::DefenseResult::PerfectDodge:
 		ShowFloatingText(TextAt, TEXT("ESQUIVA PERFECTA"), FLinearColor(0.3f, 1.f, 0.3f), 2.f);
+		CounterTarget = From;
 		break;
 	case forge::DefenseResult::Missed:
 		break;
