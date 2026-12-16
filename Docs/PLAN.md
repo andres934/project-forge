@@ -20,7 +20,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 |---|---|---|
 | 0 | Proyecto, repositorio, compilación en Windows, mapa gris | Hecho |
 | 1 | Núcleo de reglas (XP, curvas, atributos) y simulador de ritmo | Hecho |
-| 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | Compilado y zona creada; en prueba con Paola |
+| 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | Hecho (aprobado por Paola el 16 dic) |
 | 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | |
 | 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables | |
 | 5 | Primer combate real: IA, muerte con bolsa recuperable | |
@@ -36,3 +36,8 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 
 Los assets de Epic (maniquí, animaciones de plantilla) **no se suben** al repositorio, que es público.
 Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
+
+## Pendientes para el hito 15 (arte y animación)
+
+- Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
+- Animaciones de esquiva por clase de peso (dash, rodada, salto corto) y de escalada; ahora usan la locomoción.
