@@ -3,6 +3,9 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "ForgeCharacter.h"
+#include "TargetDummy.h"
+
+#include "forge/Experience.h"
 
 void AForgeHUD::DrawBar(float X, float Y, float Width, float Fraction, const FLinearColor& Color, const FString& Label)
 {
@@ -46,6 +49,28 @@ void AForgeHUD::DrawHUD()
 				 Progression.xp(forge::Skill::Endurance), Hero->IsInvulnerable() ? TEXT("   |   INVULNERABLE") : TEXT("")),
 		FLinearColor::White, X, Y, GEngine->GetSmallFont());
 
+	const float Charge = Hero->GetChargeFraction();
+	if (Charge > 0.f)
+	{
+		DrawBar(Canvas->ClipX * 0.5f - 100.f, Canvas->ClipY * 0.65f, 200.f, Charge,
+			Charge >= 1.f ? FLinearColor(1.f, 0.4f, 0.1f) : FLinearColor(1.f, 0.8f, 0.3f), TEXT("Carga"));
+	}
+	if (!Hero->GetCurrentAttackName().IsEmpty())
+	{
+		DrawText(Hero->GetCurrentAttackName(), FLinearColor::White, Canvas->ClipX * 0.5f - 50.f, Canvas->ClipY * 0.7f, GEngine->GetSmallFont());
+	}
+
+	DrawTargetInfo(Hero);
+	DrawDamageNumbers();
+	if (Hero->IsPanelVisible())
+	{
+		DrawPanel(Hero);
+	}
+	else
+	{
+		DrawText(TEXT("F10: panel de pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 170.f, 20.f, GEngine->GetSmallFont());
+	}
+
 	if (Hero->IsClimbableAhead())
 	{
 		DrawText(TEXT("Pared escalable: salta hacia ella (Espacio) para agarrarte"), FLinearColor(0.6f, 0.9f, 1.f),
@@ -59,7 +84,114 @@ void AForgeHUD::DrawHUD()
 		{
 			DrawRect(FLinearColor(1.f, 0.85f, 0.2f), Screen.X - 6.f, Screen.Y - 6.f, 12.f, 12.f);
 		}
-		DrawText(FString::Printf(TEXT("Objetivo: %s"), *Target->GetActorNameOrLabel()), FLinearColor(1.f, 0.85f, 0.2f),
-			Canvas->ClipX * 0.5f - 60.f, 40.f, GEngine->GetSmallFont());
 	}
+}
+
+void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard)
+{
+	FDamageNumber Number;
+	Number.Location = WorldLocation + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 0.f);
+	Number.Text = FString::Printf(TEXT("%.0f%s"), Damage, bFinisher ? TEXT("  REMATE") : (bCritical ? TEXT("!") : TEXT("")));
+	Number.Color = bFinisher ? FLinearColor(1.f, 0.3f, 0.1f) : (bCritical ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor::White);
+	Number.Scale = bFinisher ? 2.0f : (bCritical ? 1.5f : 1.1f);
+	Number.SpawnTime = GetWorld()->GetRealTimeSeconds();
+	DamageNumbers.Add(Number);
+	if (bBrokeGuard)
+	{
+		FDamageNumber Broken = Number;
+		Broken.Text = TEXT("RUPTURA");
+		Broken.Color = FLinearColor(0.4f, 0.8f, 1.f);
+		Broken.Scale = 1.6f;
+		Broken.Location += FVector(0.f, 0.f, 50.f);
+		DamageNumbers.Add(Broken);
+	}
+}
+
+void AForgeHUD::DrawDamageNumbers()
+{
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const double Lifetime = 1.0;
+	DamageNumbers.RemoveAll([Now, Lifetime](const FDamageNumber& N) { return Now - N.SpawnTime > Lifetime; });
+	for (const FDamageNumber& N : DamageNumbers)
+	{
+		const float Age = static_cast<float>(Now - N.SpawnTime);
+		FVector2D Screen;
+		if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(N.Location + FVector(0.f, 0.f, Age * 80.f), Screen))
+		{
+			continue;
+		}
+		FLinearColor Color = N.Color;
+		Color.A = 1.f - Age / static_cast<float>(Lifetime);
+		DrawText(N.Text, Color, Screen.X, Screen.Y, GEngine->GetMediumFont(), N.Scale);
+	}
+}
+
+void AForgeHUD::DrawTargetInfo(const AForgeCharacter* Hero)
+{
+	// Barras pequeñas de vida y ruptura del enemigo fijado o del último golpeado (13.2).
+	const ATargetDummy* Dummy = Cast<ATargetDummy>(Hero->GetLockedTarget());
+	if (!Dummy)
+	{
+		Dummy = Hero->GetLastHitTarget();
+	}
+	if (!Dummy)
+	{
+		return;
+	}
+	FVector2D Screen;
+	if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Dummy->GetActorLocation() + FVector(0.f, 0.f, 150.f), Screen))
+	{
+		return;
+	}
+	const forge::BreakMeter& Break = Dummy->GetBreak();
+	const float W = 120.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - W * 0.5f - 2.f, Screen.Y - 2.f, W + 4.f, 20.f);
+	DrawRect(FLinearColor(0.75f, 0.1f, 0.1f), Screen.X - W * 0.5f, Screen.Y, W * static_cast<float>(Dummy->GetHealth() / Dummy->GetMaxHealth()), 8.f);
+	const FLinearColor BreakColor = Break.vulnerable() ? FLinearColor(0.4f, 0.8f, 1.f) : FLinearColor(0.9f, 0.9f, 0.9f);
+	DrawRect(BreakColor, Screen.X - W * 0.5f, Screen.Y + 10.f, W * static_cast<float>(Break.vulnerable() ? 1.0 : Break.fraction()), 6.f);
+	DrawText(FString::Printf(TEXT("Nv %d"), Dummy->GetLevel()), FLinearColor::White, Screen.X - W * 0.5f, Screen.Y - 16.f, GEngine->GetSmallFont());
+	if (Break.vulnerable())
+	{
+		DrawText(TEXT("VULNERABLE: remata"), FLinearColor(0.4f, 0.8f, 1.f), Screen.X - 55.f, Screen.Y + 20.f, GEngine->GetSmallFont());
+	}
+}
+
+void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
+{
+	const forge::Progression& P = Hero->GetProgression();
+	float X = Canvas->ClipX - 430.f;
+	float Y = 20.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 470.f);
+	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
+	{
+		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
+		Y += 16.f;
+	};
+	Line(TEXT("PANEL DE PRUEBAS (F10)"), FLinearColor(1.f, 0.85f, 0.2f));
+	Line(FString::Printf(TEXT("Perfil de XP: %s   |   Nivel de combate: %.1f"),
+		UTF8_TO_TCHAR(forge::profileName(P.config().profile)), forge::combatLevel(P)));
+	Line(FString::Printf(TEXT("Dano por golpe base: %.1f   |   Nivel total: %d"), Hero->GetMeleeDamage(), P.totalLevel()));
+	Y += 6.f;
+	for (std::size_t i = 0; i < forge::kSkillCount; ++i)
+	{
+		const forge::Skill Skill = static_cast<forge::Skill>(i);
+		if (!forge::isInMvp1(Skill))
+		{
+			continue;
+		}
+		const int Level = P.level(Skill);
+		const forge::CurveConfig& Curve = P.config().curves[i];
+		const double From = forge::xpForLevel(Curve, Level);
+		const double To = forge::xpForLevel(Curve, FMath::Min(Level + 1, Curve.maxLevel));
+		const double Frac = To > From ? (P.xp(Skill) - From) / (To - From) : 1.0;
+		Line(FString::Printf(TEXT("%-22s Nv %2d  (%3.0f %% al siguiente, %.0f XP)"), UTF8_TO_TCHAR(forge::skillName(Skill)), Level, Frac * 100.0, P.xp(Skill)));
+	}
+	Y += 6.f;
+	const forge::MetricsLog& M = Hero->GetMetrics();
+	Line(FString::Printf(TEXT("Sesion: %d golpes, %.0f de dano, %d remates, %d esquivas"), M.count("golpe"), M.sum("golpe", "dano"),
+		static_cast<int>(M.sum("golpe", "remate")), M.count("esquiva")));
+	Y += 6.f;
+	Line(TEXT("Consola (tecla º): ForgeNivel Ataque 30 | ForgePerfil x5"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgePeso 12 (clase media) | ForgeExportar"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("Las metricas se guardan solas en Saved/Metricas al salir."), FLinearColor(0.7f, 0.9f, 1.f));
 }

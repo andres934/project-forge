@@ -21,7 +21,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 0 | Proyecto, repositorio, compilación en Windows, mapa gris | Hecho |
 | 1 | Núcleo de reglas (XP, curvas, atributos) y simulador de ritmo | Hecho |
 | 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | Hecho (aprobado por Paola el 16 dic) |
-| 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | |
+| 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | Código subido; falta compilar en Windows |
 | 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables | |
 | 5 | Primer combate real: IA, muerte con bolsa recuperable | |
 | 6 | Espada modular y habilidades | |

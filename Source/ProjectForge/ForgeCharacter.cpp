@@ -1,6 +1,8 @@
 #include "ForgeCharacter.h"
 
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequence.h"
+#include "TargetDummy.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -93,6 +95,26 @@ void AForgeCharacter::BeginPlay()
 	StaminaModel = forge::Stamina(MaxStamina.value(), Regen.value());
 	Health = GetMaxHealth();
 	UpdateSpeed();
+
+	BaseSocketOffset = CameraBoom->SocketOffset;
+	Combo.setMoveset(&Moveset);
+	for (const FSoftObjectPath& Path : ComboAnimPaths)
+	{
+		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
+	}
+	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
+	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
+	Metrics.setSessionInfo("hito3", forge::profileName(ProgressionModel.config().profile));
+}
+
+void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Cada sesión de prueba deja sus métricas en Saved/Metricas sin tener que pedirlo.
+	if (Metrics.events().size() > 0)
+	{
+		ExportMetrics();
+	}
+	Super::EndPlay(Reason);
 }
 
 double AForgeCharacter::GetMaxHealth() const
@@ -114,6 +136,7 @@ FString AForgeCharacter::GetMoveStateName() const
 	case EForgeMoveState::Dodging: return TEXT("Esquivando");
 	case EForgeMoveState::Climbing: return TEXT("Escalando");
 	case EForgeMoveState::Exhausted: return TEXT("Agotado: solo caminar");
+	case EForgeMoveState::Attacking: return TEXT("Atacando");
 	}
 	return TEXT("?");
 }
@@ -135,6 +158,8 @@ void AForgeCharacter::BuildInput()
 	ShiftAction = MakeAction(TEXT("IA_EsquivaSprint"), EInputActionValueType::Boolean);
 	LockOnAction = MakeAction(TEXT("IA_Fijar"), EInputActionValueType::Boolean);
 	SwitchTargetAction = MakeAction(TEXT("IA_CambiarObjetivo"), EInputActionValueType::Axis1D);
+	AttackInputAction = MakeAction(TEXT("IA_Atacar"), EInputActionValueType::Boolean);
+	PanelAction = MakeAction(TEXT("IA_PanelPruebas"), EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Juego"));
 
@@ -162,6 +187,8 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(LockOnAction, EKeys::MiddleMouseButton);
 	MappingContext->MapKey(LockOnAction, EKeys::Tab);
 	MappingContext->MapKey(SwitchTargetAction, EKeys::MouseWheelAxis);
+	MappingContext->MapKey(AttackInputAction, EKeys::LeftMouseButton);
+	MappingContext->MapKey(PanelAction, EKeys::F10);
 }
 
 void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -188,13 +215,17 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(ShiftAction, ETriggerEvent::Completed, this, &AForgeCharacter::ShiftReleased);
 		Input->BindAction(LockOnAction, ETriggerEvent::Started, this, &AForgeCharacter::ToggleLockOn);
 		Input->BindAction(SwitchTargetAction, ETriggerEvent::Triggered, this, &AForgeCharacter::SwitchTarget);
+		Input->BindAction(AttackInputAction, ETriggerEvent::Started, this, &AForgeCharacter::AttackPressed);
+		Input->BindAction(AttackInputAction, ETriggerEvent::Completed, this, &AForgeCharacter::AttackReleased);
+		Input->BindAction(PanelAction, ETriggerEvent::Started, this, &AForgeCharacter::TogglePanel);
 	}
 }
 
 void AForgeCharacter::Move(const FInputActionValue& Value)
 {
 	MoveInput = Value.Get<FVector2D>();
-	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging || !Controller)
+	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
+		MoveState == EForgeMoveState::Attacking || !Controller)
 	{
 		return;
 	}
@@ -226,7 +257,7 @@ void AForgeCharacter::JumpPressed()
 		}
 		return;
 	}
-	if (MoveState == EForgeMoveState::Dodging)
+	if (MoveState == EForgeMoveState::Dodging || MoveState == EForgeMoveState::Attacking)
 	{
 		return;
 	}
@@ -283,11 +314,23 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	FHitResult Probe;
 	bClimbableAhead = MoveState != EForgeMoveState::Climbing && FindClimbSurface(Probe);
 
+	UpdateHitstop();
+	UpdateCameraShake(DeltaSeconds);
+	Combo.tick(DeltaSeconds);
+	if (bAttackHeld)
+	{
+		AttackHeldTime += DeltaSeconds;
+	}
+
 	switch (MoveState)
 	{
 	case EForgeMoveState::Dodging: UpdateDodge(DeltaSeconds); break;
 	case EForgeMoveState::Climbing: UpdateClimb(DeltaSeconds); break;
-	default: UpdateSprint(DeltaSeconds); break;
+	case EForgeMoveState::Attacking: UpdateAttack(DeltaSeconds); break;
+	default:
+		UpdateSprint(DeltaSeconds);
+		UpdateSpeed();
+		break;
 	}
 
 	StaminaModel.tick(DeltaSeconds, false);
@@ -329,6 +372,10 @@ void AForgeCharacter::UpdateSpeed()
 	{
 		Speed = SprintSpeed;
 	}
+	if (bAttackHeld && AttackHeldTime >= Moveset.charge.minHold)
+	{
+		Speed = WalkSpeed;  // Cargando el golpe: se camina despacio
+	}
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
 
@@ -366,6 +413,15 @@ void AForgeCharacter::StartDodge()
 	if (MoveState == EForgeMoveState::Exhausted || !StaminaModel.trySpend(DodgeStaminaCost))
 	{
 		return;
+	}
+	// La esquiva cancela cualquier golpe en curso (2.1).
+	if (MoveState == EForgeMoveState::Attacking)
+	{
+		CancelAttack();
+	}
+	{
+		forge::MetricEvent& Event = Metrics.add(SessionTime(), "esquiva");
+		Event.values.push_back({"estamina", StaminaModel.current()});
 	}
 
 	// Dirección: la del movimiento pedido o, sin entrada, hacia atrás.

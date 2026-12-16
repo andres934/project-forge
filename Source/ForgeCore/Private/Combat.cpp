@@ -1,0 +1,86 @@
+#include "forge/Combat.h"
+
+#include <algorithm>
+
+namespace forge {
+
+WeaponMoveset gauntletMoveset() {
+    // Coeficientes de XP de la tabla de 1.3.1; daño, impacto y tiempos ilustrativos.
+    WeaponMoveset m;
+    m.combo = {
+        {"punetazo_rapido", "Punetazo rapido", 0.8, 12, 0.8, 0.35, 0.10, 0.18, 160, 55, 0.035, 0.20},
+        {"directo", "Directo", 0.9, 14, 0.8, 0.35, 0.10, 0.20, 170, 55, 0.035, 0.22},
+        {"gancho", "Gancho", 1.1, 20, 1.0, 0.50, 0.14, 0.24, 170, 65, 0.050, 0.35},
+        {"patada_giratoria", "Patada giratoria", 1.5, 32, 0.8, 0.80, 0.22, 0.40, 210, 110, 0.080, 0.60},
+    };
+    m.charged = {"punetazo_cargado", "Punetazo cargado", 1.0, 45, 0.45, 1.5, 0.08, 0.45, 190, 70, 0.100, 1.0};
+    return m;
+}
+
+const AttackAction& ComboTracker::nextLight() {
+    const AttackAction& action = moveset_->combo[static_cast<std::size_t>(step_)];
+    step_ = (step_ + 1) % static_cast<int>(moveset_->combo.size());
+    idle_ = 0;
+    return action;
+}
+
+void ComboTracker::tick(double dt) {
+    idle_ += dt;
+    if (moveset_ && idle_ >= moveset_->comboResetTime) step_ = 0;
+}
+
+double chargeFraction(const ChargeConfig& c, double holdSeconds) {
+    if (holdSeconds <= c.minHold) return 0.0;
+    return std::clamp((holdSeconds - c.minHold) / std::max(1e-6, c.fullCharge - c.minHold), 0.0, 1.0);
+}
+
+AttackAction chargedAction(const WeaponMoveset& m, double holdSeconds) {
+    const double t = chargeFraction(m.charge, holdSeconds);
+    AttackAction a = m.charged;
+    a.damageMultiplier = m.charge.damageAtMin + (m.charge.damageAtFull - m.charge.damageAtMin) * t;
+    a.impact = m.charge.impactAtMin + (m.charge.impactAtFull - m.charge.impactAtMin) * t;
+    a.hitstop = m.charged.hitstop * (0.6 + 0.4 * t);
+    a.cameraShake = m.charged.cameraShake * (0.5 + 0.5 * t);
+    return a;
+}
+
+bool BreakMeter::addImpact(double impact) {
+    if (vulnerable()) return false;  // Ya rota: el impacto no acumula hasta que se recupere
+    value_ = std::min(config_.maximum, value_ + std::max(0.0, impact) / std::max(0.01, config_.resistance));
+    sinceImpact_ = 0;
+    if (value_ >= config_.maximum) {
+        vulnerableLeft_ = config_.vulnerableSeconds;
+        return true;
+    }
+    return false;
+}
+
+void BreakMeter::tick(double dt) {
+    sinceImpact_ += dt;
+    if (vulnerableLeft_ > 0) {
+        vulnerableLeft_ = std::max(0.0, vulnerableLeft_ - dt);
+        if (vulnerableLeft_ == 0) value_ = 0;  // Se recompone con la barra vacía
+        return;
+    }
+    if (sinceImpact_ >= config_.decayDelay) value_ = std::max(0.0, value_ - config_.decayPerSecond * dt);
+}
+
+void BreakMeter::consumeVulnerability() {
+    vulnerableLeft_ = 0;
+    value_ = 0;
+}
+
+HitOutcome resolvePlayerHit(const AttackAction& action, const HitContext& ctx, Random& rng, const AttributeConfig& attr) {
+    HitOutcome out;
+    out.impact = action.impact;
+    const double raw = ctx.baseDamage * action.damageMultiplier;
+    // Modelo C: el remate es crítico por ejecución; fuera de él, crítico estadístico. Nunca ambos.
+    const CritResult crit = resolveCrit(raw, ctx.statCritChance, ctx.targetVulnerable, rng, attr);
+    out.critical = crit.critical;
+    out.finisher = ctx.targetVulnerable;
+    out.damage = crit.damage * (out.finisher ? ctx.finisherMultiplier : 1.0);
+    out.effectiveDamage = std::min(out.damage, std::max(0.0, ctx.targetHealth));
+    return out;
+}
+
+} // namespace forge

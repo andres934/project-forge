@@ -8,6 +8,8 @@
 #include "InputActionValue.h"
 
 #include "forge/Attributes.h"
+#include "forge/Combat.h"
+#include "forge/Metrics.h"
 #include "forge/Experience.h"
 #include "forge/Stamina.h"
 
@@ -18,6 +20,8 @@ class USpringArmComponent;
 class UInputAction;
 class UInputMappingContext;
 class UStaticMeshComponent;
+class UAnimSequence;
+class ATargetDummy;
 
 UENUM(BlueprintType)
 enum class EForgeMoveState : uint8
@@ -26,7 +30,8 @@ enum class EForgeMoveState : uint8
 	Sprinting,
 	Dodging,
 	Climbing,
-	Exhausted
+	Exhausted,
+	Attacking
 };
 
 UCLASS(Config = Game)
@@ -51,6 +56,18 @@ public:
 	bool IsClimbableAhead() const { return bClimbableAhead; }
 	forge::WeightClass GetWeightClass() const;
 	FString GetMoveStateName() const;
+	float GetChargeFraction() const;
+	bool IsPanelVisible() const { return bPanelVisible; }
+	ATargetDummy* GetLastHitTarget() const { return LastHitTarget.Get(); }
+	const forge::MetricsLog& GetMetrics() const { return Metrics; }
+	double GetMeleeDamage() const;
+	FString GetCurrentAttackName() const { return MoveState == EForgeMoveState::Attacking ? FString(UTF8_TO_TCHAR(CurrentAttack.name.c_str())) : FString(); }
+
+	// ---- Panel de pruebas: órdenes de consola (tecla º o ` para abrir la consola) ----
+	UFUNCTION(Exec) void ForgeNivel(const FString& Disciplina, int32 Nivel);
+	UFUNCTION(Exec) void ForgePerfil(const FString& Perfil);
+	UFUNCTION(Exec) void ForgePeso(float Peso);
+	UFUNCTION(Exec) void ForgeExportar();
 
 	// ---- Ajustes (Config/DefaultGame.ini, sección [/Script/ProjectForge.ForgeCharacter]) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float WalkSpeed = 220.f;
@@ -94,6 +111,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float LockOnBreakRange = 2800.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float LockOnTurnSpeed = 10.f;
 
+	// Golpes (hito 3). Arma de prueba: guanteletes de bronce.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float WeaponDamage = 10.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float WeaponStrengthWeight = 0.5f;  // Fuerza/Agilidad 50/50
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float StatCritChance = 0.05f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float LungeSpeed = 350.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AssistRange = 350.f;  // Orientación suave sin fijar (2.9)
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitstopScale = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
+
 	// Malla del maniquí (rutas que deja Tools/ImportEngineContent.ps1). Vacías: se ve un cilindro gris.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath AnimClassPath;
@@ -101,6 +129,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void Landed(const FHitResult& Hit) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	void BuildInput();
@@ -127,6 +156,20 @@ private:
 	void UpdateLockOn(float DeltaSeconds);
 
 	void GrantStaminaExperience();
+	void AttackPressed();
+	void AttackReleased();
+	void TogglePanel();
+	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim);
+	void UpdateAttack(float DeltaSeconds);
+	void CancelAttack();
+	void FaceAttackTarget();
+	void PerformHitCheck();
+	void StartHitstop(float Seconds, AActor* Other);
+	void UpdateHitstop();
+	void UpdateCameraShake(float DeltaSeconds);
+	void GrantCombatExperience(const forge::HitOutcome& Outcome);
+	double SessionTime() const;
+	FString ExportMetrics();
 	void UpdateExhaustionBreathing(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> CameraBoom;
@@ -140,6 +183,10 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> ShiftAction;
 	UPROPERTY() TObjectPtr<UInputAction> LockOnAction;
 	UPROPERTY() TObjectPtr<UInputAction> SwitchTargetAction;
+	UPROPERTY() TObjectPtr<UInputAction> AttackInputAction;
+	UPROPERTY() TObjectPtr<UInputAction> PanelAction;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
+	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 
 	forge::Progression ProgressionModel{forge::defaultProgressionConfig()};
 	forge::ExperienceConfig ExperienceSettings;
@@ -165,4 +212,23 @@ private:
 	float BreathPhase = 0.f;
 
 	TWeakObjectPtr<AActor> LockedTarget;
+
+	// Combate
+	forge::WeaponMoveset Moveset = forge::gauntletMoveset();
+	forge::ComboTracker Combo;
+	forge::Random Rng{20261216};
+	forge::MetricsLog Metrics;
+	forge::AttackAction CurrentAttack;
+	float AttackElapsed = 0.f;
+	bool bHitDone = false;
+	bool bAttackHeld = false;
+	float AttackHeldTime = 0.f;
+	bool bQueuedLight = false;
+	double HitstopEndRealTime = 0.0;
+	TArray<TWeakObjectPtr<AActor>> HitstopActors;
+	float ShakeStrength = 0.f;
+	FVector BaseSocketOffset = FVector::ZeroVector;
+	bool bPanelVisible = false;
+	TWeakObjectPtr<ATargetDummy> LastHitTarget;
+	double SessionStartRealTime = 0.0;
 };

@@ -1,0 +1,126 @@
+// Golpes del jugador (GDD 1.3.1, 1.5.2, 2.1, 2.2): acciones con sus coeficientes, combo,
+// golpe cargado, barra de ruptura del enemigo y remate como crítico por ejecución.
+// Cifras PROVISIONALES y configurables.
+#pragma once
+
+#include "forge/Attributes.h"
+#include "forge/Export.h"
+
+#include <string>
+#include <vector>
+
+namespace forge {
+
+// Una acción ofensiva: un golpe del combo, el cargado o, más adelante, una habilidad.
+struct AttackAction {
+    std::string id;           // «punetazo_rapido», «patada_giratoria»…
+    std::string name;         // Nombre para el jugador y las métricas
+    double damageMultiplier = 1.0;
+    double impact = 20;       // Llena la ruptura (independiente del daño)
+    double technicalCoef = 0.8;  // XP de Ataque (tabla de 1.3.1)
+    double powerCoef = 0.35;     // XP de Fuerza
+    double windup = 0.12;     // s hasta que el golpe conecta
+    double recovery = 0.25;   // s tras el golpe antes de poder encadenar
+    double reach = 170;       // cm por delante del personaje
+    double radius = 60;       // cm del volumen de impacto
+    double hitstop = 0.04;    // s de micro-pausa al conectar (2.2: 30–100 ms)
+    double cameraShake = 0.3; // 0–1
+};
+
+struct ChargeConfig {
+    double minHold = 0.30;        // s: por debajo es un golpe ligero
+    double fullCharge = 1.20;     // s para la carga completa
+    double damageAtMin = 1.5;     // multiplicador de daño al soltar con carga mínima…
+    double damageAtFull = 2.6;    // …y con carga completa
+    double impactAtMin = 45;
+    double impactAtFull = 90;
+};
+
+// Lista de acciones de un arma: combo ligero en orden y golpe cargado.
+struct WeaponMoveset {
+    std::vector<AttackAction> combo;
+    AttackAction charged;
+    ChargeConfig charge;
+    double comboResetTime = 0.9;  // s sin golpear para volver al primer golpe
+};
+
+FORGECORE_API WeaponMoveset gauntletMoveset();
+
+// Lleva la cuenta del combo: qué golpe toca y cuándo se reinicia.
+class FORGECORE_API ComboTracker {
+public:
+    explicit ComboTracker(const WeaponMoveset* moveset = nullptr) : moveset_(moveset) {}
+    void setMoveset(const WeaponMoveset* moveset) { moveset_ = moveset; step_ = 0; }
+
+    // Devuelve el siguiente golpe ligero del combo y avanza.
+    const AttackAction& nextLight();
+    void tick(double dt);
+    void reset() { step_ = 0; idle_ = 0; }
+    int step() const { return step_; }
+
+private:
+    const WeaponMoveset* moveset_;
+    int step_ = 0;
+    double idle_ = 0;
+};
+
+// Acción cargada resultante tras mantener el botón holdSeconds.
+FORGECORE_API AttackAction chargedAction(const WeaponMoveset& moveset, double holdSeconds);
+FORGECORE_API double chargeFraction(const ChargeConfig& charge, double holdSeconds);
+
+// ---- Ruptura (2.2) ----
+
+struct BreakConfig {
+    double maximum = 100;
+    double decayDelay = 1.5;       // s sin recibir impacto antes de vaciarse
+    double decayPerSecond = 20;
+    double vulnerableSeconds = 3.0;  // 2–4 s ilustrativo
+    double resistance = 1.0;       // Élites y jefes > 1: el impacto llena menos
+};
+
+class FORGECORE_API BreakMeter {
+public:
+    explicit BreakMeter(BreakConfig config = {}) : config_(config) {}
+
+    // Suma impacto; devuelve true si en este golpe se rompe la guardia.
+    bool addImpact(double impact);
+    void tick(double dt);
+    // El remate consume la vulnerabilidad.
+    void consumeVulnerability();
+
+    double value() const { return value_; }
+    double fraction() const { return value_ / config_.maximum; }
+    bool vulnerable() const { return vulnerableLeft_ > 0; }
+    double vulnerableLeft() const { return vulnerableLeft_; }
+    const BreakConfig& config() const { return config_; }
+
+private:
+    BreakConfig config_;
+    double value_ = 0;
+    double sinceImpact_ = 1e9;
+    double vulnerableLeft_ = 0;
+};
+
+// ---- Resolución de un golpe ----
+
+struct HitContext {
+    double baseDamage = 0;          // meleeDamage(...).value()
+    double statCritChance = 0.05;   // Crítico estadístico de equipo y familia
+    bool targetVulnerable = false;  // Ruptura llena: el golpe es remate
+    double targetHealth = 1e9;      // Para no contar el daño sobrante en la XP
+    double finisherMultiplier = 1.4;  // Extra del remate sobre el crítico (espectáculo)
+};
+
+struct HitOutcome {
+    double damage = 0;
+    double effectiveDamage = 0;  // Sin el sobrante por encima de la vida que quedaba
+    double impact = 0;
+    bool critical = false;
+    bool finisher = false;  // Remate tras ruptura (crítico por ejecución)
+    bool brokeGuard = false;
+};
+
+FORGECORE_API HitOutcome resolvePlayerHit(const AttackAction& action, const HitContext& ctx, Random& rng,
+                                          const AttributeConfig& attr = {});
+
+} // namespace forge

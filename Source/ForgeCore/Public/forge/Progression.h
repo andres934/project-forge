@@ -60,6 +60,7 @@ public:
     FORGECORE_API double xpBySource(Skill s, XpSource source) const;
 
     const ProgressionConfig& config() const { return config_; }
+    void setProfile(BalanceProfile profile) { config_.profile = profile; }
 
 private:
     ProgressionConfig config_;
