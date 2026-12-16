@@ -313,7 +313,9 @@ void AForgeCharacter::UpdateExhaustionBreathing(float DeltaSeconds)
 	const float Lift = BreathBlend * BreathDepth * Pant;
 	const float Hunch = BreathBlend * (BreathHunchDegrees + 2.f * Pant);
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f + Lift));
-	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, -Hunch));
+	// Con yaw -90 la malla mira al +X del actor; un Roll positivo inclina la cabeza hacia delante
+	// (comprobado en el editor: Roll -10 la echaba hacia atrás).
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, Hunch));
 }
 
 void AForgeCharacter::UpdateSpeed()
