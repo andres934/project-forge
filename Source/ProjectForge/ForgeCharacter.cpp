@@ -2,6 +2,7 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
+#include "ForgeCombatant.h"
 #include "TargetDummy.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -96,6 +97,14 @@ void AForgeCharacter::BeginPlay()
 	Health = GetMaxHealth();
 	UpdateSpeed();
 
+	// Punto seguro: donde empieza la partida (entrada del pueblo). Muerte y bolsa (2.6).
+	SafePoint = GetActorLocation();
+	SafeRotation = GetActorRotation();
+	forge::DeathConfig DeathSettings;
+	DeathSettings.bagLifetime = BagLifetimeHours * 3600.0;
+	DeathSettings.dungeonAttempts = DungeonAttempts;
+	Expedition = forge::Expedition(DeathSettings);
+
 	BaseSocketOffset = CameraBoom->SocketOffset;
 	Moveset.comboResetTime *= AttackTimeScale;
 	Combo.setMoveset(&Moveset);
@@ -106,7 +115,7 @@ void AForgeCharacter::BeginPlay()
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
 	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito4", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito5", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
@@ -155,6 +164,7 @@ FString AForgeCharacter::GetMoveStateName() const
 	case EForgeMoveState::Blocking: return TEXT("Bloqueando");
 	case EForgeMoveState::Parrying: return Defense.parryRecoveryLeft() > 0 ? TEXT("Parry fallido: recuperando") : TEXT("Parry");
 	case EForgeMoveState::Staggered: return Defense.guardBrokenLeft() > 0 ? TEXT("GUARDIA ROTA") : TEXT("Tambaleo");
+	case EForgeMoveState::Dead: return TEXT("Caido");
 	}
 	return TEXT("?");
 }
@@ -180,6 +190,8 @@ void AForgeCharacter::BuildInput()
 	PanelAction = MakeAction(TEXT("IA_PanelPruebas"), EInputActionValueType::Boolean);
 	BlockAction = MakeAction(TEXT("IA_Bloquear"), EInputActionValueType::Boolean);
 	ParryAction = MakeAction(TEXT("IA_Parry"), EInputActionValueType::Boolean);
+	InteractAction = MakeAction(TEXT("IA_Interactuar"), EInputActionValueType::Boolean);
+	ExitAction = MakeAction(TEXT("IA_SalirMazmorra"), EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Juego"));
 
@@ -211,6 +223,8 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(PanelAction, EKeys::F10);
 	MappingContext->MapKey(BlockAction, EKeys::RightMouseButton);
 	MappingContext->MapKey(ParryAction, EKeys::F);
+	MappingContext->MapKey(InteractAction, EKeys::E);
+	MappingContext->MapKey(ExitAction, EKeys::G);
 }
 
 void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -243,6 +257,9 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(BlockAction, ETriggerEvent::Started, this, &AForgeCharacter::BlockPressed);
 		Input->BindAction(BlockAction, ETriggerEvent::Completed, this, &AForgeCharacter::BlockReleased);
 		Input->BindAction(ParryAction, ETriggerEvent::Started, this, &AForgeCharacter::ParryPressed);
+		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AForgeCharacter::InteractPressed);
+		Input->BindAction(ExitAction, ETriggerEvent::Started, this, &AForgeCharacter::ExitPressed);
+		Input->BindAction(ExitAction, ETriggerEvent::Completed, this, &AForgeCharacter::ExitReleased);
 	}
 }
 
@@ -251,7 +268,7 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 	MoveInput = Value.Get<FVector2D>();
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Attacking || MoveState == EForgeMoveState::Parrying ||
-		MoveState == EForgeMoveState::Staggered || !Controller)
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Dead || !Controller)
 	{
 		return;
 	}
@@ -285,7 +302,7 @@ void AForgeCharacter::JumpPressed()
 	}
 	if (MoveState == EForgeMoveState::Dodging || MoveState == EForgeMoveState::Attacking ||
 		MoveState == EForgeMoveState::Blocking || MoveState == EForgeMoveState::Parrying ||
-		MoveState == EForgeMoveState::Staggered)
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Dead)
 	{
 		return;
 	}
@@ -306,7 +323,7 @@ void AForgeCharacter::ShiftPressed()
 
 void AForgeCharacter::ShiftReleased()
 {
-	if (bShiftHeld && !bSprinting && ShiftHeldTime < SprintHoldThreshold)
+	if (bShiftHeld && !bSprinting && ShiftHeldTime < SprintHoldThreshold && !IsDead())
 	{
 		if (MoveState == EForgeMoveState::Climbing)
 		{
@@ -327,6 +344,16 @@ void AForgeCharacter::ShiftReleased()
 void AForgeCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// Muerte, bolsa y puntos seguros (hito 5). Caído, solo corre el tiempo hasta reaparecer.
+	UpdateDeathAndOuting(DeltaSeconds);
+	if (IsDead())
+	{
+		UpdateHitstop();
+		UpdateCameraShake(DeltaSeconds);
+		UpdateDeathPose(DeltaSeconds);
+		return;
+	}
 
 	if (bShiftHeld)
 	{
@@ -645,6 +672,10 @@ TArray<AActor*> AForgeCharacter::GatherLockTargets() const
 	const FVector View = FollowCamera->GetForwardVector();
 	for (AActor* Actor : Tagged)
 	{
+		if (!IsValidTarget(Actor))
+		{
+			continue;
+		}
 		const FVector ToTarget = Actor->GetActorLocation() - GetActorLocation();
 		if (ToTarget.Size() > LockOnRange)
 		{
@@ -724,7 +755,7 @@ void AForgeCharacter::UpdateLockOn(float DeltaSeconds)
 	{
 		return;
 	}
-	if (FVector::Dist(LockedTarget->GetActorLocation(), GetActorLocation()) > LockOnBreakRange)
+	if (!IsValidTarget(LockedTarget.Get()) || FVector::Dist(LockedTarget->GetActorLocation(), GetActorLocation()) > LockOnBreakRange)
 	{
 		ToggleLockOn();
 		return;

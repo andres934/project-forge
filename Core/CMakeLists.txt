@@ -20,6 +20,8 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Combat.cpp
     ${FORGE_CORE_DIR}/Private/Defense.cpp
     ${FORGE_CORE_DIR}/Private/Metrics.cpp
+    ${FORGE_CORE_DIR}/Private/Enemy.cpp
+    ${FORGE_CORE_DIR}/Private/Death.cpp
 )
 target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
 if(MSVC)
@@ -45,6 +47,8 @@ add_executable(ForgeCoreTests
     tests/StaminaTests.cpp
     tests/CombatTests.cpp
     tests/DefenseTests.cpp
+    tests/EnemyTests.cpp
+    tests/DeathTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)

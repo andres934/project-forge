@@ -4,7 +4,10 @@
 #include "Engine/Engine.h"
 #include "ForgeCharacter.h"
 #include "EngineUtils.h"
-#include "TargetDummy.h"
+#include "ForgeCombatant.h"
+#include "ForgeGameMode.h"
+#include "ForgeLootBag.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "forge/Experience.h"
 
@@ -26,8 +29,16 @@ void AForgeHUD::DrawHUD()
 		return;
 	}
 
+	if (Hero->IsDead())
+	{
+		DrawDamageNumbers();
+		DrawDeathScreen(Hero);
+		return;
+	}
+
 	const float X = 40.f;
 	float Y = Canvas->ClipY - 120.f;
+	DrawOuting(Hero, X, Y - 60.f);
 
 	const double Health = Hero->GetHealth();
 	const double MaxHealth = Hero->GetMaxHealth();
@@ -71,6 +82,11 @@ void AForgeHUD::DrawHUD()
 
 	DrawTargetInfo(Hero);
 	DrawEnemyWarnings();
+	DrawDungeon(Hero);
+	if (Hero->IsNearBag())
+	{
+		DrawCentered(TEXT("E: recoger tu bolsa"), FLinearColor(1.f, 0.8f, 0.3f), Canvas->ClipY * 0.58f, 1.4f);
+	}
 	DrawDamageNumbers();
 	if (Hero->IsPanelVisible())
 	{
@@ -110,28 +126,51 @@ void AForgeHUD::AddFloatingText(const FVector& WorldLocation, const FString& Tex
 
 void AForgeHUD::DrawEnemyWarnings()
 {
-	// Aviso sobre cada muñeco que prepara un golpe: forma y texto además del color (accesibilidad, 13).
-	for (TActorIterator<ATargetDummy> It(GetWorld()); It; ++It)
+	const AForgeCharacter* Hero = Cast<AForgeCharacter>(GetOwningPawn());
+	const bool bDebug = Hero && Hero->IsPanelVisible();
+	TArray<AActor*> Actors;
+	UGameplayStatics::GetAllActorsWithInterface(GetWorld(), UForgeCombatant::StaticClass(), Actors);
+	// Aviso sobre cada enemigo que prepara un golpe: forma y texto además del color (accesibilidad, 13).
+	for (AActor* Actor : Actors)
 	{
-		const ATargetDummy* Dummy = *It;
-		if (!Dummy->IsTelegraphing())
+		const IForgeCombatant* Enemy = Cast<IForgeCombatant>(Actor);
+		if (!Enemy || !Enemy->IsAlive() || Actor->IsHidden())
 		{
 			continue;
 		}
 		FVector2D Screen;
-		if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Dummy->GetActorLocation() + FVector(0.f, 0.f, 200.f), Screen))
+		if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Actor->GetActorLocation() + FVector(0.f, 0.f, 200.f), Screen))
 		{
 			continue;
 		}
-		const float T = Dummy->GetTelegraphFraction();
+		if (bDebug)
+		{
+			// Panel de pruebas: estado de la IA y quién tiene ficha de ataque.
+			const FString State = Enemy->GetDebugState();
+			if (!State.IsEmpty())
+			{
+				DrawText(State, FLinearColor(0.7f, 0.9f, 1.f), Screen.X - 40.f, Screen.Y - 34.f, GEngine->GetSmallFont());
+			}
+		}
+		if (Enemy->IsAlerting())
+		{
+			DrawText(TEXT("!"), FLinearColor(0.f, 0.f, 0.f, 0.85f), Screen.X - 4.f, Screen.Y + 2.f, GEngine->GetMediumFont(), 2.2f);
+			DrawText(TEXT("!"), FLinearColor(1.f, 0.9f, 0.2f), Screen.X - 6.f, Screen.Y, GEngine->GetMediumFont(), 2.2f);
+			continue;
+		}
+		if (!Enemy->IsTelegraphing())
+		{
+			continue;
+		}
+		const float T = Enemy->GetTelegraphFraction();
 		FString Text = TEXT("!");
 		FLinearColor Color(1.f, 0.55f, 0.f);
-		if (Dummy->IsCurrentUnblockable())
+		if (Enemy->IsCurrentUnblockable())
 		{
 			Text = TEXT("<< IMPARABLE: ESQUIVA >>");
 			Color = FLinearColor(1.f, 0.1f, 0.1f);
 		}
-		else if (Dummy->IsCurrentFast())
+		else if (Enemy->IsCurrentFast())
 		{
 			Text = TEXT("! !");
 			Color = FLinearColor(1.f, 0.9f, 0.1f);
@@ -144,6 +183,96 @@ void AForgeHUD::DrawEnemyWarnings()
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - 42.f, Screen.Y - 12.f, 84.f, 8.f);
 		DrawRect(Color, Screen.X - 40.f, Screen.Y - 10.f, 80.f * T, 4.f);
 	}
+}
+
+void AForgeHUD::DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale)
+{
+	float W = 0.f, H = 0.f;
+	GetTextSize(Text, W, H, GEngine->GetMediumFont(), Scale);
+	const float X = (Canvas->ClipX - W) * 0.5f;
+	DrawText(Text, FLinearColor(0.f, 0.f, 0.f, Color.A * 0.85f), X + 2.f, Y + 2.f, GEngine->GetMediumFont(), Scale);
+	DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale);
+}
+
+void AForgeHUD::DrawOuting(const AForgeCharacter* Hero, float X, float Y)
+{
+	// Lo recogido sin asegurar y la bolsa pendiente (2.6).
+	const forge::Expedition& Outing = Hero->GetExpedition();
+	const int Unsecured = Outing.unsecuredCount();
+	if (Unsecured > 0)
+	{
+		DrawText(FString::Printf(TEXT("Llevas %d materiales sin asegurar%s"), Unsecured,
+					 Outing.inDungeon() ? TEXT(" (se aseguran al salir de la mazmorra)") : TEXT(" (se aseguran al volver al pueblo)")),
+			FLinearColor(1.f, 0.8f, 0.3f), X, Y, GEngine->GetSmallFont());
+	}
+	else if (Hero->IsInSafeZone())
+	{
+		DrawText(TEXT("En el pueblo: punto seguro"), FLinearColor(0.4f, 1.f, 0.5f), X, Y, GEngine->GetSmallFont());
+	}
+	if (const AForgeLootBag* Bag = Hero->GetBagActor())
+	{
+		if (Outing.bag())
+		{
+			const int32 Left = FMath::Max(0, static_cast<int32>(Outing.bag()->timeLeft));
+			const float Meters = FVector::Dist(Bag->GetActorLocation(), Hero->GetActorLocation()) / 100.f;
+			DrawText(FString::Printf(TEXT("Tu bolsa: %d materiales a %.0f m, caduca en %02d:%02d:%02d de juego"), Outing.bag()->total(), Meters,
+						 Left / 3600, (Left / 60) % 60, Left % 60),
+				FLinearColor(1.f, 0.75f, 0.1f), X, Y + 18.f, GEngine->GetSmallFont());
+		}
+	}
+	if (forge::totalCount(Outing.secured()) > 0)
+	{
+		DrawText(FString::Printf(TEXT("Asegurado en el pueblo: %d materiales"), forge::totalCount(Outing.secured())),
+			FLinearColor(0.7f, 0.9f, 0.7f), X, Y + 36.f, GEngine->GetSmallFont());
+	}
+}
+
+void AForgeHUD::DrawDungeon(const AForgeCharacter* Hero)
+{
+	const forge::Expedition& Outing = Hero->GetExpedition();
+	if (!Outing.inDungeon())
+	{
+		return;
+	}
+	// Minimapa provisional (hito 13) con el botón de salida siempre visible al lado (2.6, 13.1).
+	const float X = 20.f, Y = 20.f, Size = 150.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X, Y, Size, Size);
+	DrawText(TEXT("Mazmorra (prueba)"), FLinearColor(0.8f, 0.8f, 0.8f), X + 8.f, Y + 6.f, GEngine->GetSmallFont());
+	DrawRect(FLinearColor(1.f, 0.85f, 0.2f), X + Size * 0.5f - 3.f, Y + Size * 0.5f - 3.f, 6.f, 6.f);
+
+	const float BX = X + Size + 10.f;
+	const float Hold = Hero->GetExitHoldFraction();
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), BX, Y, 150.f, 40.f);
+	DrawRect(FLinearColor(0.3f, 0.9f, 0.4f, 0.8f), BX, Y + 36.f, 150.f * Hold, 4.f);
+	DrawText(TEXT("SALIR  (mantener G)"), FLinearColor(0.6f, 1.f, 0.6f), BX + 10.f, Y + 6.f, GEngine->GetSmallFont());
+	DrawText(TEXT("Asegura el botin"), FLinearColor(0.7f, 0.7f, 0.7f), BX + 10.f, Y + 20.f, GEngine->GetSmallFont());
+
+	FString Attempts = TEXT("Intentos: ");
+	for (int i = 0; i < Outing.attemptsMax(); ++i)
+	{
+		Attempts += i < Outing.attemptsLeft() ? TEXT("O ") : TEXT("x ");
+	}
+	DrawText(Attempts, FLinearColor::White, BX + 10.f, Y + 50.f, GEngine->GetSmallFont());
+	if (Outing.reachedBossDoor())
+	{
+		DrawText(TEXT("Puerta del jefe alcanzada"), FLinearColor(1.f, 0.6f, 0.3f), BX + 10.f, Y + 66.f, GEngine->GetSmallFont());
+	}
+}
+
+void AForgeHUD::DrawDeathScreen(const AForgeCharacter* Hero)
+{
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	float Y = Canvas->ClipY * 0.32f;
+	DrawCentered(TEXT("HAS CAIDO"), FLinearColor(0.9f, 0.15f, 0.1f), Y, 3.f);
+	Y += 80.f;
+	for (const FString& Line : Hero->GetDeathSummary())
+	{
+		DrawCentered(Line, FLinearColor(0.95f, 0.95f, 0.95f), Y, 1.1f);
+		Y += 30.f;
+	}
+	Y += 20.f;
+	DrawCentered(FString::Printf(TEXT("Reapareces en %.0f s"), FMath::Max(0.f, FMath::CeilToFloat(Hero->GetDeathTimeLeft()))),
+		FLinearColor(0.7f, 0.7f, 0.7f), Y, 1.f);
 }
 
 void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter)
@@ -193,27 +322,28 @@ void AForgeHUD::DrawDamageNumbers()
 void AForgeHUD::DrawTargetInfo(const AForgeCharacter* Hero)
 {
 	// Barras pequeñas de vida y ruptura del enemigo fijado o del último golpeado (13.2).
-	const ATargetDummy* Dummy = Cast<ATargetDummy>(Hero->GetLockedTarget());
-	if (!Dummy)
+	const AActor* Actor = Hero->GetLockedTarget();
+	if (!Cast<IForgeCombatant>(Actor))
 	{
-		Dummy = Hero->GetLastHitTarget();
+		Actor = Hero->GetLastHitTarget();
 	}
-	if (!Dummy)
+	const IForgeCombatant* Target = Cast<IForgeCombatant>(Actor);
+	if (!Target || !Target->IsAlive() || Actor->IsHidden())
 	{
 		return;
 	}
 	FVector2D Screen;
-	if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Dummy->GetActorLocation() + FVector(0.f, 0.f, 150.f), Screen))
+	if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Actor->GetActorLocation() + FVector(0.f, 0.f, 150.f), Screen))
 	{
 		return;
 	}
-	const forge::BreakMeter& Break = Dummy->GetBreak();
+	const forge::BreakMeter& Break = Target->GetBreak();
 	const float W = 120.f;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - W * 0.5f - 2.f, Screen.Y - 2.f, W + 4.f, 20.f);
-	DrawRect(FLinearColor(0.75f, 0.1f, 0.1f), Screen.X - W * 0.5f, Screen.Y, W * static_cast<float>(Dummy->GetHealth() / Dummy->GetMaxHealth()), 8.f);
+	DrawRect(FLinearColor(0.75f, 0.1f, 0.1f), Screen.X - W * 0.5f, Screen.Y, W * static_cast<float>(Target->GetHealth() / Target->GetMaxHealth()), 8.f);
 	const FLinearColor BreakColor = Break.vulnerable() ? FLinearColor(0.4f, 0.8f, 1.f) : FLinearColor(0.9f, 0.9f, 0.9f);
 	DrawRect(BreakColor, Screen.X - W * 0.5f, Screen.Y + 10.f, W * static_cast<float>(Break.vulnerable() ? 1.0 : Break.fraction()), 6.f);
-	DrawText(FString::Printf(TEXT("Nv %d"), Dummy->GetLevel()), FLinearColor::White, Screen.X - W * 0.5f, Screen.Y - 16.f, GEngine->GetSmallFont());
+	DrawText(FString::Printf(TEXT("%s  Nv %d"), *Target->GetCombatantName(), Target->GetLevel()), FLinearColor::White, Screen.X - W * 0.5f, Screen.Y - 16.f, GEngine->GetSmallFont());
 	if (Break.vulnerable())
 	{
 		DrawText(TEXT("VULNERABLE: remata"), FLinearColor(0.4f, 0.8f, 1.f), Screen.X - 55.f, Screen.Y + 20.f, GEngine->GetSmallFont());
@@ -225,7 +355,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 560.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 700.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
@@ -273,10 +403,26 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(FString::Printf(TEXT("Defensa: %d bloqueos, %d perfectos, %d parries (%d fallidos)"), Blocks, Perfect, Parries, M.count("parry_fallido")));
 	Line(FString::Printf(TEXT("         %d esquivas (%d perfectas), %d golpes recibidos, %d contraataques"), Dodges + PerfectDodges, PerfectDodges, Taken,
 		static_cast<int>(M.sum("golpe", "contraataque"))));
+	// Combate real y muerte (hito 5).
+	int Kills = 0;
+	for (const forge::MetricEvent& E : M.events())
+	{
+		if (E.type == "enemigo_derrotado") ++Kills;
+	}
+	FString Tokens = TEXT("?");
+	if (const AForgeGameMode* Mode = Cast<AForgeGameMode>(UGameplayStatics::GetGameMode(this)))
+	{
+		Tokens = FString::Printf(TEXT("%d de %d en uso, %d esperando"), Mode->GetDirector().inUse(), Mode->GetDirector().capacity(), Mode->GetDirector().queued());
+	}
+	Line(FString::Printf(TEXT("Fichas de ataque: %s"), *Tokens));
+	Line(FString::Printf(TEXT("Enemigos derrotados: %d   |   Muertes: %d"), Kills, M.count("muerte")));
 	Y += 6.f;
 	Line(TEXT("Consola (tecla º): ForgeNivel Ataque 30 | ForgePerfil x5"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgePeso 12 (clase media) | ForgeExportar"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMunecos 0/1 (atacan o no) | ForgePatron NNRI"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("Patron: N normal, R rapido, I imparable"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeFichas 3 | ForgeEnemigos 0/1 | ForgeReaparecer"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeMorir | ForgeMateriales 5 | ForgeBolsaTiempo 30"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeMazmorra 1/0 (entrada aqui) | ForgeJefe"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("Las metricas se guardan solas en Saved/Metricas al salir."), FLinearColor(0.7f, 0.9f, 1.f));
 }

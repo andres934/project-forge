@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 
+#include "ForgeCombatant.h"
 #include "forge/Combat.h"
 
 #include "TargetDummy.generated.h"
@@ -16,7 +17,7 @@ class USceneComponent;
 class UMaterialInstanceDynamic;
 
 UCLASS(Config = Game)
-class PROJECTFORGE_API ATargetDummy : public AActor
+class PROJECTFORGE_API ATargetDummy : public AActor, public IForgeCombatant
 {
 	GENERATED_BODY()
 
@@ -26,21 +27,18 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	// Aplica un golpe ya resuelto por el núcleo: vida, ruptura y reacción.
-	void ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection);
-	// El jugador ha desviado su golpe: llena la ruptura y lo desequilibra.
-	void ReceiveParry(double BreakImpact, const FVector& FromDirection);
-
-	double GetHealth() const { return Health; }
-	double GetMaxHealth() const { return MaxHealth; }
-	const forge::BreakMeter& GetBreak() const { return Break; }
-	int32 GetLevel() const { return Level; }
-
-	// Aviso del ataque en curso, para el HUD.
-	bool IsTelegraphing() const { return Phase == EPhase::Telegraph; }
-	bool IsCurrentUnblockable() const { return CurrentKind == TEXT('I'); }
-	bool IsCurrentFast() const { return CurrentKind == TEXT('R'); }
-	float GetTelegraphFraction() const;
+	// ---- IForgeCombatant ----
+	virtual void ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection) override;
+	virtual void ReceiveParry(double BreakImpact, const FVector& FromDirection) override;
+	virtual double GetHealth() const override { return Health; }
+	virtual double GetMaxHealth() const override { return MaxHealth; }
+	virtual const forge::BreakMeter& GetBreak() const override { return Break; }
+	virtual int32 GetLevel() const override { return Level; }
+	virtual FString GetCombatantName() const override { return TEXT("Muneco"); }
+	virtual bool IsTelegraphing() const override { return Phase == EPhase::Telegraph; }
+	virtual bool IsCurrentUnblockable() const override { return CurrentKind == TEXT('I'); }
+	virtual bool IsCurrentFast() const override { return CurrentKind == TEXT('R'); }
+	virtual float GetTelegraphFraction() const override;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") float MaxHealth = 3000.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") float RecoverDelay = 5.f;  // s sin golpes para curarse entero

@@ -114,6 +114,17 @@ label("Robles (T2)", 45, -100, 11)
 # ---- Pradera de enemigos (40, 100) ----
 shape("cylinder", "Campamento_Saqueadores", 40, 100, (16, 16, 0.05))
 label("Pradera: campamento de saqueadores", 40, 100, 6)
+# Enemigos con IA (hito 5): un grupo de 4 saqueadores rasos en el campamento y un duelista solo al este.
+# Miran hacia el pueblo (sur). Se colocan a 1 m del suelo; la cápsula cae sola.
+raider_class = unreal.load_class(None, "/Script/ProjectForge.ForgeRaider")
+duelist_class = unreal.load_class(None, "/Script/ProjectForge.ForgeDuelist")
+for i, (dx, dy) in enumerate([(-3, -2), (3, -2), (-3, 3), (3, 3)]):
+    raider = actors.spawn_actor_from_class(raider_class, unreal.Vector((40 + dx) * M, (100 + dy) * M, 100),
+                                           unreal.Rotator(0, 0, -90))
+    raider.set_actor_label(PREFIX + f"Saqueador_raso_{i + 1}")
+duelist = actors.spawn_actor_from_class(duelist_class, unreal.Vector(78 * M, 72 * M, 100), unreal.Rotator(0, 0, -120))
+duelist.set_actor_label(PREFIX + "Duelista_saqueador")
+label("Duelista", 78, 72, 4)
 label("Lobos", 80, 120, 4)
 label("Jabali", 10, 140, 4)
 
@@ -121,7 +132,8 @@ label("Jabali", 10, 140, 4)
 shape("cube", "Grieta_Anomalia", 120, 10, (1, 6, 9), yaw=20)
 label("Grieta de anomalia (mazmorra)", 120, 10, 12)
 
-# Punto de inicio en la entrada del pueblo.
+# Punto de inicio en la entrada del pueblo: también es el punto seguro donde se reaparece (hito 5).
+label("Punto seguro", 0, -25, 4)
 for actor in actors.get_all_level_actors():
     if isinstance(actor, unreal.PlayerStart):
         actor.set_actor_location(unreal.Vector(0, -25 * M, 120), False, False)

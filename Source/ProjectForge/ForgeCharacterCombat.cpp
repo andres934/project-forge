@@ -16,7 +16,7 @@
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "TargetDummy.h"
+#include "ForgeCombatant.h"
 
 namespace
 {
@@ -72,7 +72,7 @@ void AForgeCharacter::AttackReleased()
 	AttackHeldTime = 0.f;
 
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered)
+		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead())
 	{
 		return;
 	}
@@ -125,6 +125,10 @@ void AForgeCharacter::FaceAttackTarget()
 		UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("Fijable"), Tagged);
 		for (AActor* Candidate : Tagged)
 		{
+			if (!IsValidTarget(Candidate))
+			{
+				continue;
+			}
 			const FVector To = Candidate->GetActorLocation() - GetActorLocation();
 			const float Dist = To.Size2D();
 			if (Dist < Best && (To.GetSafeNormal2D() | Want) > 0.5f)
@@ -180,7 +184,7 @@ AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 {
 	auto InRange = [this, Range](const AActor* Actor)
 	{
-		return Actor && FVector::Dist2D(Actor->GetActorLocation(), GetActorLocation()) <= Range;
+		return IsValidTarget(Actor) && FVector::Dist2D(Actor->GetActorLocation(), GetActorLocation()) <= Range;
 	};
 	// 1) El objetivo fijado; 2) el enemigo cuya embestida se esquivó a la perfección;
 	// 3) el más cercano en cualquier dirección (tras esquivar de lado o hacia atrás nunca queda delante).
@@ -198,6 +202,10 @@ AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 	UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("Fijable"), Tagged);
 	for (AActor* Candidate : Tagged)
 	{
+		if (!IsValidTarget(Candidate))
+		{
+			continue;
+		}
 		const double Dist = FVector::Dist2D(Candidate->GetActorLocation(), GetActorLocation());
 		if (Dist < BestDist)
 		{
@@ -296,7 +304,12 @@ void AForgeCharacter::PerformHitCheck()
 	const FVector End = Start + GetActorForwardVector() * CurrentAttack.reach;
 	TArray<FHitResult> Hits;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeAttack), false, this);
-	GetWorld()->SweepMultiByChannel(Hits, Start, End, FQuat::Identity, ECC_Visibility,
+	// Muñecos (estáticos con colisión dinámica) y enemigos (cápsula de tipo Pawn, que ignora el canal de visibilidad).
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, Objects,
 		FCollisionShape::MakeSphere(static_cast<float>(CurrentAttack.radius)), Params);
 
 	TSet<AActor*> Done;
@@ -304,43 +317,46 @@ void AForgeCharacter::PerformHitCheck()
 	const bool bCounter = Defense.counterReady();
 	for (const FHitResult& Hit : Hits)
 	{
-		ATargetDummy* Dummy = Cast<ATargetDummy>(Hit.GetActor());
-		if (!Dummy || Done.Contains(Dummy))
+		AActor* Victim = Hit.GetActor();
+		IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
+		if (!Target || !Target->IsAlive() || Done.Contains(Victim))
 		{
 			continue;
 		}
-		Done.Add(Dummy);
+		Done.Add(Victim);
 
 		forge::HitContext Context;
 		Context.baseDamage = GetMeleeDamage();
 		Context.statCritChance = StatCritChance;
-		Context.targetVulnerable = Dummy->GetBreak().vulnerable();
+		Context.targetVulnerable = Target->GetBreak().vulnerable();
 		Context.counter = bCounter;
-		Context.targetHealth = Dummy->GetHealth();
+		Context.targetHealth = Target->GetHealth();
 		forge::HitOutcome Outcome = forge::resolvePlayerHit(CurrentAttack, Context, Rng, AttributeSettings);
 
 		const bool bWasVulnerable = Context.targetVulnerable;
-		Dummy->ReceiveHit(Outcome, GetActorForwardVector());
-		Outcome.brokeGuard = !bWasVulnerable && Dummy->GetBreak().vulnerable();
-		LastHitTarget = Dummy;
+		LastHitTarget = Victim;
+		SinceCombat = 0.f;
+		const FVector NumberAt = Victim->GetActorLocation() + FVector(0.f, 0.f, 120.f);
+		Target->ReceiveHit(Outcome, GetActorForwardVector());
+		Outcome.brokeGuard = !bWasVulnerable && Target->GetBreak().vulnerable();
 
 		// Sensación de fuerza (2.2): micro-pausa y sacudida proporcionales al golpe.
 		const float Hitstop = static_cast<float>(CurrentAttack.hitstop) * HitstopScale * (Outcome.finisher ? 2.f : 1.f);
-		StartHitstop(Hitstop, Dummy);
+		StartHitstop(Hitstop, Victim);
 		ShakeStrength = FMath::Max(ShakeStrength, static_cast<float>(CurrentAttack.cameraShake) * CameraShakeScale * (Outcome.finisher ? 1.6f : 1.f));
 
 		if (APlayerController* PC = Cast<APlayerController>(GetController()))
 		{
 			if (AForgeHUD* Hud = Cast<AForgeHUD>(PC->GetHUD()))
 			{
-				Hud->AddDamageNumber(Dummy->GetActorLocation() + FVector(0.f, 0.f, 120.f), Outcome.damage, Outcome.critical,
-					Outcome.finisher, Outcome.brokeGuard, Outcome.counter);
+				Hud->AddDamageNumber(NumberAt, Outcome.damage, Outcome.critical, Outcome.finisher, Outcome.brokeGuard, Outcome.counter);
 			}
 		}
 
 		forge::MetricEvent& Event = Metrics.add(SessionTime(), "golpe");
 		Event.tags.push_back({"accion", CurrentAttack.id});
 		Event.tags.push_back({"arma", "guanteletes"});
+		Event.tags.push_back({"objetivo", TCHAR_TO_UTF8(*Target->GetCombatantName())});
 		Event.values.push_back({"dano", Outcome.damage});
 		Event.values.push_back({"dano_efectivo", Outcome.effectiveDamage});
 		Event.values.push_back({"impacto", Outcome.impact});
@@ -448,7 +464,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito4", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito5", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

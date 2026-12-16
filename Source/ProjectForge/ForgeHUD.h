@@ -1,5 +1,6 @@
 // HUD provisional de pruebas: vida, estamina, estado, carga del golpe, objetivo con vida y ruptura,
-// números de daño, avisos de ataque enemigo, textos de defensa y panel de pruebas (F10). La interfaz definitiva llega en el hito 15.
+// números de daño, avisos de ataque enemigo, textos de defensa, salida y bolsa, mazmorra de prueba,
+// pantalla de muerte y panel de pruebas (F10). La interfaz definitiva llega en el hito 15.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -35,6 +36,10 @@ private:
 	void DrawDamageNumbers();
 	void DrawEnemyWarnings();
 	void DrawPanel(const AForgeCharacter* Hero);
+	void DrawOuting(const AForgeCharacter* Hero, float X, float Y);
+	void DrawDungeon(const AForgeCharacter* Hero);
+	void DrawDeathScreen(const AForgeCharacter* Hero);
+	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 
 	TArray<FDamageNumber> DamageNumbers;
 };

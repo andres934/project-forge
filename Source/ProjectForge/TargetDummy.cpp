@@ -181,8 +181,8 @@ void ATargetDummy::Strike()
 
 void ATargetDummy::UpdateAttack(float DeltaSeconds)
 {
-	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
-	const bool bInRange = Hero && FVector::Dist2D(Hero->GetActorLocation(), GetActorLocation()) <= AggroRange;
+	const AForgeCharacter* Hero = Cast<AForgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const bool bInRange = Hero && !Hero->IsDead() && FVector::Dist2D(Hero->GetActorLocation(), GetActorLocation()) <= AggroRange;
 	auto FacePlayer = [&]()
 	{
 		if (Hero)

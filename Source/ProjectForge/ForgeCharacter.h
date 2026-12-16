@@ -9,6 +9,7 @@
 
 #include "forge/Attributes.h"
 #include "forge/Combat.h"
+#include "forge/Death.h"
 #include "forge/Defense.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
@@ -23,6 +24,7 @@ class UInputMappingContext;
 class UStaticMeshComponent;
 class UAnimSequence;
 class ATargetDummy;
+class AForgeLootBag;
 
 UENUM(BlueprintType)
 enum class EForgeMoveState : uint8
@@ -35,7 +37,8 @@ enum class EForgeMoveState : uint8
 	Attacking,
 	Blocking,
 	Parrying,
-	Staggered
+	Staggered,
+	Dead
 };
 
 UCLASS(Config = Game)
@@ -62,14 +65,27 @@ public:
 	FString GetMoveStateName() const;
 	float GetChargeFraction() const;
 	bool IsPanelVisible() const { return bPanelVisible; }
-	ATargetDummy* GetLastHitTarget() const { return LastHitTarget.Get(); }
+	AActor* GetLastHitTarget() const { return LastHitTarget.Get(); }
 	const forge::MetricsLog& GetMetrics() const { return Metrics; }
 	double GetMeleeDamage() const;
 	const forge::DefenseState& GetDefense() const { return Defense; }
 	float GetStaggerTimeLeft() const { return StaggerTimeLeft; }
 
-	// Golpe de un enemigo (hito 4): el núcleo decide bloqueo, parry, esquiva o golpe recibido.
-	void ReceiveEnemyAttack(const forge::IncomingAttack& Attack, ATargetDummy* From);
+	// Golpe de un enemigo o muñeco (hitos 4 y 5): el núcleo decide bloqueo, parry, esquiva o golpe recibido.
+	void ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From);
+	// Un enemigo ha caído: su botín provisional va a lo recogido en la salida.
+	void OnEnemyKilled(AActor* Enemy, const FString& Material, int32 Count);
+
+	// ---- Muerte y bolsa recuperable (hito 5, GDD 2.6) ----
+	bool IsDead() const { return MoveState == EForgeMoveState::Dead; }
+	float GetDeathTimeLeft() const { return DeathTimeLeft; }
+	const TArray<FString>& GetDeathSummary() const { return DeathSummary; }
+	const forge::Expedition& GetExpedition() const { return Expedition; }
+	AForgeLootBag* GetBagActor() const { return BagActor.Get(); }
+	bool IsNearBag() const;
+	float GetExitHoldFraction() const;
+	FVector GetSafePoint() const { return SafePoint; }
+	bool IsInSafeZone() const;
 
 	FString GetCurrentAttackName() const { return MoveState == EForgeMoveState::Attacking ? FString(UTF8_TO_TCHAR(CurrentAttack.name.c_str())) : FString(); }
 
@@ -80,6 +96,14 @@ public:
 	UFUNCTION(Exec) void ForgeExportar();
 	UFUNCTION(Exec) void ForgeMunecos(int32 Atacan);
 	UFUNCTION(Exec) void ForgePatron(const FString& Patron);
+	UFUNCTION(Exec) void ForgeMorir();
+	UFUNCTION(Exec) void ForgeMateriales(int32 Cantidad);
+	UFUNCTION(Exec) void ForgeBolsaTiempo(float Segundos);
+	UFUNCTION(Exec) void ForgeMazmorra(int32 Dentro);
+	UFUNCTION(Exec) void ForgeJefe();
+	UFUNCTION(Exec) void ForgeReaparecer();
+	UFUNCTION(Exec) void ForgeFichas(int32 Fichas);
+	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 
 	// ---- Ajustes (Config/DefaultGame.ini, sección [/Script/ProjectForge.ForgeCharacter]) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float WalkSpeed = 220.f;
@@ -154,6 +178,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float CounterWindow = 1.0f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float KnockbackSpeed = 450.f;
 
+	// Muerte y bolsa recuperable (hito 5, GDD 2.6).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DeathScreenSeconds = 4.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float BagLifetimeHours = 24.f;       // Horas de juego jugado
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float SafeZoneRadius = 3500.f;       // cm: el pueblo asegura lo recogido
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float BagPickupRadius = 250.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") int32 DungeonAttempts = 3;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DungeonExitHoldSeconds = 1.f;  // Mantener G para salir
+
 	// Malla del maniquí (rutas que deja Tools/ImportEngineContent.ps1). Vacías: se ve un cilindro gris.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath AnimClassPath;
@@ -216,6 +248,18 @@ private:
 	void ApplyAwards(const forge::XpAwards& Awards, const char* Origin);
 	void ShowFloatingText(const FVector& Location, const FString& Text, const FLinearColor& Color, float Scale);
 
+	void Die();
+	void Respawn();
+	void UpdateDeathAndOuting(float DeltaSeconds);
+	void UpdateDeathPose(float DeltaSeconds);
+	void InteractPressed();
+	void ExitPressed();
+	void ExitReleased();
+	void ExitDungeon();
+	void SpawnBag(const FVector& Location);
+	void DestroyBag();
+	bool IsValidTarget(const AActor* Actor) const;
+
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> CameraBoom;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> FollowCamera;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> PlaceholderBody;
@@ -231,6 +275,8 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> PanelAction;
 	UPROPERTY() TObjectPtr<UInputAction> BlockAction;
 	UPROPERTY() TObjectPtr<UInputAction> ParryAction;
+	UPROPERTY() TObjectPtr<UInputAction> InteractAction;
+	UPROPERTY() TObjectPtr<UInputAction> ExitAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> CounterAnim;
@@ -279,7 +325,7 @@ private:
 	float ShakeStrength = 0.f;
 	FVector BaseSocketOffset = FVector::ZeroVector;
 	bool bPanelVisible = false;
-	TWeakObjectPtr<ATargetDummy> LastHitTarget;
+	TWeakObjectPtr<AActor> LastHitTarget;
 	double SessionStartRealTime = 0.0;
 
 	// Defensa
@@ -288,4 +334,18 @@ private:
 	float ParryPoseLeft = 0.f;
 	float StaggerTimeLeft = 0.f;
 	float SinceCombat = 1e6f;
+
+	// Muerte, salida y bolsa
+	forge::Expedition Expedition;
+	FVector SafePoint = FVector::ZeroVector;
+	FRotator SafeRotation = FRotator::ZeroRotator;
+	FVector DungeonEntry = FVector::ZeroVector;
+	FVector BossDoor = FVector::ZeroVector;
+	forge::RespawnPlace PendingRespawn = forge::RespawnPlace::SafePoint;
+	float DeathTimeLeft = 0.f;
+	float DeathPose = 0.f;
+	TArray<FString> DeathSummary;
+	TWeakObjectPtr<AForgeLootBag> BagActor;
+	bool bExitHeld = false;
+	float ExitHeldTime = 0.f;
 };

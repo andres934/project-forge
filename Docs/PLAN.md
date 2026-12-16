@@ -23,7 +23,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | Hecho (aprobado por Paola el 16 dic) |
 | 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | Hecho (aprobado por Paola el 16 dic; combo ×1,4, ruptura 200, ventana 2 s) |
 | 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables; muñecos que atacan con aviso (patrón N/R/I) | Hecho (aprobado por Paola el 16 dic; bloqueo perfecto 0,15 s, esquiva perfecta 0,10 s; contraataque de guanteletes = dash + uppercut) |
-| 5 | Primer combate real: IA, muerte con bolsa recuperable | |
+| 5 | Primer combate real: duelista y 4 saqueadores rasos con IA (fichas de ataque, persecución), muerte con bolsa recuperable, mazmorra de prueba (3 intentos, botón de salida) | En pruebas (rama `claude/project-thread-ucuejt`) |
 | 6 | Espada modular y habilidades | |
 | 7 | Progresión por uso en juego, guardado, builds para balance | |
 | 8 | Plantel de enemigos | |
@@ -45,3 +45,5 @@ Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 - Animaciones de guardia (bloqueo), parry, tambaleo y guardia rota; ahora el estado solo se ve en el HUD.
 - Muñeco atacante: el brazo es un cubo; sustituirlo por el modelo de enemigo con su animación de aviso.
 - Uppercut del contraataque de guanteletes tras esquiva perfecta (dash + uppercut): ahora usa MM_Attack_02.
+- Enemigos del hito 5 (saqueador raso, duelista): ahora son cilindros grises con un cubo de arma; sustituirlos por modelos con animaciones de ataque, tambaleo y muerte.
+- Muerte del jugador: ahora el cuerpo se inclina de espaldas; falta animación de caída y de reaparición.

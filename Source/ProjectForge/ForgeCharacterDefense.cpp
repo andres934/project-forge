@@ -8,6 +8,7 @@
 #include "ForgeHUD.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "ForgeCombatant.h"
 #include "TargetDummy.h"
 
 // ---------------------------------------------------------------- Entrada
@@ -16,7 +17,7 @@ void AForgeCharacter::BlockPressed()
 {
 	bBlockHeld = true;
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying)
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying || IsDead())
 	{
 		return;
 	}
@@ -43,7 +44,7 @@ void AForgeCharacter::BlockReleased()
 void AForgeCharacter::ParryPressed()
 {
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying)
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying || IsDead())
 	{
 		return;
 	}
@@ -148,9 +149,9 @@ void AForgeCharacter::StartStagger(float Seconds, const FVector& FromDirection)
 
 // ---------------------------------------------------------------- Golpe enemigo
 
-void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, ATargetDummy* From)
+void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From)
 {
-	if (!From)
+	if (!From || IsDead())
 	{
 		return;
 	}
@@ -179,7 +180,10 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AT
 		break;
 	case forge::DefenseResult::Parried:
 		ShowFloatingText(TextAt, TEXT("PARRY"), FLinearColor(0.3f, 1.f, 1.f), 2.4f);
-		From->ReceiveParry(Out.enemyBreakImpact, -Away);
+		if (IForgeCombatant* Attacker = Cast<IForgeCombatant>(From))
+		{
+			Attacker->ReceiveParry(Out.enemyBreakImpact, -Away);
+		}
 		StartHitstop(0.08f * HitstopScale, From);
 		ShakeStrength = FMath::Max(ShakeStrength, 0.35f * CameraShakeScale);
 		ParryPoseLeft = FMath::Min(ParryPoseLeft, 0.1f);  // Desviado: libre para contraatacar
@@ -214,6 +218,10 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AT
 	{
 		forge::MetricEvent& Event = Metrics.add(SessionTime(), "defensa");
 		Event.tags.push_back({"resultado", forge::defenseResultName(Out.result)});
+		if (const IForgeCombatant* Attacker = Cast<IForgeCombatant>(From))
+		{
+			Event.tags.push_back({"atacante", TCHAR_TO_UTF8(*Attacker->GetCombatantName())});
+		}
 		Event.tags.push_back({"ataque", Attack.unblockable ? "imparable" : "normal"});
 		Event.values.push_back({"dano", Attack.damage});
 		Event.values.push_back({"recibido", Out.hit.taken});
@@ -228,10 +236,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AT
 
 	if (Health <= 0.0)
 	{
-		// La muerte con bolsa recuperable llega en el hito 5; de momento solo se avisa y se rellena la vida.
-		Health = GetMaxHealth();
-		ShowFloatingText(TextAt + FVector(0.f, 0.f, 90.f), TEXT("DERROTADO (la muerte llega en el hito 5)"), FLinearColor(1.f, 0.1f, 0.1f), 1.8f);
-		Metrics.add(SessionTime(), "derrota");
+		Die();
 	}
 }
 
