@@ -23,9 +23,9 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | Hecho (aprobado por Paola el 16 dic) |
 | 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | Hecho (aprobado por Paola el 16 dic; combo ×1,4, ruptura 200, ventana 2 s) |
 | 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables; muñecos que atacan con aviso (patrón N/R/I) | Hecho (aprobado por Paola el 16 dic; bloqueo perfecto 0,15 s, esquiva perfecta 0,10 s; contraataque de guanteletes = dash + uppercut) |
-| 5 | Primer combate real: duelista y 4 saqueadores rasos con IA (fichas de ataque, persecución), muerte con bolsa recuperable, mazmorra de prueba (3 intentos, botón de salida) | En pruebas (rama `claude/project-thread-ucuejt`) |
+| 5 | Primer combate real: duelista y 4 saqueadores rasos con IA (fichas de ataque, persecución), muerte con bolsa recuperable, mazmorra de prueba (3 intentos, botón de salida) | Hecho (aprobado por Paola el 16 dic; daño: raso 29 = 4 golpes, duelista 56/38 = 2 golpes; 2 fichas de ataque) |
 | 6 | Espada modular y habilidades | |
-| 7 | Progresión por uso en juego, guardado, builds para balance | |
+| 7 | Progresión por uso en juego, guardado, builds para balance (revisar ritmo: en un combate de hito 5 con 2 muertes, Vitalidad 4, guanteletes 3 y Resistencia 3; Paola lo nota quizá rápido) | |
 | 8 | Plantel de enemigos | |
 | 9–11 | Recolección, fabricación, inventario y comercio | |
 | 13–14 | Mazmorra y jefe | |
