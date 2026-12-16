@@ -194,6 +194,7 @@ private:
 	void UpdateAttack(float DeltaSeconds);
 	void CancelAttack();
 	void FaceAttackTarget();
+	void SetDashBraking(bool bDash);
 	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
 	void StartHitstop(float Seconds, AActor* Other);

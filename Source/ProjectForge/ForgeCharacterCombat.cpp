@@ -144,6 +144,14 @@ void AForgeCharacter::FaceAttackTarget()
 	}
 }
 
+void AForgeCharacter::SetDashBraking(bool bDash)
+{
+	// Sin frenado durante el acercamiento para recorrer la distancia calculada; valores normales al acabar.
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->BrakingFrictionFactor = bDash ? 0.f : 2.f;
+	Move->BrakingDecelerationWalking = bDash ? 0.f : 2000.f;
+}
+
 AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 {
 	auto InRange = [this, Range](const AActor* Actor)
@@ -198,6 +206,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 			CurrentLungeSpeed = FMath::Max(LungeSpeed, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
 			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
+			SetDashBraking(true);
 		}
 		CounterTarget.Reset();
 	}
@@ -222,6 +231,7 @@ void AForgeCharacter::CancelAttack()
 	{
 		AnimInstance->StopSlotAnimation(0.08f, ForgeSlot);
 	}
+	SetDashBraking(false);
 	bQueuedLight = false;
 	MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 	UpdateSpeed();
@@ -238,6 +248,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	else if (!bHitDone)
 	{
 		bHitDone = true;
+		SetDashBraking(false);
 		GetCharacterMovement()->Velocity = FVector::ZeroVector;
 		PerformHitCheck();
 	}
