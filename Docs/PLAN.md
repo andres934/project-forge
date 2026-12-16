@@ -40,4 +40,5 @@ Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 ## Pendientes para el hito 15 (arte y animación)
 
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
+- Patada giratoria (4.º golpe del combo de guanteletes): el maniquí de Epic no trae ninguna patada y ahora usa MM_Attack_03. Buscar una animación en Fab o hacerla a medida.
 - Animaciones de esquiva por clase de peso (dash, rodada, salto corto) y de escalada; ahora usan la locomoción.
