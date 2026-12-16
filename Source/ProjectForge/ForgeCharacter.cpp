@@ -506,6 +506,16 @@ void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 	if (DodgeTimeLeft <= 0.f)
 	{
 		MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
+		if (bCounterDashPending)
+		{
+			// Fin del dash de contraataque: uppercut al llegar.
+			bCounterDashPending = false;
+			GetCharacterMovement()->Velocity = FVector::ZeroVector;
+			forge::AttackAction Uppercut = Moveset.counter;
+			Uppercut.gapClose = 0.0;
+			StartAttack(Uppercut, CounterAnim);
+			return;
+		}
 		GetCharacterMovement()->Velocity = DodgeVelocity * 0.3f;
 		UpdateSpeed();
 		return;

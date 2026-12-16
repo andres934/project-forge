@@ -139,6 +139,7 @@ void AForgeCharacter::StartStagger(float Seconds, const FVector& FromDirection)
 		CancelAttack();
 	}
 	bQueuedLight = false;
+	bCounterDashPending = false;
 	MoveState = EForgeMoveState::Staggered;
 	StaggerTimeLeft = Seconds;
 	bSprinting = false;

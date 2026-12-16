@@ -135,7 +135,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;  // cm del objetivo al acabar el acercamiento
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CounterDashDuration = 0.2f;  // s del dash hacia el enemigo  // cm del objetivo al acabar el acercamiento
 
 	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float BlockStability = 0.6f;
@@ -195,6 +196,7 @@ private:
 	void CancelAttack();
 	void FaceAttackTarget();
 	void SetDashBraking(bool bDash);
+	void StartCounterDash();
 	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
 	void StartHitstop(float Seconds, AActor* Other);
@@ -266,6 +268,7 @@ private:
 	forge::AttackAction CurrentAttack;
 	float AttackElapsed = 0.f;
 	float CurrentLungeSpeed = 0.f;
+	bool bCounterDashPending = false;  // El dash de contraataque termina en uppercut
 	TWeakObjectPtr<AActor> CounterTarget;  // Enemigo esquivado a la perfección: destino del acercamiento
 	bool bHitDone = false;
 	bool bAttackHeld = false;

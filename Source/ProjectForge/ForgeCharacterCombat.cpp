@@ -88,7 +88,7 @@ void AForgeCharacter::AttackReleased()
 	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (guanteletes: acercamiento + uppercut).
 	if (MoveState != EForgeMoveState::Attacking && Defense.counterFromDodge() && Moveset.counter.gapClose > 0.0)
 	{
-		StartAttack(Moveset.counter, CounterAnim);
+		StartCounterDash();
 		return;
 	}
 	// Golpe ligero: si hay uno en curso se encadena al terminar (búfer de entrada).
@@ -142,6 +142,30 @@ void AForgeCharacter::FaceAttackTarget()
 	{
 		SetActorRotation(GetLastMovementInputVector().GetSafeNormal2D().Rotation());
 	}
+}
+
+void AForgeCharacter::StartCounterDash()
+{
+	// Mismo dash que la esquiva (Shift), pero automático y hacia el enemigo; al acabar sale el uppercut.
+	// Va aparte del golpe porque la animación del golpe trae movimiento propio y anulaba el acercamiento.
+	forge::AttackAction Uppercut = Moveset.counter;
+	Uppercut.gapClose = 0.0;
+	AActor* Target = FindGapCloseTarget(Moveset.counter.gapClose);
+	CounterTarget.Reset();
+	const float Gap = Target ? FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance : 0.f;
+	if (!Target || Gap <= 20.f)
+	{
+		StartAttack(Uppercut, CounterAnim);  // Ya está pegado: uppercut directo
+		return;
+	}
+	const FVector Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	const float Duration = FMath::Max(0.05f, CounterDashDuration);
+	DodgeVelocity = Direction * (Gap / Duration);
+	DodgeTimeLeft = Duration;
+	MoveState = EForgeMoveState::Dodging;
+	bCounterDashPending = true;
+	bSprinting = false;
+	SetActorRotation(Direction.Rotation());
 }
 
 void AForgeCharacter::SetDashBraking(bool bDash)
