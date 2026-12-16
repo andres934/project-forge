@@ -1,0 +1,155 @@
+// Personaje jugable del hito 2: cámara en tercera persona, correr, sprint, salto,
+// esquiva según clase de peso, escalada libre con estamina y fijado de objetivo (GDD 2.3, 2.4, 2.9, 6.2).
+// Todas las cifras vienen de DefaultGame.ini (Config=Game) para ajustarlas sin recompilar.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "InputActionValue.h"
+
+#include "forge/Attributes.h"
+#include "forge/Experience.h"
+#include "forge/Stamina.h"
+
+#include "ForgeCharacter.generated.h"
+
+class UCameraComponent;
+class USpringArmComponent;
+class UInputAction;
+class UInputMappingContext;
+class UStaticMeshComponent;
+
+UENUM(BlueprintType)
+enum class EForgeMoveState : uint8
+{
+	Walking,
+	Sprinting,
+	Dodging,
+	Climbing,
+	Exhausted
+};
+
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AForgeCharacter();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// ---- Lectura para el HUD ----
+	EForgeMoveState GetMoveState() const { return MoveState; }
+	const forge::Stamina& GetStamina() const { return StaminaModel; }
+	const forge::Progression& GetProgression() const { return ProgressionModel; }
+	double GetHealth() const { return Health; }
+	double GetMaxHealth() const;
+	AActor* GetLockedTarget() const { return LockedTarget.Get(); }
+	bool IsInvulnerable() const { return InvulnerableTime > 0.f; }
+	forge::WeightClass GetWeightClass() const;
+	FString GetMoveStateName() const;
+
+	// ---- Ajustes (Config/DefaultGame.ini, sección [/Script/ProjectForge.ForgeCharacter]) ----
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float WalkSpeed = 220.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float RunSpeed = 500.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float SprintSpeed = 760.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float SprintStaminaPerSecond = 12.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float SprintHoldThreshold = 0.25f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float JumpVelocity = 520.f;
+
+	// Esquiva: distancia (cm), duración e invulnerabilidad por clase de peso (2.3).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float DodgeStaminaCost = 20.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float DashDistance = 500.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float DashDuration = 0.20f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float DashInvulnerability = 0.20f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float RollDistance = 420.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float RollDuration = 0.45f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float RollInvulnerability = 0.25f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopDistance = 260.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopDuration = 0.35f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopInvulnerability = 0.15f;
+	// Peso del equipo de combate de prueba; cambia la clase (ligera < 8, media < 16, pesada).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float TestEquipmentWeight = 4.f;
+
+	// Escalada libre (6.2).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbSpeed = 160.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbStaminaPerSecond = 6.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbJumpStaminaCost = 15.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbJumpVelocity = 450.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbDetectDistance = 70.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float MinClimbSurfaceAngle = 45.f;  // grados respecto a la horizontal
+
+	// Cámara y fijado (2.9).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float CameraDistance = 420.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float LockOnRange = 2000.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float LockOnBreakRange = 2800.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float LockOnTurnSpeed = 10.f;
+
+	// Malla del maniquí (rutas que deja Tools/ImportEngineContent.ps1). Vacías: se ve un cilindro gris.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftObjectPath MeshPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath AnimClassPath;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void Landed(const FHitResult& Hit) override;
+
+private:
+	void BuildInput();
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+	void JumpPressed();
+	void ShiftPressed();
+	void ShiftReleased();
+	void ToggleLockOn();
+	void SwitchTarget(const FInputActionValue& Value);
+
+	void StartDodge();
+	void UpdateDodge(float DeltaSeconds);
+	void UpdateSprint(float DeltaSeconds);
+	void UpdateSpeed();
+
+	bool FindClimbSurface(FHitResult& OutHit) const;
+	void TryStartClimb();
+	void StartClimb(const FHitResult& Wall);
+	void UpdateClimb(float DeltaSeconds);
+	void StopClimb(bool bMantle);
+
+	TArray<AActor*> GatherLockTargets() const;
+	void UpdateLockOn(float DeltaSeconds);
+
+	void GrantStaminaExperience();
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> CameraBoom;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> FollowCamera;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+
+	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
+	UPROPERTY() TObjectPtr<UInputAction> MoveAction;
+	UPROPERTY() TObjectPtr<UInputAction> LookAction;
+	UPROPERTY() TObjectPtr<UInputAction> JumpAction;
+	UPROPERTY() TObjectPtr<UInputAction> ShiftAction;
+	UPROPERTY() TObjectPtr<UInputAction> LockOnAction;
+	UPROPERTY() TObjectPtr<UInputAction> SwitchTargetAction;
+
+	forge::Progression ProgressionModel{forge::defaultProgressionConfig()};
+	forge::ExperienceConfig ExperienceSettings;
+	forge::AttributeConfig AttributeSettings;
+	forge::Stamina StaminaModel;
+	double Health = 100.0;
+
+	EForgeMoveState MoveState = EForgeMoveState::Walking;
+	FVector2D MoveInput = FVector2D::ZeroVector;
+	bool bShiftHeld = false;
+	float ShiftHeldTime = 0.f;
+	bool bSprinting = false;
+
+	FVector DodgeVelocity = FVector::ZeroVector;
+	float DodgeTimeLeft = 0.f;
+	float InvulnerableTime = 0.f;
+
+	FVector ClimbNormal = FVector::ZeroVector;
+
+	TWeakObjectPtr<AActor> LockedTarget;
+};

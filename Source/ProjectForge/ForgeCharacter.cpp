@@ -1,0 +1,633 @@
+#include "ForgeCharacter.h"
+
+#include "Animation/AnimInstance.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+const FName LockOnTag(TEXT("Fijable"));
+}
+
+AForgeCharacter::AForgeCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.f);
+
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bOrientRotationToMovement = true;
+	Move->RotationRate = FRotator(0.f, 720.f, 0.f);
+	Move->JumpZVelocity = JumpVelocity;
+	Move->AirControl = 0.35f;
+	Move->MaxWalkSpeed = RunSpeed;
+	Move->BrakingDecelerationWalking = 2000.f;
+
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(RootComponent);
+	CameraBoom->TargetArmLength = CameraDistance;
+	CameraBoom->SocketOffset = FVector(0.f, 40.f, 60.f);
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 12.f;
+
+	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	FollowCamera->bUsePawnControlRotation = false;
+
+	// Cilindro gris mientras no haya maniquí.
+	PlaceholderBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderBody"));
+	PlaceholderBody->SetupAttachment(RootComponent);
+	PlaceholderBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (Cylinder.Succeeded())
+	{
+		PlaceholderBody->SetStaticMesh(Cylinder.Object);
+		PlaceholderBody->SetRelativeScale3D(FVector(0.8f, 0.8f, 1.9f));
+	}
+
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+}
+
+void AForgeCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	CameraBoom->TargetArmLength = CameraDistance;
+	GetCharacterMovement()->JumpZVelocity = JumpVelocity;
+
+	if (USkeletalMesh* Mesh = Cast<USkeletalMesh>(MeshPath.TryLoad()))
+	{
+		GetMesh()->SetSkeletalMesh(Mesh);
+		if (UClass* Anim = AnimClassPath.TryLoadClass<UAnimInstance>())
+		{
+			GetMesh()->SetAnimInstanceClass(Anim);
+		}
+		PlaceholderBody->SetVisibility(false);
+	}
+
+	const forge::StatValue MaxStamina = forge::maxStamina(ProgressionModel, AttributeSettings);
+	const forge::StatValue Regen = forge::staminaRegen(ProgressionModel, AttributeSettings);
+	StaminaModel = forge::Stamina(MaxStamina.value(), Regen.value());
+	Health = GetMaxHealth();
+	UpdateSpeed();
+}
+
+double AForgeCharacter::GetMaxHealth() const
+{
+	return forge::maxHealth(ProgressionModel, AttributeSettings).value();
+}
+
+forge::WeightClass AForgeCharacter::GetWeightClass() const
+{
+	return forge::weightClass(TestEquipmentWeight, AttributeSettings);
+}
+
+FString AForgeCharacter::GetMoveStateName() const
+{
+	switch (MoveState)
+	{
+	case EForgeMoveState::Walking: return TEXT("Corriendo");
+	case EForgeMoveState::Sprinting: return TEXT("Sprint");
+	case EForgeMoveState::Dodging: return TEXT("Esquivando");
+	case EForgeMoveState::Climbing: return TEXT("Escalando");
+	case EForgeMoveState::Exhausted: return TEXT("Agotado: solo caminar");
+	}
+	return TEXT("?");
+}
+
+// ---------------------------------------------------------------- Entrada
+
+void AForgeCharacter::BuildInput()
+{
+	auto MakeAction = [this](const TCHAR* Name, EInputActionValueType Type)
+	{
+		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		Action->ValueType = Type;
+		return Action;
+	};
+
+	MoveAction = MakeAction(TEXT("IA_Mover"), EInputActionValueType::Axis2D);
+	LookAction = MakeAction(TEXT("IA_Mirar"), EInputActionValueType::Axis2D);
+	JumpAction = MakeAction(TEXT("IA_Saltar"), EInputActionValueType::Boolean);
+	ShiftAction = MakeAction(TEXT("IA_EsquivaSprint"), EInputActionValueType::Boolean);
+	LockOnAction = MakeAction(TEXT("IA_Fijar"), EInputActionValueType::Boolean);
+	SwitchTargetAction = MakeAction(TEXT("IA_CambiarObjetivo"), EInputActionValueType::Axis1D);
+
+	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Juego"));
+
+	// WASD → eje 2D: W = +Y, S = -Y, D = +X, A = -X.
+	auto MapMove = [this](const FKey& Key, bool bSwizzle, bool bNegate)
+	{
+		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(MoveAction, Key);
+		if (bSwizzle)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(this));
+		}
+		if (bNegate)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(this));
+		}
+	};
+	MapMove(EKeys::W, true, false);
+	MapMove(EKeys::S, true, true);
+	MapMove(EKeys::D, false, false);
+	MapMove(EKeys::A, false, true);
+
+	MappingContext->MapKey(LookAction, EKeys::Mouse2D);
+	MappingContext->MapKey(JumpAction, EKeys::SpaceBar);
+	MappingContext->MapKey(ShiftAction, EKeys::LeftShift);
+	MappingContext->MapKey(LockOnAction, EKeys::MiddleMouseButton);
+	MappingContext->MapKey(LockOnAction, EKeys::Tab);
+	MappingContext->MapKey(SwitchTargetAction, EKeys::MouseWheelAxis);
+}
+
+void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	BuildInput();
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+				ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			Subsystem->AddMappingContext(MappingContext, 0);
+		}
+	}
+
+	if (UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
+		Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AForgeCharacter::Move);
+		Input->BindAction(MoveAction, ETriggerEvent::Completed, this, &AForgeCharacter::Move);
+		Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &AForgeCharacter::Look);
+		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AForgeCharacter::JumpPressed);
+		Input->BindAction(ShiftAction, ETriggerEvent::Started, this, &AForgeCharacter::ShiftPressed);
+		Input->BindAction(ShiftAction, ETriggerEvent::Completed, this, &AForgeCharacter::ShiftReleased);
+		Input->BindAction(LockOnAction, ETriggerEvent::Started, this, &AForgeCharacter::ToggleLockOn);
+		Input->BindAction(SwitchTargetAction, ETriggerEvent::Triggered, this, &AForgeCharacter::SwitchTarget);
+	}
+}
+
+void AForgeCharacter::Move(const FInputActionValue& Value)
+{
+	MoveInput = Value.Get<FVector2D>();
+	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging || !Controller)
+	{
+		return;
+	}
+	const FRotator Yaw(0.f, Controller->GetControlRotation().Yaw, 0.f);
+	const FVector Forward = FRotationMatrix(Yaw).GetUnitAxis(EAxis::X);
+	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
+	AddMovementInput(Forward, MoveInput.Y);
+	AddMovementInput(Right, MoveInput.X);
+
+	// Caminar contra una pared empinada mientras se avanza inicia la escalada.
+	if (MoveInput.Y > 0.5f)
+	{
+		TryStartClimb();
+	}
+}
+
+void AForgeCharacter::Look(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+	AddControllerYawInput(Axis.X);
+	if (!LockedTarget.IsValid())
+	{
+		AddControllerPitchInput(-Axis.Y);
+	}
+}
+
+void AForgeCharacter::JumpPressed()
+{
+	if (MoveState == EForgeMoveState::Climbing)
+	{
+		// Impulso escalando: gasta estamina y sube un tramo.
+		if (StaminaModel.trySpend(ClimbJumpStaminaCost))
+		{
+			LaunchCharacter(FVector(0.f, 0.f, ClimbJumpVelocity), false, true);
+		}
+		return;
+	}
+	if (MoveState != EForgeMoveState::Dodging)
+	{
+		Jump();
+	}
+}
+
+// Shift: un toque esquiva y mantenerlo hace sprint (teclas provisionales, 2.4).
+void AForgeCharacter::ShiftPressed()
+{
+	bShiftHeld = true;
+	ShiftHeldTime = 0.f;
+}
+
+void AForgeCharacter::ShiftReleased()
+{
+	if (bShiftHeld && !bSprinting && ShiftHeldTime < SprintHoldThreshold)
+	{
+		if (MoveState == EForgeMoveState::Climbing)
+		{
+			StopClimb(false);  // Soltarse de la pared
+		}
+		else
+		{
+			StartDodge();
+		}
+	}
+	bShiftHeld = false;
+	bSprinting = false;
+	UpdateSpeed();
+}
+
+// ---------------------------------------------------------------- Tick
+
+void AForgeCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (bShiftHeld)
+	{
+		ShiftHeldTime += DeltaSeconds;
+	}
+	InvulnerableTime = FMath::Max(0.f, InvulnerableTime - DeltaSeconds);
+
+	switch (MoveState)
+	{
+	case EForgeMoveState::Dodging: UpdateDodge(DeltaSeconds); break;
+	case EForgeMoveState::Climbing: UpdateClimb(DeltaSeconds); break;
+	default: UpdateSprint(DeltaSeconds); break;
+	}
+
+	StaminaModel.tick(DeltaSeconds, false);
+	if (MoveState == EForgeMoveState::Exhausted && !StaminaModel.exhausted())
+	{
+		MoveState = EForgeMoveState::Walking;
+		UpdateSpeed();
+	}
+
+	UpdateLockOn(DeltaSeconds);
+	GrantStaminaExperience();
+}
+
+void AForgeCharacter::UpdateSpeed()
+{
+	float Speed = RunSpeed;
+	if (MoveState == EForgeMoveState::Exhausted)
+	{
+		Speed = WalkSpeed;
+	}
+	else if (MoveState == EForgeMoveState::Sprinting)
+	{
+		Speed = SprintSpeed;
+	}
+	GetCharacterMovement()->MaxWalkSpeed = Speed;
+}
+
+void AForgeCharacter::UpdateSprint(float DeltaSeconds)
+{
+	const bool bMoving = GetVelocity().Size2D() > 50.f && GetCharacterMovement()->IsMovingOnGround();
+	const bool bWantsSprint = bShiftHeld && ShiftHeldTime >= SprintHoldThreshold && bMoving;
+
+	if (bWantsSprint && MoveState != EForgeMoveState::Exhausted)
+	{
+		bSprinting = true;
+		if (StaminaModel.drain(SprintStaminaPerSecond, DeltaSeconds))
+		{
+			if (MoveState != EForgeMoveState::Sprinting)
+			{
+				MoveState = EForgeMoveState::Sprinting;
+				UpdateSpeed();
+			}
+			return;
+		}
+	}
+
+	const EForgeMoveState Wanted = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
+	if (MoveState != Wanted)
+	{
+		MoveState = Wanted;
+		UpdateSpeed();
+	}
+}
+
+// ---------------------------------------------------------------- Esquiva
+
+void AForgeCharacter::StartDodge()
+{
+	if (MoveState == EForgeMoveState::Exhausted || !StaminaModel.trySpend(DodgeStaminaCost))
+	{
+		return;
+	}
+
+	// Dirección: la del movimiento pedido o, sin entrada, hacia atrás.
+	FVector Direction = GetLastMovementInputVector().GetSafeNormal2D();
+	if (Direction.IsNearlyZero())
+	{
+		Direction = -GetActorForwardVector();
+	}
+
+	float Distance = DashDistance;
+	float Duration = DashDuration;
+	float Invulnerability = DashInvulnerability;
+	switch (GetWeightClass())
+	{
+	case forge::WeightClass::Light: break;
+	case forge::WeightClass::Medium:
+		Distance = RollDistance;
+		Duration = RollDuration;
+		Invulnerability = RollInvulnerability;
+		break;
+	case forge::WeightClass::Heavy:
+		Distance = HopDistance;
+		Duration = HopDuration;
+		Invulnerability = HopInvulnerability;
+		break;
+	}
+
+	DodgeVelocity = Direction * (Distance / FMath::Max(0.05f, Duration));
+	DodgeTimeLeft = Duration;
+	InvulnerableTime = Invulnerability;
+	MoveState = EForgeMoveState::Dodging;
+	if (!LockedTarget.IsValid())
+	{
+		SetActorRotation(Direction.Rotation());
+	}
+}
+
+void AForgeCharacter::UpdateDodge(float DeltaSeconds)
+{
+	DodgeTimeLeft -= DeltaSeconds;
+	if (DodgeTimeLeft <= 0.f)
+	{
+		MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
+		GetCharacterMovement()->Velocity = DodgeVelocity * 0.3f;
+		UpdateSpeed();
+		return;
+	}
+	const FVector Velocity(DodgeVelocity.X, DodgeVelocity.Y, GetCharacterMovement()->Velocity.Z);
+	GetCharacterMovement()->Velocity = Velocity;
+	AddActorWorldOffset(FVector(DodgeVelocity.X, DodgeVelocity.Y, 0.f) * DeltaSeconds, true);
+}
+
+// ---------------------------------------------------------------- Escalada
+
+bool AForgeCharacter::FindClimbSurface(FHitResult& OutHit) const
+{
+	const FVector Start = GetActorLocation();
+	const FVector Forward = MoveState == EForgeMoveState::Climbing ? -ClimbNormal : GetActorForwardVector();
+	const FVector End = Start + Forward * (GetCapsuleComponent()->GetScaledCapsuleRadius() + ClimbDetectDistance);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeClimb), false, this);
+	if (!GetWorld()->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, Params))
+	{
+		return false;
+	}
+	// Solo superficies empinadas: las suaves se recorren andando.
+	const float AngleFromHorizontal = FMath::RadiansToDegrees(FMath::Acos(FMath::Abs(OutHit.ImpactNormal.Z)));
+	return (90.f - AngleFromHorizontal) >= MinClimbSurfaceAngle;
+}
+
+void AForgeCharacter::TryStartClimb()
+{
+	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging || !StaminaModel.canAct())
+	{
+		return;
+	}
+	FHitResult Wall;
+	if (FindClimbSurface(Wall))
+	{
+		StartClimb(Wall);
+	}
+}
+
+void AForgeCharacter::StartClimb(const FHitResult& Wall)
+{
+	MoveState = EForgeMoveState::Climbing;
+	ClimbNormal = Wall.ImpactNormal;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->SetMovementMode(MOVE_Flying);
+	Move->bOrientRotationToMovement = false;
+	Move->StopMovementImmediately();
+	SetActorRotation((-ClimbNormal).GetSafeNormal2D().Rotation());
+}
+
+void AForgeCharacter::UpdateClimb(float DeltaSeconds)
+{
+	FHitResult Wall;
+	if (!FindClimbSurface(Wall))
+	{
+		// Sin pared delante: si se estaba subiendo, es la cima y se trepa al borde.
+		StopClimb(MoveInput.Y > 0.1f);
+		return;
+	}
+	ClimbNormal = Wall.ImpactNormal;
+
+	if (!StaminaModel.drain(ClimbStaminaPerSecond, DeltaSeconds))
+	{
+		StopClimb(false);  // Sin estamina se cae (6.2)
+		return;
+	}
+
+	// Ejes de la pared: arriba a lo largo de la superficie y lateral.
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, ClimbNormal).GetSafeNormal();
+	const FVector Up = FVector::CrossProduct(ClimbNormal, Right).GetSafeNormal();
+	const FVector Desired = (Up * MoveInput.Y - Right * MoveInput.X) * ClimbSpeed;
+
+	// Pegarse a la pared a una distancia fija.
+	const float WantedGap = GetCapsuleComponent()->GetScaledCapsuleRadius() + 5.f;
+	const float Gap = (GetActorLocation() - Wall.ImpactPoint) | ClimbNormal;
+	const FVector Stick = -ClimbNormal * (Gap - WantedGap) * 10.f;
+
+	GetCharacterMovement()->Velocity = Desired + Stick;
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), (-ClimbNormal).GetSafeNormal2D().Rotation(), DeltaSeconds, 10.f));
+
+	// Bajando hasta tocar suelo, se suelta solo.
+	if (MoveInput.Y < -0.1f)
+	{
+		FHitResult Ground;
+		const FVector Start = GetActorLocation();
+		const FVector End = Start - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 10.f);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeClimbGround), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(Ground, Start, End, ECC_Visibility, Params) && Ground.ImpactNormal.Z > 0.7f)
+		{
+			StopClimb(false);
+		}
+	}
+}
+
+void AForgeCharacter::StopClimb(bool bMantle)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->SetMovementMode(MOVE_Falling);
+	Move->bOrientRotationToMovement = !LockedTarget.IsValid();
+	MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
+	if (bMantle)
+	{
+		LaunchCharacter(FVector(0.f, 0.f, 420.f) + GetActorForwardVector() * 250.f, true, true);
+	}
+	UpdateSpeed();
+}
+
+void AForgeCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (MoveState == EForgeMoveState::Climbing)
+	{
+		StopClimb(false);
+	}
+}
+
+// ---------------------------------------------------------------- Fijado de objetivo
+
+TArray<AActor*> AForgeCharacter::GatherLockTargets() const
+{
+	TArray<AActor*> Tagged;
+	UGameplayStatics::GetAllActorsWithTag(GetWorld(), LockOnTag, Tagged);
+	TArray<AActor*> Result;
+	const FVector Eye = FollowCamera->GetComponentLocation();
+	const FVector View = FollowCamera->GetForwardVector();
+	for (AActor* Actor : Tagged)
+	{
+		const FVector ToTarget = Actor->GetActorLocation() - GetActorLocation();
+		if (ToTarget.Size() > LockOnRange)
+		{
+			continue;
+		}
+		if (((Actor->GetActorLocation() - Eye).GetSafeNormal() | View) < 0.3f)
+		{
+			continue;  // Fuera de la vista
+		}
+		Result.Add(Actor);
+	}
+	// De más centrado en pantalla a menos.
+	Result.Sort([Eye, View](const AActor& A, const AActor& B)
+	{
+		return ((A.GetActorLocation() - Eye).GetSafeNormal() | View) > ((B.GetActorLocation() - Eye).GetSafeNormal() | View);
+	});
+	return Result;
+}
+
+void AForgeCharacter::ToggleLockOn()
+{
+	if (LockedTarget.IsValid())
+	{
+		LockedTarget.Reset();
+	}
+	else
+	{
+		const TArray<AActor*> Targets = GatherLockTargets();
+		if (Targets.Num() > 0)
+		{
+			LockedTarget = Targets[0];
+		}
+	}
+	const bool bLocked = LockedTarget.IsValid();
+	GetCharacterMovement()->bOrientRotationToMovement = !bLocked && MoveState != EForgeMoveState::Climbing;
+}
+
+void AForgeCharacter::SwitchTarget(const FInputActionValue& Value)
+{
+	if (!LockedTarget.IsValid())
+	{
+		return;
+	}
+	const float Direction = Value.Get<float>();
+	if (FMath::IsNearlyZero(Direction))
+	{
+		return;
+	}
+	// El siguiente objetivo a la derecha (rueda arriba) o a la izquierda (rueda abajo) del actual.
+	const FVector Right = FollowCamera->GetRightVector();
+	const float Current = (LockedTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal() | Right;
+	AActor* Best = nullptr;
+	float BestDelta = TNumericLimits<float>::Max();
+	for (AActor* Candidate : GatherLockTargets())
+	{
+		if (Candidate == LockedTarget.Get())
+		{
+			continue;
+		}
+		const float Side = (Candidate->GetActorLocation() - GetActorLocation()).GetSafeNormal() | Right;
+		const float Delta = (Side - Current) * (Direction > 0.f ? 1.f : -1.f);
+		if (Delta > 0.f && Delta < BestDelta)
+		{
+			BestDelta = Delta;
+			Best = Candidate;
+		}
+	}
+	if (Best)
+	{
+		LockedTarget = Best;
+	}
+}
+
+void AForgeCharacter::UpdateLockOn(float DeltaSeconds)
+{
+	if (!LockedTarget.IsValid())
+	{
+		return;
+	}
+	if (FVector::Dist(LockedTarget->GetActorLocation(), GetActorLocation()) > LockOnBreakRange)
+	{
+		ToggleLockOn();
+		return;
+	}
+	if (!Controller)
+	{
+		return;
+	}
+	// La cámara mira al objetivo un poco por encima del suelo; el personaje lo encara.
+	const FVector Aim = LockedTarget->GetActorLocation() - FVector(0.f, 0.f, 60.f);
+	const FRotator Wanted = (Aim - FollowCamera->GetComponentLocation()).Rotation();
+	const FRotator Current = Controller->GetControlRotation();
+	Controller->SetControlRotation(FMath::RInterpTo(Current, FRotator(FMath::Clamp(Wanted.Pitch, -35.f, 10.f), Wanted.Yaw, 0.f), DeltaSeconds, LockOnTurnSpeed));
+
+	if (MoveState != EForgeMoveState::Climbing && MoveState != EForgeMoveState::Dodging)
+	{
+		const FRotator Face = (LockedTarget->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation();
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Face, DeltaSeconds, LockOnTurnSpeed));
+	}
+}
+
+// ---------------------------------------------------------------- Progresión
+
+void AForgeCharacter::GrantStaminaExperience()
+{
+	// La Resistencia sube con toda la estamina gastada (1.2.2), con el núcleo de reglas.
+	const double Spent = StaminaModel.takeSpent();
+	const int Cycles = StaminaModel.takeCompletedCycles();
+	if (Spent <= 0.0 && Cycles == 0)
+	{
+		return;
+	}
+	const int Before = ProgressionModel.level(forge::Skill::Endurance);
+	forge::applyAwards(ProgressionModel, forge::xpForStamina(ProgressionModel, {Spent, Cycles > 0}, ExperienceSettings));
+	if (ProgressionModel.level(forge::Skill::Endurance) != Before)
+	{
+		StaminaModel.setLimits(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
+			forge::staminaRegen(ProgressionModel, AttributeSettings).value());
+	}
+}

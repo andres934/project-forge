@@ -16,6 +16,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Experience.cpp
     ${FORGE_CORE_DIR}/Private/Attributes.cpp
     ${FORGE_CORE_DIR}/Private/Simulation.cpp
+    ${FORGE_CORE_DIR}/Private/Stamina.cpp
 )
 target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
 if(MSVC)
@@ -38,6 +39,7 @@ add_executable(ForgeCoreTests
     tests/ExperienceTests.cpp
     tests/AttributeTests.cpp
     tests/SimulationTests.cpp
+    tests/StaminaTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)
