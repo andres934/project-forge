@@ -3,6 +3,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "ForgeCharacter.h"
+#include "EngineUtils.h"
 #include "TargetDummy.h"
 
 #include "forge/Experience.h"
@@ -49,6 +50,14 @@ void AForgeHUD::DrawHUD()
 				 Progression.xp(forge::Skill::Endurance), Hero->IsInvulnerable() ? TEXT("   |   INVULNERABLE") : TEXT("")),
 		FLinearColor::White, X, Y, GEngine->GetSmallFont());
 
+	// Contraataque listo tras parry o esquiva perfecta.
+	const forge::DefenseState& Defense = Hero->GetDefense();
+	if (Defense.counterReady())
+	{
+		DrawText(FString::Printf(TEXT("CONTRAATAQUE LISTO (%.1f s)"), Defense.counterLeft()), FLinearColor(0.3f, 1.f, 1.f),
+			Canvas->ClipX * 0.5f - 90.f, Canvas->ClipY * 0.74f, GEngine->GetMediumFont());
+	}
+
 	const float Charge = Hero->GetChargeFraction();
 	if (Charge > 0.f)
 	{
@@ -61,6 +70,7 @@ void AForgeHUD::DrawHUD()
 	}
 
 	DrawTargetInfo(Hero);
+	DrawEnemyWarnings();
 	DrawDamageNumbers();
 	if (Hero->IsPanelVisible())
 	{
@@ -87,11 +97,60 @@ void AForgeHUD::DrawHUD()
 	}
 }
 
-void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard)
+void AForgeHUD::AddFloatingText(const FVector& WorldLocation, const FString& Text, const FLinearColor& Color, float Scale)
+{
+	FDamageNumber Number;
+	Number.Location = WorldLocation;
+	Number.Text = Text;
+	Number.Color = Color;
+	Number.Scale = Scale;
+	Number.SpawnTime = GetWorld()->GetRealTimeSeconds();
+	DamageNumbers.Add(Number);
+}
+
+void AForgeHUD::DrawEnemyWarnings()
+{
+	// Aviso sobre cada muñeco que prepara un golpe: forma y texto además del color (accesibilidad, 13).
+	for (TActorIterator<ATargetDummy> It(GetWorld()); It; ++It)
+	{
+		const ATargetDummy* Dummy = *It;
+		if (!Dummy->IsTelegraphing())
+		{
+			continue;
+		}
+		FVector2D Screen;
+		if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Dummy->GetActorLocation() + FVector(0.f, 0.f, 200.f), Screen))
+		{
+			continue;
+		}
+		const float T = Dummy->GetTelegraphFraction();
+		FString Text = TEXT("!");
+		FLinearColor Color(1.f, 0.55f, 0.f);
+		if (Dummy->IsCurrentUnblockable())
+		{
+			Text = TEXT("<< IMPARABLE: ESQUIVA >>");
+			Color = FLinearColor(1.f, 0.1f, 0.1f);
+		}
+		else if (Dummy->IsCurrentFast())
+		{
+			Text = TEXT("! !");
+			Color = FLinearColor(1.f, 0.9f, 0.1f);
+		}
+		const float Scale = 1.6f + 0.8f * T;
+		const float W = Text.Len() * 9.f * Scale;
+		DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.85f), Screen.X - W * 0.5f + 2.f, Screen.Y + 2.f, GEngine->GetMediumFont(), Scale);
+		DrawText(Text, Color, Screen.X - W * 0.5f, Screen.Y, GEngine->GetMediumFont(), Scale);
+		// Barra que se llena hasta el golpe.
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - 42.f, Screen.Y - 12.f, 84.f, 8.f);
+		DrawRect(Color, Screen.X - 40.f, Screen.Y - 10.f, 80.f * T, 4.f);
+	}
+}
+
+void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter)
 {
 	FDamageNumber Number;
 	Number.Location = WorldLocation + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 0.f);
-	Number.Text = FString::Printf(TEXT("%.0f%s"), Damage, bFinisher ? TEXT("  REMATE") : (bCritical ? TEXT("!") : TEXT("")));
+	Number.Text = FString::Printf(TEXT("%.0f%s"), Damage, bFinisher ? TEXT("  REMATE") : (bCounter ? TEXT("  CONTRA") : (bCritical ? TEXT("!") : TEXT(""))));
 	// Colores saturados con sombra para destacar sobre el entorno gris.
 	Number.Color = bFinisher ? FLinearColor(1.f, 0.15f, 0.05f) : (bCritical ? FLinearColor(1.f, 0.55f, 0.f) : FLinearColor(1.f, 0.95f, 0.35f));
 	Number.Scale = bFinisher ? 2.8f : (bCritical ? 2.2f : 1.7f);
@@ -166,7 +225,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 470.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 560.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
@@ -195,8 +254,29 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::MetricsLog& M = Hero->GetMetrics();
 	Line(FString::Printf(TEXT("Sesion: %d golpes, %.0f de dano, %d remates, %d esquivas"), M.count("golpe"), M.sum("golpe", "dano"),
 		static_cast<int>(M.sum("golpe", "remate")), M.count("esquiva")));
+	// Defensa por resultado (hito 4).
+	int Blocks = 0, Perfect = 0, Parries = 0, PerfectDodges = 0, Dodges = 0, Taken = 0;
+	for (const forge::MetricEvent& E : M.events())
+	{
+		if (E.type != "defensa" || E.tags.empty())
+		{
+			continue;
+		}
+		const std::string& R = E.tags[0].second;
+		if (R == "bloqueo") ++Blocks;
+		else if (R == "bloqueo_perfecto") ++Perfect;
+		else if (R == "parry") ++Parries;
+		else if (R == "esquiva_perfecta") ++PerfectDodges;
+		else if (R == "esquiva") ++Dodges;
+		else if (R == "golpe_recibido") ++Taken;
+	}
+	Line(FString::Printf(TEXT("Defensa: %d bloqueos, %d perfectos, %d parries (%d fallidos)"), Blocks, Perfect, Parries, M.count("parry_fallido")));
+	Line(FString::Printf(TEXT("         %d esquivas (%d perfectas), %d golpes recibidos, %d contraataques"), Dodges + PerfectDodges, PerfectDodges, Taken,
+		static_cast<int>(M.sum("golpe", "contraataque"))));
 	Y += 6.f;
 	Line(TEXT("Consola (tecla º): ForgeNivel Ataque 30 | ForgePerfil x5"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgePeso 12 (clase media) | ForgeExportar"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeMunecos 0/1 (atacan o no) | ForgePatron NNRI"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("Patron: N normal, R rapido, I imparable"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("Las metricas se guardan solas en Saved/Metricas al salir."), FLinearColor(0.7f, 0.9f, 1.f));
 }

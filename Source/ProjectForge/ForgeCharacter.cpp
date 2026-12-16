@@ -105,7 +105,20 @@ void AForgeCharacter::BeginPlay()
 	}
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito3", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito4", forge::profileName(ProgressionModel.config().profile));
+
+	forge::DefenseConfig DefenseSettings;
+	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
+	DefenseSettings.perfectBlockRetapLockout = PerfectBlockRetapLockout;
+	DefenseSettings.parryWindow = ParryWindow;
+	DefenseSettings.parryFailRecovery = ParryFailRecovery;
+	DefenseSettings.parryBreakImpact = ParryBreakImpact;
+	DefenseSettings.perfectDodgeWindow = PerfectDodgeWindow;
+	DefenseSettings.guardBreakSeconds = GuardBreakSeconds;
+	DefenseSettings.staggerSeconds = StaggerSeconds;
+	DefenseSettings.playerStability = PlayerStability;
+	DefenseSettings.counterWindow = CounterWindow;
+	Defense = forge::DefenseState(DefenseSettings);
 }
 
 void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
@@ -138,6 +151,9 @@ FString AForgeCharacter::GetMoveStateName() const
 	case EForgeMoveState::Climbing: return TEXT("Escalando");
 	case EForgeMoveState::Exhausted: return TEXT("Agotado: solo caminar");
 	case EForgeMoveState::Attacking: return TEXT("Atacando");
+	case EForgeMoveState::Blocking: return TEXT("Bloqueando");
+	case EForgeMoveState::Parrying: return Defense.parryRecoveryLeft() > 0 ? TEXT("Parry fallido: recuperando") : TEXT("Parry");
+	case EForgeMoveState::Staggered: return Defense.guardBrokenLeft() > 0 ? TEXT("GUARDIA ROTA") : TEXT("Tambaleo");
 	}
 	return TEXT("?");
 }
@@ -161,6 +177,8 @@ void AForgeCharacter::BuildInput()
 	SwitchTargetAction = MakeAction(TEXT("IA_CambiarObjetivo"), EInputActionValueType::Axis1D);
 	AttackInputAction = MakeAction(TEXT("IA_Atacar"), EInputActionValueType::Boolean);
 	PanelAction = MakeAction(TEXT("IA_PanelPruebas"), EInputActionValueType::Boolean);
+	BlockAction = MakeAction(TEXT("IA_Bloquear"), EInputActionValueType::Boolean);
+	ParryAction = MakeAction(TEXT("IA_Parry"), EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Juego"));
 
@@ -190,6 +208,8 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(SwitchTargetAction, EKeys::MouseWheelAxis);
 	MappingContext->MapKey(AttackInputAction, EKeys::LeftMouseButton);
 	MappingContext->MapKey(PanelAction, EKeys::F10);
+	MappingContext->MapKey(BlockAction, EKeys::RightMouseButton);
+	MappingContext->MapKey(ParryAction, EKeys::F);
 }
 
 void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -219,6 +239,9 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(AttackInputAction, ETriggerEvent::Started, this, &AForgeCharacter::AttackPressed);
 		Input->BindAction(AttackInputAction, ETriggerEvent::Completed, this, &AForgeCharacter::AttackReleased);
 		Input->BindAction(PanelAction, ETriggerEvent::Started, this, &AForgeCharacter::TogglePanel);
+		Input->BindAction(BlockAction, ETriggerEvent::Started, this, &AForgeCharacter::BlockPressed);
+		Input->BindAction(BlockAction, ETriggerEvent::Completed, this, &AForgeCharacter::BlockReleased);
+		Input->BindAction(ParryAction, ETriggerEvent::Started, this, &AForgeCharacter::ParryPressed);
 	}
 }
 
@@ -226,7 +249,8 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 {
 	MoveInput = Value.Get<FVector2D>();
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Attacking || !Controller)
+		MoveState == EForgeMoveState::Attacking || MoveState == EForgeMoveState::Parrying ||
+		MoveState == EForgeMoveState::Staggered || !Controller)
 	{
 		return;
 	}
@@ -258,7 +282,9 @@ void AForgeCharacter::JumpPressed()
 		}
 		return;
 	}
-	if (MoveState == EForgeMoveState::Dodging || MoveState == EForgeMoveState::Attacking)
+	if (MoveState == EForgeMoveState::Dodging || MoveState == EForgeMoveState::Attacking ||
+		MoveState == EForgeMoveState::Blocking || MoveState == EForgeMoveState::Parrying ||
+		MoveState == EForgeMoveState::Staggered)
 	{
 		return;
 	}
@@ -317,6 +343,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 
 	UpdateHitstop();
 	UpdateCameraShake(DeltaSeconds);
+	UpdateDefense(DeltaSeconds);
 	Combo.tick(DeltaSeconds);
 	if (bAttackHeld)
 	{
@@ -328,13 +355,18 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	case EForgeMoveState::Dodging: UpdateDodge(DeltaSeconds); break;
 	case EForgeMoveState::Climbing: UpdateClimb(DeltaSeconds); break;
 	case EForgeMoveState::Attacking: UpdateAttack(DeltaSeconds); break;
+	case EForgeMoveState::Blocking:
+	case EForgeMoveState::Parrying:
+	case EForgeMoveState::Staggered:
+		UpdateSpeed();
+		break;
 	default:
 		UpdateSprint(DeltaSeconds);
 		UpdateSpeed();
 		break;
 	}
 
-	StaminaModel.tick(DeltaSeconds, false);
+	StaminaModel.tick(DeltaSeconds, Defense.blocking());  // Bloqueando se recupera más despacio
 	if (MoveState == EForgeMoveState::Exhausted && !StaminaModel.exhausted())
 	{
 		MoveState = EForgeMoveState::Walking;
@@ -372,6 +404,10 @@ void AForgeCharacter::UpdateSpeed()
 	else if (MoveState == EForgeMoveState::Sprinting)
 	{
 		Speed = SprintSpeed;
+	}
+	else if (MoveState == EForgeMoveState::Blocking)
+	{
+		Speed = BlockWalkSpeed;
 	}
 	if (bAttackHeld && AttackHeldTime >= Moveset.charge.minHold)
 	{
@@ -411,7 +447,9 @@ void AForgeCharacter::UpdateSprint(float DeltaSeconds)
 
 void AForgeCharacter::StartDodge()
 {
-	if (MoveState == EForgeMoveState::Exhausted || !StaminaModel.trySpend(DodgeStaminaCost))
+	if (MoveState == EForgeMoveState::Exhausted || MoveState == EForgeMoveState::Parrying ||
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Dodging ||
+		!StaminaModel.trySpend(DodgeStaminaCost))
 	{
 		return;
 	}
@@ -454,6 +492,7 @@ void AForgeCharacter::StartDodge()
 	DodgeTimeLeft = Duration;
 	InvulnerableTime = Invulnerability;
 	MoveState = EForgeMoveState::Dodging;
+	Defense.startDodge(Invulnerability > 0.f, GetWeightClass());
 	if (!LockedTarget.IsValid())
 	{
 		SetActorRotation(Direction.Rotation());

@@ -71,7 +71,8 @@ void AForgeCharacter::AttackReleased()
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;
 
-	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging)
+	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
+		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered)
 	{
 		return;
 	}
@@ -212,6 +213,8 @@ void AForgeCharacter::PerformHitCheck()
 		FCollisionShape::MakeSphere(static_cast<float>(CurrentAttack.radius)), Params);
 
 	TSet<AActor*> Done;
+	// Tras un parry o una esquiva perfecta, el siguiente golpe es contraataque (crítico por ejecución).
+	const bool bCounter = Defense.counterReady();
 	for (const FHitResult& Hit : Hits)
 	{
 		ATargetDummy* Dummy = Cast<ATargetDummy>(Hit.GetActor());
@@ -225,6 +228,7 @@ void AForgeCharacter::PerformHitCheck()
 		Context.baseDamage = GetMeleeDamage();
 		Context.statCritChance = StatCritChance;
 		Context.targetVulnerable = Dummy->GetBreak().vulnerable();
+		Context.counter = bCounter;
 		Context.targetHealth = Dummy->GetHealth();
 		forge::HitOutcome Outcome = forge::resolvePlayerHit(CurrentAttack, Context, Rng, AttributeSettings);
 
@@ -243,7 +247,7 @@ void AForgeCharacter::PerformHitCheck()
 			if (AForgeHUD* Hud = Cast<AForgeHUD>(PC->GetHUD()))
 			{
 				Hud->AddDamageNumber(Dummy->GetActorLocation() + FVector(0.f, 0.f, 120.f), Outcome.damage, Outcome.critical,
-					Outcome.finisher, Outcome.brokeGuard);
+					Outcome.finisher, Outcome.brokeGuard, Outcome.counter);
 			}
 		}
 
@@ -256,16 +260,23 @@ void AForgeCharacter::PerformHitCheck()
 		Event.values.push_back({"critico", Outcome.critical ? 1.0 : 0.0});
 		Event.values.push_back({"remate", Outcome.finisher ? 1.0 : 0.0});
 		Event.values.push_back({"ruptura", Outcome.brokeGuard ? 1.0 : 0.0});
+		Event.values.push_back({"contraataque", Outcome.counter ? 1.0 : 0.0});
 
 		GrantCombatExperience(Outcome);
+	}
+	if (bCounter && Done.Num() > 0)
+	{
+		Defense.consumeCounter();
 	}
 }
 
 void AForgeCharacter::GrantCombatExperience(const forge::HitOutcome& Outcome)
 {
+	// El contraataque usa los coeficientes de «contraataque perfecto» de la tabla de 1.3.1.
+	const double Technical = Outcome.counter ? Defense.config().counterTechnicalCoef : CurrentAttack.technicalCoef;
+	const double Power = Outcome.counter ? Defense.config().counterPowerCoef : CurrentAttack.powerCoef;
 	const forge::XpAwards Awards = forge::xpForMeleeHit(ProgressionModel,
-		{forge::Skill::AffinityGauntlets, Outcome.effectiveDamage, CurrentAttack.technicalCoef, CurrentAttack.powerCoef},
-		ExperienceSettings);
+		{forge::Skill::AffinityGauntlets, Outcome.effectiveDamage, Technical, Power}, ExperienceSettings);
 	for (const forge::XpAward& Award : Awards)
 	{
 		const forge::GrantResult Result = ProgressionModel.grant(Award.skill, Award.amount, Award.source);
@@ -350,7 +361,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito3", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito4", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

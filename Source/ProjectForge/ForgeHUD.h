@@ -1,5 +1,5 @@
 // HUD provisional de pruebas: vida, estamina, estado, carga del golpe, objetivo con vida y ruptura,
-// números de daño y panel de pruebas (F10). La interfaz definitiva llega en el hito 15.
+// números de daño, avisos de ataque enemigo, textos de defensa y panel de pruebas (F10). La interfaz definitiva llega en el hito 15.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -17,7 +17,8 @@ class PROJECTFORGE_API AForgeHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 
-	void AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard);
+	void AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter = false);
+	void AddFloatingText(const FVector& WorldLocation, const FString& Text, const FLinearColor& Color, float Scale);
 
 private:
 	struct FDamageNumber
@@ -32,6 +33,7 @@ private:
 	void DrawBar(float X, float Y, float Width, float Fraction, const FLinearColor& Color, const FString& Label);
 	void DrawTargetInfo(const AForgeCharacter* Hero);
 	void DrawDamageNumbers();
+	void DrawEnemyWarnings();
 	void DrawPanel(const AForgeCharacter* Hero);
 
 	TArray<FDamageNumber> DamageNumbers;

@@ -9,6 +9,7 @@
 
 #include "forge/Attributes.h"
 #include "forge/Combat.h"
+#include "forge/Defense.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
 #include "forge/Stamina.h"
@@ -31,7 +32,10 @@ enum class EForgeMoveState : uint8
 	Dodging,
 	Climbing,
 	Exhausted,
-	Attacking
+	Attacking,
+	Blocking,
+	Parrying,
+	Staggered
 };
 
 UCLASS(Config = Game)
@@ -61,6 +65,12 @@ public:
 	ATargetDummy* GetLastHitTarget() const { return LastHitTarget.Get(); }
 	const forge::MetricsLog& GetMetrics() const { return Metrics; }
 	double GetMeleeDamage() const;
+	const forge::DefenseState& GetDefense() const { return Defense; }
+	float GetStaggerTimeLeft() const { return StaggerTimeLeft; }
+
+	// Golpe de un enemigo (hito 4): el núcleo decide bloqueo, parry, esquiva o golpe recibido.
+	void ReceiveEnemyAttack(const forge::IncomingAttack& Attack, ATargetDummy* From);
+
 	FString GetCurrentAttackName() const { return MoveState == EForgeMoveState::Attacking ? FString(UTF8_TO_TCHAR(CurrentAttack.name.c_str())) : FString(); }
 
 	// ---- Panel de pruebas: órdenes de consola (tecla º o ` para abrir la consola) ----
@@ -68,6 +78,8 @@ public:
 	UFUNCTION(Exec) void ForgePerfil(const FString& Perfil);
 	UFUNCTION(Exec) void ForgePeso(float Peso);
 	UFUNCTION(Exec) void ForgeExportar();
+	UFUNCTION(Exec) void ForgeMunecos(int32 Atacan);
+	UFUNCTION(Exec) void ForgePatron(const FString& Patron);
 
 	// ---- Ajustes (Config/DefaultGame.ini, sección [/Script/ProjectForge.ForgeCharacter]) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float WalkSpeed = 220.f;
@@ -123,6 +135,22 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 
+	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float BlockStability = 0.6f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float BlockWalkSpeed = 260.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float EquipmentDefence = 0.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float PerfectBlockWindow = 0.20f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float PerfectBlockRetapLockout = 0.35f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float ParryWindow = 0.18f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float ParryFailRecovery = 0.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float ParryBreakImpact = 120.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float PerfectDodgeWindow = 0.15f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float GuardBreakSeconds = 1.2f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float StaggerSeconds = 0.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float PlayerStability = 35.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float CounterWindow = 1.0f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float KnockbackSpeed = 450.f;
+
 	// Malla del maniquí (rutas que deja Tools/ImportEngineContent.ps1). Vacías: se ve un cilindro gris.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath AnimClassPath;
@@ -173,6 +201,15 @@ private:
 	FString ExportMetrics();
 	void UpdateExhaustionBreathing(float DeltaSeconds);
 
+	void BlockPressed();
+	void BlockReleased();
+	void ParryPressed();
+	void UpdateDefense(float DeltaSeconds);
+	void StartStagger(float Seconds, const FVector& FromDirection);
+	void ReturnToIdleState();
+	void ApplyAwards(const forge::XpAwards& Awards, const char* Origin);
+	void ShowFloatingText(const FVector& Location, const FString& Text, const FLinearColor& Color, float Scale);
+
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> CameraBoom;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> FollowCamera;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> PlaceholderBody;
@@ -186,6 +223,8 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> SwitchTargetAction;
 	UPROPERTY() TObjectPtr<UInputAction> AttackInputAction;
 	UPROPERTY() TObjectPtr<UInputAction> PanelAction;
+	UPROPERTY() TObjectPtr<UInputAction> BlockAction;
+	UPROPERTY() TObjectPtr<UInputAction> ParryAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 
@@ -232,4 +271,11 @@ private:
 	bool bPanelVisible = false;
 	TWeakObjectPtr<ATargetDummy> LastHitTarget;
 	double SessionStartRealTime = 0.0;
+
+	// Defensa
+	forge::DefenseState Defense;
+	bool bBlockHeld = false;
+	float ParryPoseLeft = 0.f;
+	float StaggerTimeLeft = 0.f;
+	float SinceCombat = 1e6f;
 };

@@ -22,7 +22,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 1 | Núcleo de reglas (XP, curvas, atributos) y simulador de ritmo | Hecho |
 | 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | Hecho (aprobado por Paola el 16 dic) |
 | 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | Hecho (aprobado por Paola el 16 dic; combo ×1,4, ruptura 200, ventana 2 s) |
-| 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables | |
+| 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables; muñecos que atacan con aviso (patrón N/R/I) | En prueba |
 | 5 | Primer combate real: IA, muerte con bolsa recuperable | |
 | 6 | Espada modular y habilidades | |
 | 7 | Progresión por uso en juego, guardado, builds para balance | |
@@ -42,3 +42,5 @@ Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
 - Patada giratoria (4.º golpe del combo de guanteletes): el maniquí de Epic no trae ninguna patada y ahora usa MM_Attack_03. Buscar una animación en Fab o hacerla a medida.
 - Animaciones de esquiva por clase de peso (dash, rodada, salto corto) y de escalada; ahora usan la locomoción.
+- Animaciones de guardia (bloqueo), parry, tambaleo y guardia rota; ahora el estado solo se ve en el HUD.
+- Muñeco atacante: el brazo es un cubo; sustituirlo por el modelo de enemigo con su animación de aviso.
