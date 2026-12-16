@@ -11,6 +11,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(FORGE_CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../Source/ForgeCore)
 add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/DungeonGenerator.cpp
+    ${FORGE_CORE_DIR}/Private/Skills.cpp
+    ${FORGE_CORE_DIR}/Private/Progression.cpp
+    ${FORGE_CORE_DIR}/Private/Experience.cpp
+    ${FORGE_CORE_DIR}/Private/Attributes.cpp
+    ${FORGE_CORE_DIR}/Private/Simulation.cpp
 )
 target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
 if(MSVC)
@@ -22,7 +27,17 @@ endif()
 add_executable(forge_dungeon tools/forge_dungeon.cpp)
 target_link_libraries(forge_dungeon PRIVATE ForgeCore)
 
+add_executable(forge_sim tools/forge_sim.cpp)
+target_link_libraries(forge_sim PRIVATE ForgeCore)
+
 enable_testing()
-add_executable(ForgeCoreTests tests/TestMain.cpp tests/DungeonGeneratorTests.cpp)
+add_executable(ForgeCoreTests
+    tests/TestMain.cpp
+    tests/DungeonGeneratorTests.cpp
+    tests/ProgressionTests.cpp
+    tests/ExperienceTests.cpp
+    tests/AttributeTests.cpp
+    tests/SimulationTests.cpp
+)
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)

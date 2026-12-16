@@ -28,3 +28,12 @@ Requisitos: Unreal Engine 5.8 y Visual Studio 2022 (17.14) con C++ para juegos.
 .\Build\Core\Release\forge_dungeon.exe 42         # dibuja la mazmorra de la semilla 42
 .\Build\Core\Release\forge_dungeon.exe --lote 10000
 ```
+
+## Simular el ritmo de progresión
+
+```powershell
+.\Build\Core\Release\forge_sim.exe              # horas hasta los niveles 20/40/60/80/99 por perfil de juego
+.\Build\Core\Release\forge_sim.exe --perfil x5  # con el perfil de desarrollo
+.\Build\Core\Release\forge_sim.exe --calibrar   # recalcula las escalas de XP para las horas objetivo
+.\Build\Core\Release\forge_sim.exe --csv        # salida para analizar
+```

@@ -1,0 +1,47 @@
+Perfil de balance: x1 normal
+
+Equilibrado con guanteletes
+  Disciplina                  20      40      60      80      99
+  Ataque                    4.3h   14.5h   29.0h   47.8h   70.1h
+  Fuerza                    4.3h   14.5h   29.0h   47.8h   70.0h
+  Defensa                   4.0h   13.8h   28.0h   47.0h   70.0h
+  Agilidad                  4.6h   15.8h   32.0h   53.7h   80.0h
+  Resistencia               6.7h   20.3h   37.9h   58.3h   80.0h
+  Vitalidad                 4.6h   15.8h   32.2h   53.8h   80.0h
+  Afinidad guanteletes      2.9h   10.2h   20.6h   34.1h   50.0h
+
+Esquiva con guanteletes
+  Disciplina                  20      40      60      80      99
+  Ataque                    3.6h   12.1h   24.0h   39.6h   58.5h
+  Fuerza                    4.8h   15.7h   31.2h   51.6h   78.2h
+  Defensa                   4.2h   14.0h   28.3h   47.3h   71.7h
+  Agilidad                  2.6h    8.9h   18.0h   30.2h   44.8h
+  Resistencia               5.9h   18.4h   35.2h   55.6h   77.9h
+  Vitalidad                 7.1h   23.5h   47.2h   82.3h  134.0h
+  Afinidad guanteletes      2.8h    9.4h   18.8h   31.0h   45.5h
+
+Tanque con espada
+  Disciplina                  20      40      60      80      99
+  Ataque                    4.9h   16.0h   31.7h   52.3h   78.7h
+  Fuerza                    3.3h   11.1h   22.2h   36.6h   53.8h
+  Defensa                   2.4h    8.2h   16.4h   27.5h   40.8h
+  Agilidad                 11.9h   39.3h   83.8h  158.5h  271.4h
+  Resistencia               7.5h   21.3h   37.6h   55.1h   73.7h
+  Vitalidad                 3.7h   12.5h   25.4h   42.2h   63.1h
+  Afinidad espada           3.1h   10.3h   20.6h   34.0h   50.0h
+
+Tala
+  Disciplina                  20      40      60      80      99
+  Tala                      2.5h    8.6h   15.5h   22.1h   27.5h
+
+Mineria
+  Disciplina                  20      40      60      80      99
+  Mineria                   2.5h    8.6h   15.6h   22.1h   27.5h
+
+Herreria
+  Disciplina                  20      40      60      80      99
+  Herreria                  1.1h    4.5h    9.4h   14.8h   20.0h
+
+Carpinteria
+  Disciplina                  20      40      60      80      99
+  Carpinteria               1.1h    4.5h    9.4h   14.8h   20.0h
