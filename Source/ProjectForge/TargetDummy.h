@@ -34,6 +34,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") float RecoverDelay = 5.f;  // s sin golpes para curarse entero
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") int32 Level = 1;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") float BreakResistance = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") float BreakMaximum = 200.f;     // Impacto para romper la guardia
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco") float VulnerableSeconds = 2.f;  // Ventana de remate
 
 private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;

@@ -118,6 +118,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float LungeSpeed = 350.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AssistRange = 350.f;  // Orientación suave sin fijar (2.9)
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitstopScale = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackTimeScale = 1.4f;  // >1 = golpes más pausados
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;

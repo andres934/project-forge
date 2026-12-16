@@ -92,8 +92,9 @@ void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, boo
 	FDamageNumber Number;
 	Number.Location = WorldLocation + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 0.f);
 	Number.Text = FString::Printf(TEXT("%.0f%s"), Damage, bFinisher ? TEXT("  REMATE") : (bCritical ? TEXT("!") : TEXT("")));
-	Number.Color = bFinisher ? FLinearColor(1.f, 0.3f, 0.1f) : (bCritical ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor::White);
-	Number.Scale = bFinisher ? 2.0f : (bCritical ? 1.5f : 1.1f);
+	// Colores saturados con sombra para destacar sobre el entorno gris.
+	Number.Color = bFinisher ? FLinearColor(1.f, 0.15f, 0.05f) : (bCritical ? FLinearColor(1.f, 0.55f, 0.f) : FLinearColor(1.f, 0.95f, 0.35f));
+	Number.Scale = bFinisher ? 2.8f : (bCritical ? 2.2f : 1.7f);
 	Number.SpawnTime = GetWorld()->GetRealTimeSeconds();
 	DamageNumbers.Add(Number);
 	if (bBrokeGuard)
@@ -110,7 +111,7 @@ void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, boo
 void AForgeHUD::DrawDamageNumbers()
 {
 	const double Now = GetWorld()->GetRealTimeSeconds();
-	const double Lifetime = 1.0;
+	const double Lifetime = 1.6;
 	DamageNumbers.RemoveAll([Now, Lifetime](const FDamageNumber& N) { return Now - N.SpawnTime > Lifetime; });
 	for (const FDamageNumber& N : DamageNumbers)
 	{
@@ -120,8 +121,12 @@ void AForgeHUD::DrawDamageNumbers()
 		{
 			continue;
 		}
+		// Visible entero la primera mitad y se desvanece en la segunda.
+		const float Alpha = FMath::Clamp(2.f - 2.f * Age / static_cast<float>(Lifetime), 0.f, 1.f);
 		FLinearColor Color = N.Color;
-		Color.A = 1.f - Age / static_cast<float>(Lifetime);
+		Color.A = Alpha;
+		const FLinearColor Shadow(0.f, 0.f, 0.f, Alpha * 0.85f);
+		DrawText(N.Text, Shadow, Screen.X + 2.f, Screen.Y + 2.f, GEngine->GetMediumFont(), N.Scale);
 		DrawText(N.Text, Color, Screen.X, Screen.Y, GEngine->GetMediumFont(), N.Scale);
 	}
 }

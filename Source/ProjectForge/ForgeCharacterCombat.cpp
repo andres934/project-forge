@@ -140,6 +140,8 @@ void AForgeCharacter::FaceAttackTarget()
 void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim)
 {
 	CurrentAttack = Action;
+	CurrentAttack.windup *= AttackTimeScale;
+	CurrentAttack.recovery *= AttackTimeScale;
 	AttackElapsed = 0.f;
 	bHitDone = false;
 	bQueuedLight = false;
@@ -154,7 +156,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
 			// La animación se ajusta a la duración del golpe para que encaje con la lógica.
-			const float Duration = static_cast<float>(Action.windup + Action.recovery);
+			const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery);
 			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.5f, 3.f);
 			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, 0.05f, 0.1f, Rate);
 		}

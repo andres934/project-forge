@@ -35,6 +35,8 @@ void ATargetDummy::BeginPlay()
 	Health = MaxHealth;
 	forge::BreakConfig Config;
 	Config.resistance = BreakResistance;
+	Config.maximum = BreakMaximum;
+	Config.vulnerableSeconds = VulnerableSeconds;
 	Break = forge::BreakMeter(Config);
 }
 

@@ -97,6 +97,7 @@ void AForgeCharacter::BeginPlay()
 	UpdateSpeed();
 
 	BaseSocketOffset = CameraBoom->SocketOffset;
+	Moveset.comboResetTime *= AttackTimeScale;
 	Combo.setMoveset(&Moveset);
 	for (const FSoftObjectPath& Path : ComboAnimPaths)
 	{
