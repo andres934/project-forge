@@ -15,7 +15,8 @@ if (-not $EngineDir -or -not (Test-Path $EngineDir)) { throw "No encuentro Unrea
 
 # El maniquí está en los recursos de plantillas; se busca la carpeta Mannequins que contiene SKM_Manny.
 $source = Get-ChildItem -Path "$EngineDir\Templates" -Recurse -Filter "SKM_Manny*.uasset" -ErrorAction SilentlyContinue |
-    Select-Object -First 1 | ForEach-Object { $_.Directory.Parent.Parent }  # …\Mannequins\Meshes\SKM_Manny.uasset
+    Where-Object { $_.Directory.Parent.Name -eq "Mannequins" } |
+    Select-Object -First 1 | ForEach-Object { $_.Directory.Parent }  # …\Mannequins\Meshes\SKM_Manny_Simple.uasset (UE 5.8)
 if (-not $source -or $source.Name -ne "Mannequins") { throw "No encuentro la carpeta Mannequins en las plantillas." }
 
 $target = "$Root\Content\Characters\Mannequins"
