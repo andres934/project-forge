@@ -48,6 +48,7 @@ public:
 	double GetMaxHealth() const;
 	AActor* GetLockedTarget() const { return LockedTarget.Get(); }
 	bool IsInvulnerable() const { return InvulnerableTime > 0.f; }
+	bool IsClimbableAhead() const { return bClimbableAhead; }
 	forge::WeightClass GetWeightClass() const;
 	FString GetMoveStateName() const;
 
@@ -79,7 +80,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbJumpStaminaCost = 15.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbJumpVelocity = 450.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbDetectDistance = 70.f;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float MinClimbSurfaceAngle = 45.f;  // grados respecto a la horizontal
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float MinClimbSurfaceAngle = 45.f;  // inclinación mínima (90 = pared)
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbGrabWindow = 1.0f;     // s tras pulsar Espacio en que se agarra
+
+	// Jadeo provisional durante el agotamiento.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Agotamiento") float BreathRate = 1.6f;        // jadeos por segundo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Agotamiento") float BreathDepth = 2.5f;       // cm
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Agotamiento") float BreathHunchDegrees = 6.f;
 
 	// Cámara y fijado (2.9).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float CameraDistance = 420.f;
@@ -120,6 +127,7 @@ private:
 	void UpdateLockOn(float DeltaSeconds);
 
 	void GrantStaminaExperience();
+	void UpdateExhaustionBreathing(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> CameraBoom;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> FollowCamera;
@@ -150,6 +158,11 @@ private:
 	float InvulnerableTime = 0.f;
 
 	FVector ClimbNormal = FVector::ZeroVector;
+	float ClimbGrabTimeLeft = 0.f;
+	bool bClimbableAhead = false;
+
+	float BreathBlend = 0.f;
+	float BreathPhase = 0.f;
 
 	TWeakObjectPtr<AActor> LockedTarget;
 };

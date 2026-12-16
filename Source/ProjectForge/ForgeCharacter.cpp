@@ -203,12 +203,6 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 	const FVector Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
 	AddMovementInput(Forward, MoveInput.Y);
 	AddMovementInput(Right, MoveInput.X);
-
-	// Caminar contra una pared empinada mientras se avanza inicia la escalada.
-	if (MoveInput.Y > 0.5f)
-	{
-		TryStartClimb();
-	}
 }
 
 void AForgeCharacter::Look(const FInputActionValue& Value)
@@ -232,7 +226,13 @@ void AForgeCharacter::JumpPressed()
 		}
 		return;
 	}
-	if (MoveState != EForgeMoveState::Dodging)
+	if (MoveState == EForgeMoveState::Dodging)
+	{
+		return;
+	}
+	// Saltar hacia una pared empinada hace que el personaje se agarre donde la toca (6.2).
+	ClimbGrabTimeLeft = ClimbGrabWindow;
+	if (GetCharacterMovement()->IsMovingOnGround())
 	{
 		Jump();
 	}
@@ -275,6 +275,14 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	}
 	InvulnerableTime = FMath::Max(0.f, InvulnerableTime - DeltaSeconds);
 
+	ClimbGrabTimeLeft = FMath::Max(0.f, ClimbGrabTimeLeft - DeltaSeconds);
+	if (ClimbGrabTimeLeft > 0.f && GetCharacterMovement()->IsFalling() && MoveState != EForgeMoveState::Climbing)
+	{
+		TryStartClimb();
+	}
+	FHitResult Probe;
+	bClimbableAhead = MoveState != EForgeMoveState::Climbing && FindClimbSurface(Probe);
+
 	switch (MoveState)
 	{
 	case EForgeMoveState::Dodging: UpdateDodge(DeltaSeconds); break;
@@ -290,7 +298,22 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	}
 
 	UpdateLockOn(DeltaSeconds);
+	UpdateExhaustionBreathing(DeltaSeconds);
 	GrantStaminaExperience();
+}
+
+void AForgeCharacter::UpdateExhaustionBreathing(float DeltaSeconds)
+{
+	// Provisional hasta tener animación de cansancio (hito 15): el cuerpo se encorva un poco
+	// y sube y baja en jadeos cortos mientras dura el agotamiento.
+	const bool bTired = MoveState == EForgeMoveState::Exhausted;
+	BreathBlend = FMath::FInterpTo(BreathBlend, bTired ? 1.f : 0.f, DeltaSeconds, 4.f);
+	BreathPhase += DeltaSeconds * BreathRate * 2.f * PI;
+	const float Pant = FMath::Max(0.f, FMath::Sin(BreathPhase));  // Golpes de aire cortos
+	const float Lift = BreathBlend * BreathDepth * Pant;
+	const float Hunch = BreathBlend * (BreathHunchDegrees + 2.f * Pant);
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f + Lift));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, -Hunch));
 }
 
 void AForgeCharacter::UpdateSpeed()
@@ -389,8 +412,8 @@ void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 		return;
 	}
 	const FVector Velocity(DodgeVelocity.X, DodgeVelocity.Y, GetCharacterMovement()->Velocity.Z);
+	// Solo la velocidad: el componente de movimiento ya desplaza al personaje.
 	GetCharacterMovement()->Velocity = Velocity;
-	AddActorWorldOffset(FVector(DodgeVelocity.X, DodgeVelocity.Y, 0.f) * DeltaSeconds, true);
 }
 
 // ---------------------------------------------------------------- Escalada
@@ -406,8 +429,9 @@ bool AForgeCharacter::FindClimbSurface(FHitResult& OutHit) const
 		return false;
 	}
 	// Solo superficies empinadas: las suaves se recorren andando.
-	const float AngleFromHorizontal = FMath::RadiansToDegrees(FMath::Acos(FMath::Abs(OutHit.ImpactNormal.Z)));
-	return (90.f - AngleFromHorizontal) >= MinClimbSurfaceAngle;
+	// Inclinación de la superficie: 0 = suelo plano, 90 = pared vertical.
+	const float Steepness = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(OutHit.ImpactNormal.Z, -1.f, 1.f)));
+	return Steepness >= MinClimbSurfaceAngle;
 }
 
 void AForgeCharacter::TryStartClimb()
@@ -426,6 +450,7 @@ void AForgeCharacter::TryStartClimb()
 void AForgeCharacter::StartClimb(const FHitResult& Wall)
 {
 	MoveState = EForgeMoveState::Climbing;
+	ClimbGrabTimeLeft = 0.f;
 	ClimbNormal = Wall.ImpactNormal;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->SetMovementMode(MOVE_Flying);

@@ -46,6 +46,12 @@ void AForgeHUD::DrawHUD()
 				 Progression.xp(forge::Skill::Endurance), Hero->IsInvulnerable() ? TEXT("   |   INVULNERABLE") : TEXT("")),
 		FLinearColor::White, X, Y, GEngine->GetSmallFont());
 
+	if (Hero->IsClimbableAhead())
+	{
+		DrawText(TEXT("Pared escalable: salta hacia ella (Espacio) para agarrarte"), FLinearColor(0.6f, 0.9f, 1.f),
+			Canvas->ClipX * 0.5f - 200.f, Canvas->ClipY * 0.6f, GEngine->GetSmallFont());
+	}
+
 	if (const AActor* Target = Hero->GetLockedTarget())
 	{
 		FVector2D Screen;
