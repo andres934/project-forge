@@ -9,11 +9,22 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 
-# Unreal: se busca en el registro del launcher de Epic si no se indica.
+# Unreal: si no se indica, se busca en el registro y en la lista de instalaciones del launcher de Epic.
 if (-not $EngineDir) {
     $key = "HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.8"
     if (Test-Path $key) { $EngineDir = (Get-ItemProperty $key).InstalledDirectory }
-    if (-not $EngineDir) { $EngineDir = "C:\Program Files\Epic Games\UE_5.8" }
+}
+if (-not $EngineDir) {
+    # El launcher no siempre escribe la clave del registro (por ejemplo, si UE está en otra unidad).
+    $dat = "$env:ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat"
+    if (Test-Path $dat) {
+        $EngineDir = ((Get-Content $dat -Raw | ConvertFrom-Json).InstallationList |
+            Where-Object { $_.AppName -eq "UE_5.8" } | Select-Object -First 1).InstallLocation
+    }
+}
+if (-not $EngineDir) { $EngineDir = "C:\Program Files\Epic Games\UE_5.8" }
+if ($Solo -ne "Nucleo" -and -not (Test-Path "$EngineDir\Engine\Build\BatchFiles\Build.bat")) {
+    throw "No encuentro Unreal Engine 5.8 en '$EngineDir'. Indícalo con -EngineDir."
 }
 
 # CMake: el del PATH o, si no hay, el que trae Visual Studio.
