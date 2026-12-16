@@ -19,3 +19,6 @@ Plugins/*/Intermediate/
 # Núcleo compilado fuera del motor
 Core/build/
 out/
+
+# Assets de plantilla de Epic: se copian con Tools/ImportEngineContent.ps1
+Content/Characters/Mannequins/

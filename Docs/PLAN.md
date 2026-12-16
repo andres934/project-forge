@@ -1,0 +1,38 @@
+# Plan de trabajo del MVP1 (resumen para cualquier sesión)
+
+El plan completo y el diseño viven fuera del repositorio (GDD maestro y documento «Plan de desarrollo del MVP1»).
+Este resumen basta para saber qué toca.
+
+## Reparto del trabajo
+
+- **Sesión en la nube**: diseña y escribe el código C++, los scripts de Python del editor y las pruebas del núcleo, y sube a `main`.
+- **Sesión en el PC de Paola** (Remote Control): solo hace lo que necesita Unreal o Windows: `git pull`, `.\Tools\Build.ps1`,
+  ejecutar scripts del editor, importar assets del motor y corregir errores de compilación de MSVC.
+  No empieza hitos por su cuenta: espera un encargo concreto.
+- **Paola**: prueba, decide el diseño y da el visto bueno a cada hito.
+
+## Hitos
+
+Los hitos 2 a 14 se construyen en la **zona de pruebas del núcleo** (unos 400 × 400 m en gris: pueblo mínimo, campo de
+entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y grieta de la mazmorra) con un panel de pruebas.
+
+| Hito | Contenido | Estado |
+|---|---|---|
+| 0 | Proyecto, repositorio, compilación en Windows, mapa gris | Hecho |
+| 1 | Núcleo de reglas (XP, curvas, atributos) y simulador de ritmo | Hecho |
+| 2 | Zona de pruebas en gris; personaje: cámara 3.ª persona, correr, sprint, salto, esquiva, escalada, estamina, fijado de objetivo | En curso |
+| 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | |
+| 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables | |
+| 5 | Primer combate real: IA, muerte con bolsa recuperable | |
+| 6 | Espada modular y habilidades | |
+| 7 | Progresión por uso en juego, guardado, builds para balance | |
+| 8 | Plantel de enemigos | |
+| 9–11 | Recolección, fabricación, inventario y comercio | |
+| 13–14 | Mazmorra y jefe | |
+| 12 | Región completa (después del 14) | |
+| 15–16 | Arte, animación, sonido y balance final | |
+
+## Assets del motor
+
+Los assets de Epic (maniquí, animaciones de plantilla) **no se suben** al repositorio, que es público.
+Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
