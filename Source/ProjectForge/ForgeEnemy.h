@@ -99,6 +99,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Ataque") float AttackReach = 190.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Ataque") float AttackHalfAngle = 70.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Ataque") float AimLockTime = 0.3f;  // s finales del aviso sin girarse
+	// Aspecto del aviso: parte del aviso en que sube el arma (el resto la mantiene arriba) y duración del golpe hacia abajo.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Ataque") float RaiseShare = 0.6f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Ataque") float SwingTime = 0.12f;
 
 	// Movimiento (cm/s y grados/s).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Movimiento") float RunSpeed = 450.f;

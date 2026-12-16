@@ -616,7 +616,29 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 		Color = WeaponColor = StunColor;
 		ArmSpeed = 2.f;
 	}
-	ArmPitch = FMath::FInterpTo(ArmPitch, WantPitch, DeltaSeconds, ArmSpeed);
+	if (Brain.telegraphing())
+	{
+		// Postura ligada al tiempo real del aviso para que el golpe llegue justo cuando el arma termina de bajar:
+		// sube durante la primera parte, se mantiene arriba y en los últimos SwingTime s baja de golpe hasta el impacto.
+		const char Kind = Brain.currentKind();
+		const float Total = Kind == 'R' ? FastTelegraph : (Kind == 'I' ? UnblockableTelegraph : NormalTelegraph);
+		const float Left = static_cast<float>(Brain.telegraphLeft());
+		const float Swing = FMath::Min(SwingTime, Total * 0.4f);
+		if (Left > Swing)
+		{
+			const float Raise = FMath::Clamp((Total - Left) / FMath::Max(0.05f, (Total - Swing) * RaiseShare), 0.f, 1.f);
+			ArmPitch = FMath::Lerp(-60.f, WantPitch, FMath::InterpEaseOut(0.f, 1.f, Raise, 2.f));
+		}
+		else
+		{
+			const float Down = 1.f - Left / FMath::Max(0.01f, Swing);
+			ArmPitch = FMath::Lerp(WantPitch, -45.f, FMath::InterpEaseIn(0.f, 1.f, Down, 2.f));
+		}
+	}
+	else
+	{
+		ArmPitch = FMath::FInterpTo(ArmPitch, WantPitch, DeltaSeconds, ArmSpeed);
+	}
 	ArmPivot->SetRelativeRotation(FRotator(ArmPitch, 0.f, 0.f));
 	if (BodyMaterial)
 	{
