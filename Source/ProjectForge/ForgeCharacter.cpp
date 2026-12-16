@@ -104,6 +104,7 @@ void AForgeCharacter::BeginPlay()
 		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
 	}
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
+	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
 	Metrics.setSessionInfo("hito4", forge::profileName(ProgressionModel.config().profile));
 

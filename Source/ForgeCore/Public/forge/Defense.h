@@ -13,9 +13,9 @@ namespace forge {
 
 struct DefenseConfig {
     // Ventanas: tiempo máximo entre pulsar y recibir el golpe (2.3).
-    double perfectBlockWindow = 0.20;  // s, toque de clic derecho
+    double perfectBlockWindow = 0.15;  // s, toque de clic derecho (0,20 era demasiado fácil, Paola 16 dic)
     double parryWindow = 0.18;         // s, F (borrador 0,15–0,20)
-    double perfectDodgeWindow = 0.15;  // s desde que empieza la esquiva
+    double perfectDodgeWindow = 0.10;  // s desde que empieza la esquiva (0,15 era demasiado fácil)
     double dodgeCredit = 0.6;          // s: un golpe que falla por distancia tras esquivar cuenta como esquivado
     // Repetir el toque de bloqueo muy seguido no abre otra ventana perfecta (evita machacar el botón).
     double perfectBlockRetapLockout = 0.35;
@@ -88,6 +88,8 @@ public:
     bool canDefend() const { return guardBrokenLeft_ <= 0 && parryRecoveryLeft_ <= 0; }
     bool parryActive() const { return sinceParry_ <= config_.parryWindow; }
     bool counterReady() const { return counterLeft_ > 0; }
+    // El contraataque viene de una esquiva perfecta (los guanteletes lo convierten en acercamiento + uppercut).
+    bool counterFromDodge() const { return counterReady() && counterFromDodge_; }
     double counterLeft() const { return counterLeft_; }
     double guardBrokenLeft() const { return guardBrokenLeft_; }
     double parryRecoveryLeft() const { return parryRecoveryLeft_; }
@@ -108,6 +110,7 @@ private:
     double sinceDodge_ = 1e9;
     WeightClass dodgeWeight_ = WeightClass::Light;
     double counterLeft_ = 0;
+    bool counterFromDodge_ = false;
     bool invulnerable_ = false;
 };
 

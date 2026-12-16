@@ -13,6 +13,9 @@ WeaponMoveset gauntletMoveset() {
         {"gancho", "Gancho", 1.1, 20, 1.0, 0.50, 0.14, 0.24, 170, 65, 0.050, 0.35},
         {"patada_giratoria", "Patada giratoria", 1.5, 32, 0.8, 0.80, 0.22, 0.40, 210, 110, 0.080, 0.60},
     };
+    // Mismo daño que un golpe del combo (el crítico por ejecución lo pone el contraataque) y coeficientes
+    // de «contraataque perfecto» (1.3.1). Se lanza hasta 7 m hacia el objetivo.
+    m.counter = {"uppercut_contraataque", "Uppercut (contraataque)", 1.0, 30, 1.5, 0.4, 0.20, 0.35, 190, 70, 0.070, 0.5, 700};
     m.charged = {"punetazo_cargado", "Punetazo cargado", 1.0, 45, 0.45, 1.5, 0.08, 0.45, 190, 70, 0.100, 1.0};
     return m;
 }

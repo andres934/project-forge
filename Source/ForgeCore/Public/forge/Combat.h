@@ -25,6 +25,7 @@ struct AttackAction {
     double radius = 60;       // cm del volumen de impacto
     double hitstop = 0.04;    // s de micro-pausa al conectar (2.2: 30–100 ms)
     double cameraShake = 0.3; // 0–1
+    double gapClose = 0;      // cm: si > 0, el golpe se lanza hacia el objetivo hasta esta distancia
 };
 
 struct ChargeConfig {
@@ -40,6 +41,8 @@ struct ChargeConfig {
 struct WeaponMoveset {
     std::vector<AttackAction> combo;
     AttackAction charged;
+    // Contraataque tras esquiva perfecta (siguiente golpe básico). Guanteletes: acercamiento + uppercut.
+    AttackAction counter;
     ChargeConfig charge;
     double comboResetTime = 0.9;  // s sin golpear para volver al primer golpe
 };

@@ -85,6 +85,12 @@ void AForgeCharacter::AttackReleased()
 		StartAttack(forge::chargedAction(Moveset, Held), ChargedAnim);
 		return;
 	}
+	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (guanteletes: acercamiento + uppercut).
+	if (MoveState != EForgeMoveState::Attacking && Defense.counterFromDodge() && Moveset.counter.gapClose > 0.0)
+	{
+		StartAttack(Moveset.counter, CounterAnim);
+		return;
+	}
 	// Golpe ligero: si hay uno en curso se encadena al terminar (búfer de entrada).
 	if (MoveState == EForgeMoveState::Attacking)
 	{
@@ -138,6 +144,35 @@ void AForgeCharacter::FaceAttackTarget()
 	}
 }
 
+AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
+{
+	if (AActor* Locked = LockedTarget.Get())
+	{
+		return FVector::Dist2D(Locked->GetActorLocation(), GetActorLocation()) <= Range ? Locked : nullptr;
+	}
+	// Sin fijar: el objetivo más cercano por delante de la cámara o del movimiento.
+	FVector Want = GetLastMovementInputVector().GetSafeNormal2D();
+	if (Want.IsNearlyZero())
+	{
+		Want = FollowCamera->GetForwardVector().GetSafeNormal2D();
+	}
+	AActor* Best = nullptr;
+	double BestDist = Range;
+	TArray<AActor*> Tagged;
+	UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("Fijable"), Tagged);
+	for (AActor* Candidate : Tagged)
+	{
+		const FVector To = Candidate->GetActorLocation() - GetActorLocation();
+		const double Dist = To.Size2D();
+		if (Dist < BestDist && (To.GetSafeNormal2D() | Want) > 0.3f)
+		{
+			BestDist = Dist;
+			Best = Candidate;
+		}
+	}
+	return Best;
+}
+
 void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim)
 {
 	CurrentAttack = Action;
@@ -149,8 +184,19 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
 	FaceAttackTarget();
+	CurrentLungeSpeed = LungeSpeed;
+	if (Action.gapClose > 0.0)
+	{
+		// Acercamiento: recorre durante la preparación la distancia hasta el objetivo (2.3, contraataque).
+		if (AActor* Target = FindGapCloseTarget(Action.gapClose))
+		{
+			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance;
+			CurrentLungeSpeed = FMath::Max(LungeSpeed, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
+		}
+	}
 	GetCharacterMovement()->StopMovementImmediately();
-	GetCharacterMovement()->Velocity = GetActorForwardVector() * LungeSpeed;
+	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
 
 	if (Anim)
 	{
@@ -181,7 +227,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	// Pequeño avance solo durante la preparación del golpe.
 	if (AttackElapsed < CurrentAttack.windup)
 	{
-		GetCharacterMovement()->Velocity = GetActorForwardVector() * LungeSpeed;
+		GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
 	}
 	else if (!bHitDone)
 	{

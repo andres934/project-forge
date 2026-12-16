@@ -95,7 +95,10 @@ DefenseOutcome DefenseState::resolve(const IncomingAttack& attack, Stamina& stam
         const bool perfect = sinceDodge_ <= config_.perfectDodgeWindow;
         out.result = perfect ? DefenseResult::PerfectDodge : DefenseResult::Dodged;
         out.xp = dodgeXp(perfect);
-        if (perfect) counterLeft_ = config_.counterWindow;
+        if (perfect) {
+            counterLeft_ = config_.counterWindow;
+            counterFromDodge_ = true;
+        }
         return out;
     }
 
@@ -118,6 +121,7 @@ DefenseOutcome DefenseState::resolve(const IncomingAttack& attack, Stamina& stam
             out.result = DefenseResult::Parried;
             out.enemyBreakImpact = config_.parryBreakImpact;
             counterLeft_ = config_.counterWindow;
+            counterFromDodge_ = false;
             break;
         case DefenceAction::PerfectBlock:
             perfectArmed_ = false;

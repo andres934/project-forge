@@ -154,6 +154,20 @@ TEST_CASE("Los imparables se esquivan; la esquiva tardia es perfecta y abre cont
     CHECK(!early.def.counterReady());
 }
 
+TEST_CASE("Solo la esquiva perfecta marca el contraataque de acercamiento") {
+    Rig r;
+    r.def.startDodge(true);
+    r.def.tick(0.05, true);
+    r.hit(attack());
+    CHECK(r.def.counterFromDodge());
+    Rig p;
+    p.def.pressParry();
+    p.def.tick(0.05, false);
+    p.hit(attack());
+    CHECK(p.def.counterReady() && !p.def.counterFromDodge());
+    CHECK(gauntletMoveset().counter.gapClose > 0);
+}
+
 TEST_CASE("Un golpe al aire solo da Agilidad si el jugador esquivo") {
     Rig r;
     IncomingAttack a = attack();

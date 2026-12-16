@@ -134,6 +134,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;  // cm del objetivo al acabar el acercamiento
 
 	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float BlockStability = 0.6f;
@@ -192,6 +194,7 @@ private:
 	void UpdateAttack(float DeltaSeconds);
 	void CancelAttack();
 	void FaceAttackTarget();
+	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
 	void StartHitstop(float Seconds, AActor* Other);
 	void UpdateHitstop();
@@ -227,6 +230,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> ParryAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
+	UPROPERTY() TObjectPtr<UAnimSequence> CounterAnim;
 
 	forge::Progression ProgressionModel{forge::defaultProgressionConfig()};
 	forge::ExperienceConfig ExperienceSettings;
@@ -260,6 +264,7 @@ private:
 	forge::MetricsLog Metrics;
 	forge::AttackAction CurrentAttack;
 	float AttackElapsed = 0.f;
+	float CurrentLungeSpeed = 0.f;
 	bool bHitDone = false;
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;
