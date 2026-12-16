@@ -78,9 +78,9 @@ void AForgeCharacter::BeginPlay()
 	CameraBoom->TargetArmLength = CameraDistance;
 	GetCharacterMovement()->JumpZVelocity = JumpVelocity;
 
-	if (USkeletalMesh* Mesh = Cast<USkeletalMesh>(MeshPath.TryLoad()))
+	if (USkeletalMesh* LoadedMesh = Cast<USkeletalMesh>(MeshPath.TryLoad()))
 	{
-		GetMesh()->SetSkeletalMesh(Mesh);
+		GetMesh()->SetSkeletalMesh(LoadedMesh);
 		if (UClass* Anim = AnimClassPath.TryLoadClass<UAnimInstance>())
 		{
 			GetMesh()->SetAnimInstanceClass(Anim);

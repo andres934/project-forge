@@ -3,6 +3,7 @@
 // y la valida con reglas fijas. Todo es determinista a partir de la semilla.
 #pragma once
 
+#include "forge/Export.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -18,8 +19,8 @@ enum class RoomType {
     Boss,      // Sala del jefe, siempre la más alejada
 };
 
-const char* roomTypeName(RoomType type);
-char roomTypeSymbol(RoomType type);
+FORGECORE_API const char* roomTypeName(RoomType type);
+FORGECORE_API char roomTypeSymbol(RoomType type);
 
 struct Room {
     int id = 0;
@@ -46,8 +47,8 @@ struct Dungeon {
     int attempt = 0;  // Subsemilla que produjo esta mazmorra
     std::vector<Room> rooms;
 
-    const Room* bossRoom() const;
-    int roomAt(int x, int y) const;  // -1 si no hay sala
+    FORGECORE_API const Room* bossRoom() const;
+    FORGECORE_API int roomAt(int x, int y) const;  // -1 si no hay sala
 };
 
 struct ValidationResult {
@@ -56,12 +57,12 @@ struct ValidationResult {
 };
 
 // Genera una mazmorra válida o, si no lo consigue en maxAttempts, la última probada.
-Dungeon generateDungeon(std::uint64_t seed, const DungeonConfig& config = {});
+FORGECORE_API Dungeon generateDungeon(std::uint64_t seed, const DungeonConfig& config = {});
 
 // Reglas de validación de 7.1: conexa, número de salas, jefe al final, etc.
-ValidationResult validateDungeon(const Dungeon& dungeon, const DungeonConfig& config = {});
+FORGECORE_API ValidationResult validateDungeon(const Dungeon& dungeon, const DungeonConfig& config = {});
 
 // Plano en texto para depurar y para enseñar al equipo de diseño.
-std::string renderAscii(const Dungeon& dungeon);
+FORGECORE_API std::string renderAscii(const Dungeon& dungeon);
 
 } // namespace forge

@@ -2,6 +2,7 @@
 // Cada una tiene su propio nivel y XP; no existe XP general.
 #pragma once
 
+#include "forge/Export.h"
 #include <array>
 #include <cstddef>
 
@@ -44,12 +45,12 @@ enum class SkillCategory { Combat, Physical, Gathering, Crafting, Affinity };
 
 constexpr std::size_t index(Skill s) { return static_cast<std::size_t>(s); }
 
-SkillCategory categoryOf(Skill s);
-const char* skillName(Skill s);
-bool isAffinity(Skill s);
+FORGECORE_API SkillCategory categoryOf(Skill s);
+FORGECORE_API const char* skillName(Skill s);
+FORGECORE_API bool isAffinity(Skill s);
 
 // Las 10 disciplinas jugables en MVP1 (Parte IV) más las dos afinidades.
-bool isInMvp1(Skill s);
+FORGECORE_API bool isInMvp1(Skill s);
 
 template <typename T>
 using PerSkill = std::array<T, kSkillCount>;

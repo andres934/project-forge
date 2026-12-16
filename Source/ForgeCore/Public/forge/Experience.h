@@ -11,10 +11,10 @@ namespace forge {
 
 // ---- Nivel de combate y dificultad relativa ----
 
-double combatLevel(const Progression& p);  // NC = 0.75 * O + 0.25 * Defensa
+FORGECORE_API double combatLevel(const Progression& p);  // NC = 0.75 * O + 0.25 * Defensa
 
 enum class Difficulty { Gray, Green, White, Orange, Red };
-const char* difficultyName(Difficulty d);
+FORGECORE_API const char* difficultyName(Difficulty d);
 
 struct DifficultyConfig {
     // Diferencia (nivel enemigo - nivel de combate) a partir de la cual empieza cada color.
@@ -26,8 +26,8 @@ struct DifficultyConfig {
     double gray = 0.0, green = 0.5, white = 1.0, orange = 1.25, red = 1.5;
 };
 
-Difficulty relativeDifficulty(double playerCombatLevel, int enemyLevel, const DifficultyConfig& cfg = {});
-double difficultyMultiplier(Difficulty d, const DifficultyConfig& cfg = {});
+FORGECORE_API Difficulty relativeDifficulty(double playerCombatLevel, int enemyLevel, const DifficultyConfig& cfg = {});
+FORGECORE_API double difficultyMultiplier(Difficulty d, const DifficultyConfig& cfg = {});
 
 // ---- Configuración de las tasas base ----
 
@@ -65,7 +65,7 @@ struct ExperienceConfig {
     double executionNormal = 1.0, executionPrecise = 1.25, executionPerfect = 1.5;
     // Ajuste fino por disciplina, calibrado con el simulador para cumplir los tiempos de 1.4.2.
     PerSkill<double> rateScale = defaultRateScale();
-    static PerSkill<double> defaultRateScale();
+    FORGECORE_API static PerSkill<double> defaultRateScale();
 };
 
 struct XpAward {
@@ -133,19 +133,19 @@ struct CraftEvent {
 
 // ---- Cálculo ----
 
-XpAwards xpForMeleeHit(const Progression& p, const MeleeHitEvent& e, const ExperienceConfig& cfg = {});
-XpAwards xpForDefence(const Progression& p, const DefenceEvent& e, const ExperienceConfig& cfg = {});
-XpAwards xpForDamageTaken(const Progression& p, const DamageTakenEvent& e, const ExperienceConfig& cfg = {});
-XpAwards xpForDodge(const Progression& p, const DodgeEvent& e, const ExperienceConfig& cfg = {});
-XpAwards xpForStamina(const Progression& p, const StaminaEvent& e, const ExperienceConfig& cfg = {});
-XpAwards xpForGather(const Progression& p, const GatherEvent& e, const ExperienceConfig& cfg = {});
-XpAwards xpForCraft(const Progression& p, const CraftEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForMeleeHit(const Progression& p, const MeleeHitEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForDefence(const Progression& p, const DefenceEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForDamageTaken(const Progression& p, const DamageTakenEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForDodge(const Progression& p, const DodgeEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForStamina(const Progression& p, const StaminaEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForGather(const Progression& p, const GatherEvent& e, const ExperienceConfig& cfg = {});
+FORGECORE_API XpAwards xpForCraft(const Progression& p, const CraftEvent& e, const ExperienceConfig& cfg = {});
 
 // Curvas por disciplina recomendadas (PROVISIONAL). Resistencia gana XP por estamina gastada,
 // que apenas crece con el nivel, así que usa una curva más suave y sin multiplicador decreciente.
-ProgressionConfig defaultProgressionConfig();
+FORGECORE_API ProgressionConfig defaultProgressionConfig();
 
 // Aplica una lista de premios y devuelve cuántas subidas de nivel hubo.
-int applyAwards(Progression& p, const XpAwards& awards);
+FORGECORE_API int applyAwards(Progression& p, const XpAwards& awards);
 
 } // namespace forge

@@ -83,24 +83,24 @@ struct SimulationReport {
     std::string archetype;
     std::vector<SkillTimeline> skills;
     double hours = 0;
-    double hoursFor(Skill s, int milestone = 4) const;
+    FORGECORE_API double hoursFor(Skill s, int milestone = 4) const;
 };
 
 constexpr int kMilestones[5] = {20, 40, 60, 80, 99};
 
-int tierForLevel(int level);  // 1–19 → T1, 20–39 → T2…
+FORGECORE_API int tierForLevel(int level);  // 1–19 → T1, 20–39 → T2…
 
-SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig& cfg = {});
-SimulationReport simulateGathering(const GatheringArchetype& a, const SimulationConfig& cfg = {});
-SimulationReport simulateCrafting(const CraftingArchetype& a, const SimulationConfig& cfg = {});
+FORGECORE_API SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig& cfg = {});
+FORGECORE_API SimulationReport simulateGathering(const GatheringArchetype& a, const SimulationConfig& cfg = {});
+FORGECORE_API SimulationReport simulateCrafting(const CraftingArchetype& a, const SimulationConfig& cfg = {});
 
 // Perfiles de referencia de MVP1.
-CombatArchetype balancedGauntlets();
-CombatArchetype dodgerGauntlets();
-CombatArchetype tankSword();
-GatheringArchetype woodcutter();
-GatheringArchetype miner();
-CraftingArchetype blacksmith();
-CraftingArchetype carpenter();
+FORGECORE_API CombatArchetype balancedGauntlets();
+FORGECORE_API CombatArchetype dodgerGauntlets();
+FORGECORE_API CombatArchetype tankSword();
+FORGECORE_API GatheringArchetype woodcutter();
+FORGECORE_API GatheringArchetype miner();
+FORGECORE_API CraftingArchetype blacksmith();
+FORGECORE_API CraftingArchetype carpenter();
 
 } // namespace forge

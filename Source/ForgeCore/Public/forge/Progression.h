@@ -20,17 +20,17 @@ struct CurveConfig {
 
 // Perfiles de balance para desarrollo y pruebas (1.4.2). No son modos de jugador.
 enum class BalanceProfile { Development, Testing, Normal, Extended };
-double profileMultiplier(BalanceProfile profile);  // x5, x2, x1, x0,75
-const char* profileName(BalanceProfile profile);
+FORGECORE_API double profileMultiplier(BalanceProfile profile);  // x5, x2, x1, x0,75
+FORGECORE_API const char* profileName(BalanceProfile profile);
 
 struct ProgressionConfig {
     PerSkill<CurveConfig> curves{};
     BalanceProfile profile = BalanceProfile::Normal;
 };
 
-double xpForLevel(const CurveConfig& curve, int level);
-int levelForXp(const CurveConfig& curve, double xp);
-double levelMultiplier(const CurveConfig& curve, int level);
+FORGECORE_API double xpForLevel(const CurveConfig& curve, int level);
+FORGECORE_API int levelForXp(const CurveConfig& curve, double xp);
+FORGECORE_API double levelMultiplier(const CurveConfig& curve, int level);
 
 // Origen de la XP, para las métricas de 1.4.3.
 enum class XpSource { Base, Execution, Milestone, Count };
@@ -44,20 +44,20 @@ struct GrantResult {
 
 class Progression {
 public:
-    explicit Progression(const ProgressionConfig& config = {});
+    FORGECORE_API explicit Progression(const ProgressionConfig& config = {});
 
-    int level(Skill s) const;
+    FORGECORE_API int level(Skill s) const;
     double xp(Skill s) const { return xp_[index(s)]; }
-    double levelMultiplierFor(Skill s) const;
+    FORGECORE_API double levelMultiplierFor(Skill s) const;
 
     // Aplica el perfil de balance y suma la XP. La cantidad ya debe incluir M_nivel.
-    GrantResult grant(Skill s, double amount, XpSource source = XpSource::Base);
+    FORGECORE_API GrantResult grant(Skill s, double amount, XpSource source = XpSource::Base);
 
     // Para pruebas y para el panel de desarrollo: fija el nivel exacto.
-    void setLevel(Skill s, int level);
+    FORGECORE_API void setLevel(Skill s, int level);
 
-    int totalLevel() const;  // Suma de las 19 disciplinas, sin afinidades (informativo)
-    double xpBySource(Skill s, XpSource source) const;
+    FORGECORE_API int totalLevel() const;  // Suma de las 19 disciplinas, sin afinidades (informativo)
+    FORGECORE_API double xpBySource(Skill s, XpSource source) const;
 
     const ProgressionConfig& config() const { return config_; }
 

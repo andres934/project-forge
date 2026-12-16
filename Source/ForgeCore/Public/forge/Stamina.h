@@ -3,6 +3,8 @@
 // Al llegar a cero, agotamiento: solo caminar hasta recuperarla entera.
 #pragma once
 
+#include "forge/Export.h"
+
 namespace forge {
 
 struct StaminaConfig {
@@ -13,18 +15,18 @@ struct StaminaConfig {
 
 class Stamina {
 public:
-    Stamina(double max = 100, double regenPerSecond = 25, StaminaConfig config = {});
+    FORGECORE_API Stamina(double max = 100, double regenPerSecond = 25, StaminaConfig config = {});
 
     // Gasto puntual (esquiva). Falla sin gastar si está agotado o vacío.
     // Si cuesta más de lo que queda, gasta lo que hay y provoca el agotamiento.
-    bool trySpend(double amount);
+    FORGECORE_API bool trySpend(double amount);
 
     // Gasto continuo (sprint, escalada). Devuelve false si ya no se puede mantener.
-    bool drain(double perSecond, double dt);
+    FORGECORE_API bool drain(double perSecond, double dt);
 
-    void tick(double dt, bool blocking = false);
+    FORGECORE_API void tick(double dt, bool blocking = false);
 
-    void setLimits(double max, double regenPerSecond);
+    FORGECORE_API void setLimits(double max, double regenPerSecond);
 
     double current() const { return current_; }
     double max() const { return max_; }
@@ -33,11 +35,11 @@ public:
     bool canAct() const { return !exhausted_ && current_ > 0; }
 
     // Para la XP de Resistencia: lo gastado desde la última consulta y ciclos completados.
-    double takeSpent();
-    int takeCompletedCycles();
+    FORGECORE_API double takeSpent();
+    FORGECORE_API int takeCompletedCycles();
 
 private:
-    void spend(double amount);
+    FORGECORE_API void spend(double amount);
 
     StaminaConfig config_;
     double max_;

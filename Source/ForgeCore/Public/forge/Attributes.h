@@ -28,10 +28,10 @@ struct StatValue {
 
     void addFlat(const std::string& source, double v) { parts.push_back({source, v, 0}); }
     void addPercent(const std::string& source, double p) { parts.push_back({source, 0, p}); }
-    double flatSum() const;
-    double percentSum() const;
-    double uncapped() const;
-    double value() const;
+    FORGECORE_API double flatSum() const;
+    FORGECORE_API double percentSum() const;
+    FORGECORE_API double uncapped() const;
+    FORGECORE_API double value() const;
 };
 
 // ---- Configuración ----
@@ -62,9 +62,9 @@ struct AttributeConfig {
 
 // ---- Cálculos ----
 
-StatValue maxHealth(const Progression& p, const AttributeConfig& cfg = {});
-StatValue maxStamina(const Progression& p, const AttributeConfig& cfg = {});
-StatValue staminaRegen(const Progression& p, const AttributeConfig& cfg = {});
+FORGECORE_API StatValue maxHealth(const Progression& p, const AttributeConfig& cfg = {});
+FORGECORE_API StatValue maxStamina(const Progression& p, const AttributeConfig& cfg = {});
+FORGECORE_API StatValue staminaRegen(const Progression& p, const AttributeConfig& cfg = {});
 
 struct WeaponProfile {
     double damage = 10;        // D_arma
@@ -74,12 +74,12 @@ struct WeaponProfile {
     double stability = 0.6;     // fracción bloqueada con bloqueo normal (0,6–0,9)
 };
 
-StatValue meleeDamage(const Progression& p, const WeaponProfile& w, const AttributeConfig& cfg = {});
+FORGECORE_API StatValue meleeDamage(const Progression& p, const WeaponProfile& w, const AttributeConfig& cfg = {});
 
-double mitigationK(int attackerTier, const AttributeConfig& cfg = {});
+FORGECORE_API double mitigationK(int attackerTier, const AttributeConfig& cfg = {});
 // Mitigación = DEF_ef / (DEF_ef + K), con DEF_ef = max(0, DEF - penetración).
-double mitigation(double defence, double penetration, int attackerTier, const AttributeConfig& cfg = {});
-StatValue defenceValue(const Progression& p, double equipmentDefence, const AttributeConfig& cfg = {});
+FORGECORE_API double mitigation(double defence, double penetration, int attackerTier, const AttributeConfig& cfg = {});
+FORGECORE_API StatValue defenceValue(const Progression& p, double equipmentDefence, const AttributeConfig& cfg = {});
 
 struct HitResult {
     double incoming = 0;    // Daño bruto del golpe
@@ -91,7 +91,7 @@ struct HitResult {
 };
 
 // Golpe recibido: armadura primero y bloqueo sobre el resto, sin duplicar (1.3.2, 1.5.3).
-HitResult resolveIncomingHit(double damage, double defence, double penetration, int attackerTier,
+FORGECORE_API HitResult resolveIncomingHit(double damage, double defence, double penetration, int attackerTier,
                              DefenceAction defenceAction, const WeaponProfile& guard,
                              const AttributeConfig& cfg = {});
 
@@ -101,9 +101,9 @@ struct CritResult {
     bool critical = false;
     bool fromExecution = false;
 };
-CritResult resolveCrit(double damage, double critChance, bool executionCrit, Random& rng,
+FORGECORE_API CritResult resolveCrit(double damage, double critChance, bool executionCrit, Random& rng,
                        const AttributeConfig& cfg = {});
 
-WeightClass weightClass(double totalCombatEquipmentWeight, const AttributeConfig& cfg = {});
+FORGECORE_API WeightClass weightClass(double totalCombatEquipmentWeight, const AttributeConfig& cfg = {});
 
 } // namespace forge
