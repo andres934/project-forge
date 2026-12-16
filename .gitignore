@@ -1,0 +1,21 @@
+# Unreal Engine
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+.vs/
+.vscode/
+.idea/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# Núcleo compilado fuera del motor
+Core/build/
+out/

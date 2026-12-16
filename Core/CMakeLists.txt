@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+project(ForgeCore LANGUAGES CXX)
+
+# Núcleo de reglas sin dependencias del motor: se compila y prueba en cualquier
+# máquina (también en la nube) y Unreal lo usa por dentro.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# El código vive en Source/ForgeCore para que Unreal lo compile como módulo;
+# aquí solo se compilan sus fuentes puras (sin el archivo del módulo de Unreal).
+set(FORGE_CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../Source/ForgeCore)
+add_library(ForgeCore
+    ${FORGE_CORE_DIR}/Private/DungeonGenerator.cpp
+)
+target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
+if(MSVC)
+    target_compile_options(ForgeCore PRIVATE /W4)
+else()
+    target_compile_options(ForgeCore PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(forge_dungeon tools/forge_dungeon.cpp)
+target_link_libraries(forge_dungeon PRIVATE ForgeCore)
+
+enable_testing()
+add_executable(ForgeCoreTests tests/TestMain.cpp tests/DungeonGeneratorTests.cpp)
+target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
+add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)
