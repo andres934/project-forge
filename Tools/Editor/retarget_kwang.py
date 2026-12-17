@@ -37,9 +37,11 @@ def make_rig(name, mesh_path, existing=()):
             log(f"uso el IK Rig existente {path}")
             return unreal.load_asset(path)
     path = f"{RIG_DIR}/{name}"
+    # Si ya existe se reutiliza y se regenera (borrar y crear con el mismo nombre falla sin interfaz).
     if lib.does_asset_exist(path):
-        lib.delete_asset(path)
-    rig = tools.create_asset(name, RIG_DIR, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory())
+        rig = unreal.load_asset(path)
+    else:
+        rig = tools.create_asset(name, RIG_DIR, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory())
     ctrl = unreal.IKRigController.get_controller(rig)
     ctrl.set_skeletal_mesh(unreal.load_asset(mesh_path))
     ok = ctrl.apply_auto_generated_retarget_definition()
@@ -58,11 +60,13 @@ target_rig = make_rig("IK_Manny", TARGET_MESH, existing=(
 
 rtg_path = f"{RIG_DIR}/RTG_Kwang_a_Manny"
 if lib.does_asset_exist(rtg_path):
-    lib.delete_asset(rtg_path)
-rtg = tools.create_asset("RTG_Kwang_a_Manny", RIG_DIR, unreal.IKRetargeter, unreal.IKRetargetFactory())
-rc = unreal.IKRetargeterController.get_controller(rtg)
-if hasattr(rc, "add_default_ops"):
-    rc.add_default_ops()
+    rtg = unreal.load_asset(rtg_path)
+    rc = unreal.IKRetargeterController.get_controller(rtg)
+else:
+    rtg = tools.create_asset("RTG_Kwang_a_Manny", RIG_DIR, unreal.IKRetargeter, unreal.IKRetargetFactory())
+    rc = unreal.IKRetargeterController.get_controller(rtg)
+    if hasattr(rc, "add_default_ops"):
+        rc.add_default_ops()
 rc.set_ik_rig(unreal.RetargetSourceOrTarget.SOURCE, source_rig)
 rc.set_ik_rig(unreal.RetargetSourceOrTarget.TARGET, target_rig)
 rc.set_preview_mesh(unreal.RetargetSourceOrTarget.SOURCE, unreal.load_asset(SOURCE_MESH))
@@ -73,9 +77,7 @@ rc.auto_align_all_bones(unreal.RetargetSourceOrTarget.TARGET)
 log(f"ops del retargeter: {rc.get_num_retarget_ops() if hasattr(rc, 'get_num_retarget_ops') else '-'}")
 lib.save_loaded_asset(rtg)
 
-if lib.does_directory_exist(OUT_DIR):
-    lib.delete_directory(OUT_DIR)
-lib.make_directory(OUT_DIR)
+lib.make_directory(OUT_DIR)  # overwrite_existing_files sustituye las de una ejecución anterior
 assets = []
 for name in ANIMS:
     path = f"{KWANG}/Animations/{name}"
