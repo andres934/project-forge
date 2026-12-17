@@ -26,6 +26,13 @@ struct AttackAction {
     double hitstop = 0.04;    // s de micro-pausa al conectar (2.2: 30–100 ms)
     double cameraShake = 0.3; // 0–1
     double gapClose = 0;      // cm: si > 0, el golpe se lanza hacia el objetivo hasta esta distancia
+    // Hito 6 (habilidades): varios impactos, área, estocada frente a corte y efectos sobre el enemigo.
+    int hits = 1;             // Impactos de la acción (ráfagas, remolinos, definitivas)
+    double hitInterval = 0.1; // s entre impactos
+    double arcDegrees = 0;    // 0 = barrido frontal; > 0 = área de ese ángulo alrededor (360 = giro completo)
+    bool thrust = false;      // Estocada (frente a corte): la pasiva Versatilidad premia alternarlos
+    double launch = 0;        // cm/s hacia arriba: lanza al enemigo al aire
+    double knockback = 0;     // cm/s: empuja al enemigo
 };
 
 struct ChargeConfig {
@@ -48,6 +55,8 @@ struct WeaponMoveset {
 };
 
 FORGECORE_API WeaponMoveset gauntletMoveset();
+// Espada convencional (hito 6): versátil, alterna cortes y estocadas; golpes algo más lentos y con más impacto.
+FORGECORE_API WeaponMoveset swordMoveset();
 
 // Lleva la cuenta del combo: qué golpe toca y cuándo se reinicia.
 class FORGECORE_API ComboTracker {
@@ -113,6 +122,7 @@ struct HitContext {
     bool counter = false;           // Contraataque tras parry o esquiva perfecta (crítico por ejecución)
     double targetHealth = 1e9;      // Para no contar el daño sobrante en la XP
     double finisherMultiplier = 1.4;  // Extra del remate sobre el crítico (espectáculo)
+    double damageMultiplier = 1.0;    // Pasivas y rangos de habilidad (hito 6)
 };
 
 struct HitOutcome {

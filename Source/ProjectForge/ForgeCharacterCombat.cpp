@@ -6,6 +6,7 @@
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "ForgeHUD.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -42,10 +43,7 @@ double AForgeCharacter::SessionTime() const
 
 double AForgeCharacter::GetMeleeDamage() const
 {
-	forge::WeaponProfile Weapon;
-	Weapon.damage = WeaponDamage;
-	Weapon.strengthWeight = WeaponStrengthWeight;
-	return forge::meleeDamage(ProgressionModel, Weapon, AttributeSettings).value();
+	return forge::meleeDamage(ProgressionModel, ActiveWeapon.profile, AttributeSettings).value();
 }
 
 float AForgeCharacter::GetChargeFraction() const
@@ -72,9 +70,14 @@ void AForgeCharacter::AttackReleased()
 	AttackHeldTime = 0.f;
 
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead())
+		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead() || SwapLeft > 0.f)
 	{
 		return;
+	}
+	// Atacar desde una postura la termina (Hoja vigilante: el golpe tras el parry es contraataque).
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		EndStance();
 	}
 	if (Held >= Moveset.charge.minHold)
 	{
@@ -82,13 +85,24 @@ void AForgeCharacter::AttackReleased()
 		{
 			CancelAttack();
 		}
-		StartAttack(forge::chargedAction(Moveset, Held), ChargedAnim);
+		forge::AttackAction Charged = forge::chargedAction(Moveset, Held);
+		// Puñetazo cargado es una núcleo de guanteletes: sus rangos suben el golpe cargado.
+		if (ActiveFamily == forge::WeaponFamily::Gauntlets)
+		{
+			if (const forge::AbilityDef* Def = forge::findAbility("punetazo_cargado"))
+			{
+				Charged = forge::rankedAction(Charged, Abilities.rank(*Def, GetAffinityLevel()), Abilities.config());
+			}
+		}
+		StartAttack(Charged, ChargedAnimFor());
 		return;
 	}
-	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (guanteletes: acercamiento + uppercut).
+	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (acercamiento + golpe).
 	if (MoveState != EForgeMoveState::Attacking && Defense.counterFromDodge() && Moveset.counter.gapClose > 0.0)
 	{
-		StartCounterDash();
+		forge::AttackAction Strike = Moveset.counter;
+		Strike.gapClose = 0.0;
+		StartDashStrike(Strike, CounterAnimFor(), Moveset.counter.gapClose, nullptr, false);
 		return;
 	}
 	// Golpe ligero: si hay uno en curso se encadena al terminar (búfer de entrada).
@@ -99,7 +113,7 @@ void AForgeCharacter::AttackReleased()
 	}
 	const int32 Step = Combo.step();
 	const forge::AttackAction& Action = Combo.nextLight();
-	StartAttack(Action, ComboAnims.IsValidIndex(Step) ? ComboAnims[Step].Get() : nullptr);
+	StartAttack(Action, ComboAnimFor(Step));
 }
 
 void AForgeCharacter::TogglePanel()
@@ -109,7 +123,12 @@ void AForgeCharacter::TogglePanel()
 
 // ---------------------------------------------------------------- Ataque
 
-void AForgeCharacter::FaceAttackTarget()
+float AForgeCharacter::StopDistanceFor(double Reach) const
+{
+	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * AttackSpacing);
+}
+
+AActor* AForgeCharacter::FaceAttackTarget()
 {
 	AActor* Target = LockedTarget.Get();
 	if (!Target)
@@ -146,29 +165,50 @@ void AForgeCharacter::FaceAttackTarget()
 	{
 		SetActorRotation(GetLastMovementInputVector().GetSafeNormal2D().Rotation());
 	}
+	return Target;
 }
 
-void AForgeCharacter::StartCounterDash()
+void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSequence* Anim, double Range,
+	const forge::AbilityDef* Ability, bool bDashWithoutTarget)
 {
-	// Mismo dash que la esquiva (Shift), pero automático y hacia el enemigo; al acabar sale el uppercut.
+	// Mismo dash que la esquiva, pero automático y hacia el enemigo; al acabar sale el golpe.
 	// Va aparte del golpe porque la animación del golpe trae movimiento propio y anulaba el acercamiento.
-	forge::AttackAction Uppercut = Moveset.counter;
-	Uppercut.gapClose = 0.0;
-	AActor* Target = FindGapCloseTarget(Moveset.counter.gapClose);
+	AActor* Target = FindGapCloseTarget(Range);
 	CounterTarget.Reset();
-	const float Gap = Target ? FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance : 0.f;
-	if (!Target || Gap <= 20.f)
+	FVector Direction = GetActorForwardVector().GetSafeNormal2D();
+	float Gap = 0.f;
+	if (Target)
 	{
-		StartAttack(Uppercut, CounterAnim);  // Ya está pegado: uppercut directo
+		Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		// Se planta a la distancia del arma: la espada no necesita llegar tan cerca como los puños.
+		const double StrikeReach = forge::applyWeapon(Strike, ActiveWeapon).reach;
+		Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistanceFor(StrikeReach);
+	}
+	else if (bDashWithoutTarget)
+	{
+		// Sin objetivo, la habilidad avanza un tramo hacia donde se mueve o mira.
+		const FVector Input = GetLastMovementInputVector().GetSafeNormal2D();
+		if (!Input.IsNearlyZero())
+		{
+			Direction = Input;
+		}
+		Gap = AbilityDashNoTarget;
+	}
+	if (Gap <= 20.f)
+	{
+		StartAttack(Strike, Anim, Ability);  // Ya está pegado: golpe directo
 		return;
 	}
-	const FVector Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-	const float Duration = FMath::Max(0.05f, CounterDashDuration);
+	const float Duration = FMath::Max(0.05f, Ability ? AbilityDashDuration : CounterDashDuration);
 	DodgeVelocity = Direction * (Gap / Duration);
 	DodgeTimeLeft = Duration;
 	MoveState = EForgeMoveState::Dodging;
-	bCounterDashPending = true;
+	bDashStrikePending = true;
+	PendingDashStrike = Strike;
+	PendingDashAnim = Anim;
+	PendingDashAbility = Ability;
 	bSprinting = false;
+	SetDashBraking(true);
 	SetActorRotation(Direction.Rotation());
 }
 
@@ -216,26 +256,45 @@ AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 	return Best;
 }
 
-void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim)
+void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim, const forge::AbilityDef* Ability)
 {
-	CurrentAttack = Action;
-	CurrentAttack.windup *= AttackTimeScale;
-	CurrentAttack.recovery *= AttackTimeScale;
+	// El arma ajusta tiempos, impacto y alcance (empuñadura y hoja, 1.2.4); AttackTimeScale es el ritmo global.
+	CurrentAttack = forge::applyWeapon(Action, ActiveWeapon);
+	float TimeScale = AttackTimeScale;
+	// Ritmo (pasiva de guanteletes): los golpes encadenados del combo van más rápidos.
+	if (!Ability && Combo.step() > 1 && Passives.comboSpeed > 0.0)
+	{
+		TimeScale *= 1.f - FMath::Min(0.3f, static_cast<float>(Passives.comboSpeed));
+	}
+	CurrentAttack.windup *= TimeScale;
+	CurrentAttack.recovery *= TimeScale;
+	CurrentAttack.hitInterval *= TimeScale;
+	CurrentAbility = Ability;
 	AttackElapsed = 0.f;
-	bHitDone = false;
+	HitsDone = 0;
 	bQueuedLight = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
-	FaceAttackTarget();
-	CurrentLungeSpeed = LungeSpeed;
+	AActor* Faced = FaceAttackTarget();
+	AttackTarget = Faced;
+	CurrentLungeSpeed = CurrentAttack.arcDegrees >= 360.0 ? 0.f : LungeSpeed;  // Los giros no avanzan
+	const float StopDistance = StopDistanceFor(CurrentAttack.reach);
+	AttackStopDistance = StopDistance;
+	if (Faced && CurrentLungeSpeed > 0.f)
+	{
+		// El avance no mete al personaje encima del enemigo: se para a la distancia de su arma.
+		const float Room = FVector::Dist2D(Faced->GetActorLocation(), GetActorLocation()) - StopDistance;
+		CurrentLungeSpeed = FMath::Clamp(Room / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)), 0.f, LungeSpeed);
+	}
 	if (Action.gapClose > 0.0)
 	{
 		// Acercamiento: recorre durante la preparación la distancia hasta el objetivo (2.3, contraataque).
 		if (AActor* Target = FindGapCloseTarget(Action.gapClose))
 		{
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
-			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance;
-			CurrentLungeSpeed = FMath::Max(LungeSpeed, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
+			AttackTarget = Target;
+			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistance;
+			CurrentLungeSpeed = FMath::Max(0.f, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
 			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
 			SetDashBraking(true);
@@ -244,14 +303,17 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	}
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
+	SetAnimRootMotionTranslationScale(1.f);
+	HoldAttackSpacing();
 
 	if (Anim)
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
 			// La animación se ajusta a la duración del golpe para que encaje con la lógica.
-			const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery);
-			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.5f, 3.f);
+			const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery +
+				FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
+			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.3f, 3.f);
 			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, 0.05f, 0.1f, Rate);
 		}
 	}
@@ -265,130 +327,263 @@ void AForgeCharacter::CancelAttack()
 	}
 	SetDashBraking(false);
 	bQueuedLight = false;
+	CurrentAbility = nullptr;
+	UltimateLeft = 0.f;
+	AttackTarget.Reset();
+	SetAnimRootMotionTranslationScale(1.f);
 	MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 	UpdateSpeed();
+}
+
+void AForgeCharacter::HoldAttackSpacing()
+{
+	// Ya a la distancia del arma: ni el avance del golpe ni el de la animación acercan más.
+	const AActor* Target = AttackTarget.Get();
+	if (Target && FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) <= AttackStopDistance)
+	{
+		SetAnimRootMotionTranslationScale(0.f);
+		CurrentLungeSpeed = 0.f;
+	}
 }
 
 void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 {
 	AttackElapsed += DeltaSeconds;
+	HoldAttackSpacing();
+	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
 	// Pequeño avance solo durante la preparación del golpe.
 	if (AttackElapsed < CurrentAttack.windup)
 	{
 		GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
 	}
-	else if (!bHitDone)
+	// Cada impacto a su tiempo: el primero al acabar la preparación y los demás cada hitInterval (ráfagas).
+	while (HitsDone < Hits && AttackElapsed >= CurrentAttack.windup + HitsDone * CurrentAttack.hitInterval)
 	{
-		bHitDone = true;
-		SetDashBraking(false);
-		GetCharacterMovement()->Velocity = FVector::ZeroVector;
+		if (HitsDone == 0)
+		{
+			SetDashBraking(false);
+			GetCharacterMovement()->Velocity = FVector::ZeroVector;
+		}
+		++HitsDone;
 		PerformHitCheck();
+		if (MoveState != EForgeMoveState::Attacking)
+		{
+			return;  // El golpe acabó la acción (p. ej. el jugador murió)
+		}
 	}
-	if (AttackElapsed >= CurrentAttack.windup + CurrentAttack.recovery)
+	const float Total = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval + CurrentAttack.recovery);
+	if (AttackElapsed >= Total)
 	{
 		const bool bChain = bQueuedLight;
+		CurrentAbility = nullptr;
+		AttackTarget.Reset();
+		SetAnimRootMotionTranslationScale(1.f);
 		MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 		UpdateSpeed();
 		if (bChain)
 		{
 			const int32 Step = Combo.step();
 			const forge::AttackAction& Next = Combo.nextLight();
-			StartAttack(Next, ComboAnims.IsValidIndex(Step) ? ComboAnims[Step].Get() : nullptr);
+			StartAttack(Next, ComboAnimFor(Step));
 		}
 	}
 }
 
 void AForgeCharacter::PerformHitCheck()
 {
+	// Ondas y proyecciones: cada «impacto» de la acción es un lanzamiento.
+	if (CurrentAbility && CurrentAbility->behavior == forge::AbilityBehavior::Projectile)
+	{
+		FireVolley();
+		return;
+	}
+
 	const FVector Start = GetActorLocation();
-	const FVector End = Start + GetActorForwardVector() * CurrentAttack.reach;
 	TArray<FHitResult> Hits;
+	TArray<FOverlapResult> Overlaps;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeAttack), false, this);
 	// Muñecos (estáticos con colisión dinámica) y enemigos (cápsula de tipo Pawn, que ignora el canal de visibilidad).
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_Pawn);
-	GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, Objects,
-		FCollisionShape::MakeSphere(static_cast<float>(CurrentAttack.radius)), Params);
 
-	TSet<AActor*> Done;
-	// Tras un parry o una esquiva perfecta, el siguiente golpe es contraataque (crítico por ejecución).
-	const bool bCounter = Defense.counterReady();
-	for (const FHitResult& Hit : Hits)
+	TArray<AActor*> Candidates;
+	const float Reach = static_cast<float>(CurrentAttack.reach);
+	if (CurrentAttack.arcDegrees > 0.0)
 	{
-		AActor* Victim = Hit.GetActor();
-		IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
-		if (!Target || !Target->IsAlive() || Done.Contains(Victim))
+		// Área alrededor del personaje: todo lo que esté a su alcance dentro del arco.
+		GetWorld()->OverlapMultiByObjectType(Overlaps, Start, FQuat::Identity, Objects,
+			FCollisionShape::MakeCapsule(Reach, FMath::Max(Reach, HitHeight)), Params);
+		const float HalfArcCos = FMath::Cos(FMath::DegreesToRadians(static_cast<float>(FMath::Min(360.0, CurrentAttack.arcDegrees)) * 0.5f));
+		for (const FOverlapResult& O : Overlaps)
 		{
-			continue;
-		}
-		Done.Add(Victim);
-
-		forge::HitContext Context;
-		Context.baseDamage = GetMeleeDamage();
-		Context.statCritChance = StatCritChance;
-		Context.targetVulnerable = Target->GetBreak().vulnerable();
-		Context.counter = bCounter;
-		Context.targetHealth = Target->GetHealth();
-		forge::HitOutcome Outcome = forge::resolvePlayerHit(CurrentAttack, Context, Rng, AttributeSettings);
-
-		const bool bWasVulnerable = Context.targetVulnerable;
-		LastHitTarget = Victim;
-		SinceCombat = 0.f;
-		const FVector NumberAt = Victim->GetActorLocation() + FVector(0.f, 0.f, 120.f);
-		Target->ReceiveHit(Outcome, GetActorForwardVector());
-		Outcome.brokeGuard = !bWasVulnerable && Target->GetBreak().vulnerable();
-
-		// Sensación de fuerza (2.2): micro-pausa y sacudida proporcionales al golpe.
-		const float Hitstop = static_cast<float>(CurrentAttack.hitstop) * HitstopScale * (Outcome.finisher ? 2.f : 1.f);
-		StartHitstop(Hitstop, Victim);
-		ShakeStrength = FMath::Max(ShakeStrength, static_cast<float>(CurrentAttack.cameraShake) * CameraShakeScale * (Outcome.finisher ? 1.6f : 1.f));
-
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
-		{
-			if (AForgeHUD* Hud = Cast<AForgeHUD>(PC->GetHUD()))
+			AActor* Actor = O.GetActor();
+			if (!Actor)
 			{
-				Hud->AddDamageNumber(NumberAt, Outcome.damage, Outcome.critical, Outcome.finisher, Outcome.brokeGuard, Outcome.counter);
+				continue;
+			}
+			const FVector To = (Actor->GetActorLocation() - Start).GetSafeNormal2D();
+			if (CurrentAttack.arcDegrees >= 360.0 || (To | GetActorForwardVector()) >= HalfArcCos ||
+				FVector::Dist2D(Actor->GetActorLocation(), Start) < 90.f)
+			{
+				Candidates.AddUnique(Actor);
 			}
 		}
-
-		forge::MetricEvent& Event = Metrics.add(SessionTime(), "golpe");
-		Event.tags.push_back({"accion", CurrentAttack.id});
-		Event.tags.push_back({"arma", "guanteletes"});
-		Event.tags.push_back({"objetivo", TCHAR_TO_UTF8(*Target->GetCombatantName())});
-		Event.values.push_back({"dano", Outcome.damage});
-		Event.values.push_back({"dano_efectivo", Outcome.effectiveDamage});
-		Event.values.push_back({"impacto", Outcome.impact});
-		Event.values.push_back({"critico", Outcome.critical ? 1.0 : 0.0});
-		Event.values.push_back({"remate", Outcome.finisher ? 1.0 : 0.0});
-		Event.values.push_back({"ruptura", Outcome.brokeGuard ? 1.0 : 0.0});
-		Event.values.push_back({"contraataque", Outcome.counter ? 1.0 : 0.0});
-
-		GrantCombatExperience(Outcome);
 	}
-	if (bCounter && Done.Num() > 0)
+	else
 	{
-		Defense.consumeCounter();
+		const FVector End = Start + GetActorForwardVector() * Reach;
+		const float Radius = static_cast<float>(CurrentAttack.radius);
+		// Volumen alto: también alcanza a enemigos lanzados al aire.
+		GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, Objects,
+			FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, HitHeight)), Params);
+		for (const FHitResult& Hit : Hits)
+		{
+			if (AActor* Actor = Hit.GetActor())
+			{
+				Candidates.AddUnique(Actor);
+			}
+		}
+	}
+
+	// Tras un parry o una esquiva perfecta, el siguiente golpe es contraataque (crítico por ejecución).
+	const bool bCounter = Defense.counterReady();
+	int32 Landed = 0;
+	for (AActor* Victim : Candidates)
+	{
+		if (ApplyHitTo(Victim, CurrentAttack, GetActorForwardVector(), bCounter, false))
+		{
+			++Landed;
+		}
+	}
+	if (Landed > 0)
+	{
+		LastHitKind = CurrentAttack.thrust ? 1 : 0;
+		if (bCounter)
+		{
+			Defense.consumeCounter();
+		}
 	}
 }
 
-void AForgeCharacter::GrantCombatExperience(const forge::HitOutcome& Outcome)
+bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Action, const FVector& Direction, bool bCounter, bool bFromProjectile)
+{
+	IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
+	if (!Target || !Target->IsAlive())
+	{
+		return false;
+	}
+
+	forge::AttackAction Hit = Action;
+	forge::HitContext Context;
+	Context.baseDamage = GetMeleeDamage();
+	Context.statCritChance = StatCritChance;
+	Context.targetVulnerable = Target->GetBreak().vulnerable();
+	Context.counter = bCounter;
+	Context.targetHealth = Target->GetHealth();
+	Context.finisherMultiplier = 1.4 + Passives.finisherBonus;
+	// Pasivas (1.6.1): Versatilidad, Mano libre, Filo preciso y Puño de hierro.
+	double Bonus = 0.0;
+	if (Passives.alternateDamage > 0.0 && LastHitKind >= 0 && (Action.thrust ? 1 : 0) != LastHitKind)
+	{
+		Bonus += Passives.alternateDamage;
+	}
+	if (ActiveWeapon.grip == forge::GripType::HandAndHalf)
+	{
+		Bonus += Passives.handAndHalfDamage;
+	}
+	if (bCounter && !Defense.counterFromDodge())
+	{
+		Bonus += Passives.parryCounterDamage;
+	}
+	if (bCounter && Defense.counterFromDodge())
+	{
+		Hit.impact *= Passives.dodgeCounterImpact;
+	}
+	Context.damageMultiplier = 1.0 + Bonus;
+	forge::HitOutcome Outcome = forge::resolvePlayerHit(Hit, Context, Rng, AttributeSettings);
+
+	const bool bWasVulnerable = Context.targetVulnerable;
+	LastHitTarget = Victim;
+	SinceCombat = 0.f;
+	const FVector NumberAt = Victim->GetActorLocation() + FVector(0.f, 0.f, 120.f);
+	Target->ReceiveHit(Outcome, Direction);
+	Outcome.brokeGuard = !bWasVulnerable && Target->GetBreak().vulnerable();
+	if (Target->IsAlive() && (Hit.launch > 0.0 || Hit.knockback > 0.0))
+	{
+		// Lanzamiento al aire y empujón (Patada/Tajo ascendente, Golpe de palma).
+		Target->ApplyKnock(Direction.GetSafeNormal2D() * Hit.knockback + FVector(0.f, 0.f, Hit.launch));
+	}
+
+	// Sensación de fuerza (2.2): micro-pausa y sacudida proporcionales al golpe. Las ondas lejanas no paran al jugador.
+	if (!bFromProjectile)
+	{
+		const float Hitstop = static_cast<float>(Hit.hitstop) * HitstopScale * (Outcome.finisher ? 2.f : 1.f);
+		StartHitstop(Hitstop, Victim);
+	}
+	ShakeStrength = FMath::Max(ShakeStrength, static_cast<float>(Hit.cameraShake) * CameraShakeScale * (Outcome.finisher ? 1.6f : 1.f) * (bFromProjectile ? 0.5f : 1.f));
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AForgeHUD* Hud = Cast<AForgeHUD>(PC->GetHUD()))
+		{
+			Hud->AddDamageNumber(NumberAt, Outcome.damage, Outcome.critical, Outcome.finisher, Outcome.brokeGuard, Outcome.counter);
+		}
+	}
+
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), "golpe");
+	Event.tags.push_back({"accion", Hit.id});
+	Event.tags.push_back({"arma", forge::familyName(ActiveFamily)});
+	Event.tags.push_back({"objetivo", TCHAR_TO_UTF8(*Target->GetCombatantName())});
+	Event.values.push_back({"dano", Outcome.damage});
+	Event.values.push_back({"dano_efectivo", Outcome.effectiveDamage});
+	Event.values.push_back({"impacto", Outcome.impact});
+	Event.values.push_back({"critico", Outcome.critical ? 1.0 : 0.0});
+	Event.values.push_back({"remate", Outcome.finisher ? 1.0 : 0.0});
+	Event.values.push_back({"ruptura", Outcome.brokeGuard ? 1.0 : 0.0});
+	Event.values.push_back({"contraataque", Outcome.counter ? 1.0 : 0.0});
+	Event.values.push_back({"habilidad", CurrentAbility || bFromProjectile ? 1.0 : 0.0});
+
+	// Ímpetu (1.6): cada golpe que conecta llena el medidor, salvo los de la propia definitiva.
+	const bool bUltimateHit = (CurrentAbility && CurrentAbility->kind == forge::AbilityKind::Ultimate) || UltimateLeft > 0.f;
+	if (!bUltimateHit)
+	{
+		AddMomentum(Abilities.config().momentumPerHit);
+	}
+
+	GrantCombatExperience(Outcome, Hit);
+	return true;
+}
+
+void AForgeCharacter::ApplyProjectileHit(AActor* Victim, const forge::AttackAction& Action, const FVector& Direction)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	ApplyHitTo(Victim, Action, Direction, false, true);
+}
+
+void AForgeCharacter::GrantCombatExperience(const forge::HitOutcome& Outcome, const forge::AttackAction& Action)
 {
 	// El contraataque usa los coeficientes de «contraataque perfecto» de la tabla de 1.3.1.
-	const double Technical = Outcome.counter ? Defense.config().counterTechnicalCoef : CurrentAttack.technicalCoef;
-	const double Power = Outcome.counter ? Defense.config().counterPowerCoef : CurrentAttack.powerCoef;
+	const double Technical = Outcome.counter ? Defense.config().counterTechnicalCoef : Action.technicalCoef;
+	const double Power = Outcome.counter ? Defense.config().counterPowerCoef : Action.powerCoef;
+	const forge::Skill Affinity = forge::affinityOf(ActiveFamily);
+	const int32 AffinityBefore = ProgressionModel.level(Affinity);
 	const forge::XpAwards Awards = forge::xpForMeleeHit(ProgressionModel,
-		{forge::Skill::AffinityGauntlets, Outcome.effectiveDamage, Technical, Power}, ExperienceSettings);
+		{Affinity, Outcome.effectiveDamage, Technical, Power}, ExperienceSettings);
 	for (const forge::XpAward& Award : Awards)
 	{
 		const forge::GrantResult Result = ProgressionModel.grant(Award.skill, Award.amount, Award.source);
 		forge::MetricEvent& Event = Metrics.add(SessionTime(), "xp");
 		Event.tags.push_back({"disciplina", forge::skillName(Award.skill)});
-		Event.tags.push_back({"origen", CurrentAttack.id});
+		Event.tags.push_back({"origen", Action.id});
 		Event.values.push_back({"xp", Result.xpGranted});
 		Event.values.push_back({"nivel", static_cast<double>(Result.levelAfter)});
 	}
+	CheckAffinityUnlocks(AffinityBefore, ActiveFamily);
 }
 
 // ---------------------------------------------------------------- Sensación de golpe
@@ -448,6 +643,9 @@ void AForgeCharacter::ForgeNivel(const FString& Disciplina, int32 Nivel)
 		if (Name == Wanted || Name.Contains(Wanted))
 		{
 			ProgressionModel.setLevel(Skill, FMath::Clamp(Nivel, 1, 99));
+			Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
+			Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
+			RefreshWeaponStats();
 			StaminaModel.setLimits(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
 				forge::staminaRegen(ProgressionModel, AttributeSettings).value());
 			Health = GetMaxHealth();
@@ -464,7 +662,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito5", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito6", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

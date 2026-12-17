@@ -176,7 +176,11 @@ void AForgeCharacter::Die()
 	MoveState = EForgeMoveState::Dead;
 	bSprinting = false;
 	bQueuedLight = false;
-	bCounterDashPending = false;
+	bDashStrikePending = false;
+	StanceLeft = 0.f;
+	Defense.endParryStance();
+	UltimateLeft = 0.f;
+	SwapLeft = 0.f;
 	bBlockHeld = false;
 	bExitHeld = false;
 	Defense.releaseBlock();

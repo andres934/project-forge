@@ -59,6 +59,7 @@ struct DefenseOutcome {
     bool staggered = false;      // El impacto superó la estabilidad: se interrumpe la acción
     bool guardBroken = false;    // Se agotó la estamina bloqueando
     double enemyBreakImpact = 0; // Lo que hay que sumar a la ruptura del enemigo (parry)
+    bool fromStance = false;     // Desviado por la postura de una habilidad
     XpAwards xp;                 // Defensa, Vitalidad y Agilidad (1.3.2)
 };
 
@@ -74,6 +75,13 @@ public:
     // Devuelve false si no se puede (recuperación de un parry fallido o guardia rota).
     bool pressParry();
     void startDodge(bool invulnerable, WeightClass weight = WeightClass::Light);
+    // Postura de parry de una habilidad (Hoja vigilante, Postura de flujo): mientras dure, todo golpe que se
+    // pueda desviar se desvía, sin gastar la pulsación de F ni fallar al acabar (hito 6).
+    void startParryStance(double seconds) { stanceLeft_ = seconds; }
+    void endParryStance() { stanceLeft_ = 0; }
+    bool inParryStance() const { return stanceLeft_ > 0; }
+    // Cambia las cifras (al cambiar de arma: la empuñadura y las pasivas modifican ventana y estabilidad).
+    void setConfig(const DefenseConfig& config) { config_ = config; }
     void tick(double dt, bool invulnerable);
 
     // Resuelve un golpe: gasta estamina en `stamina` y calcula daño, XP y efectos.
@@ -112,6 +120,7 @@ private:
     double counterLeft_ = 0;
     bool counterFromDodge_ = false;
     bool invulnerable_ = false;
+    double stanceLeft_ = 0;
 };
 
 } // namespace forge
