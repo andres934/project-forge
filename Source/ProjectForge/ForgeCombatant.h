@@ -24,6 +24,8 @@ public:
 	virtual void ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection) = 0;
 	// El jugador ha desviado su golpe con parry.
 	virtual void ReceiveParry(double BreakImpact, const FVector& FromDirection) = 0;
+	// Lanzamiento al aire o empujón de una habilidad (hito 6). Los muñecos fijos lo ignoran.
+	virtual void ApplyKnock(const FVector& Velocity) {}
 
 	virtual double GetHealth() const = 0;
 	virtual double GetMaxHealth() const = 0;

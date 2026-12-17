@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
 
+#include "forge/Abilities.h"
 #include "forge/Attributes.h"
 #include "forge/Combat.h"
 #include "forge/Death.h"
@@ -14,6 +15,7 @@
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
 #include "forge/Stamina.h"
+#include "forge/Weapons.h"
 
 #include "ForgeCharacter.generated.h"
 
@@ -25,6 +27,7 @@ class UStaticMeshComponent;
 class UAnimSequence;
 class ATargetDummy;
 class AForgeLootBag;
+class USceneComponent;
 
 UENUM(BlueprintType)
 enum class EForgeMoveState : uint8
@@ -38,6 +41,7 @@ enum class EForgeMoveState : uint8
 	Blocking,
 	Parrying,
 	Staggered,
+	Stance,  // Postura de una habilidad (Hoja vigilante, Postura de flujo)
 	Dead
 };
 
@@ -89,6 +93,23 @@ public:
 
 	FString GetCurrentAttackName() const { return MoveState == EForgeMoveState::Attacking ? FString(UTF8_TO_TCHAR(CurrentAttack.name.c_str())) : FString(); }
 
+	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
+	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
+	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
+	const forge::AbilityBook& GetAbilityBook() const { return Abilities; }
+	const forge::Cooldowns& GetCooldowns() const { return AbilityCooldowns; }
+	const forge::Momentum& GetMomentum() const { return MomentumMeter; }
+	int32 GetAffinityLevel() const { return ProgressionModel.level(forge::affinityOf(ActiveFamily)); }
+	bool IsSkillMenuOpen() const { return bSkillMenu; }
+	int32 GetSkillMenuIndex() const { return SkillMenuIndex; }
+	float GetSwapFraction() const { return SwapLeft > 0.f ? 1.f - SwapLeft / FMath::Max(0.01f, WeaponSwapSeconds) : 0.f; }
+	FString GetSwapTargetName() const { return UTF8_TO_TCHAR(forge::familyTitle(SwapTo)); }
+	float GetStanceLeft() const { return MoveState == EForgeMoveState::Stance ? StanceLeft : 0.f; }
+	bool IsUltimateActive() const { return UltimateLeft > 0.f; }
+	bool CanEditAbilities() const;
+	// Golpe de una onda o proyección (AForgeProjectile).
+	void ApplyProjectileHit(AActor* Victim, const forge::AttackAction& Action, const FVector& Direction);
+
 	// ---- Panel de pruebas: órdenes de consola (tecla º o ` para abrir la consola) ----
 	UFUNCTION(Exec) void ForgeNivel(const FString& Disciplina, int32 Nivel);
 	UFUNCTION(Exec) void ForgePerfil(const FString& Perfil);
@@ -104,6 +125,14 @@ public:
 	UFUNCTION(Exec) void ForgeReaparecer();
 	UFUNCTION(Exec) void ForgeFichas(int32 Fichas);
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
+	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
+	UFUNCTION(Exec) void ForgeEspada(const FString& Hoja, const FString& Empunadura);
+	UFUNCTION(Exec) void ForgeAfinidad(int32 Nivel);
+	UFUNCTION(Exec) void ForgeHabilidad(int32 Ranura, const FString& Id);
+	UFUNCTION(Exec) void ForgeImpetu(float Valor);
+	UFUNCTION(Exec) void ForgeEnfriamientos(int32 Activos);
+	UFUNCTION(Exec) void ForgeUsar(int32 Ranura);  // 1-4 habilidad de la ranura, 0 definitiva (pruebas sin teclado)
+	UFUNCTION(Exec) void ForgeEspadaPose(float X, float Y, float Z, float Pitch, float Yaw, float Roll);
 
 	// ---- Ajustes (Config/DefaultGame.ini, sección [/Script/ProjectForge.ForgeCharacter]) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float WalkSpeed = 220.f;
@@ -161,6 +190,26 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CounterDashDuration = 0.2f;  // s del dash hacia el enemigo  // cm del objetivo al acabar el acercamiento
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitHeight = 150.f;  // cm de media altura del volumen de golpe (alcanza enemigos lanzados al aire)
+
+	// Armas y habilidades (hito 6). Espada de prueba: piezas del núcleo (testBlades/testGrips) hasta la fabricación.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString StartWeapon = TEXT("guanteletes");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString SwordBlade = TEXT("hoja_bronce");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString SwordGrip = TEXT("empunadura_mano_y_media");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float WeaponSwapSeconds = 1.2f;  // Cambio de preset (2.4: 1–1,5 s, sin pausa)
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") TArray<FSoftObjectPath> SwordComboAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FSoftObjectPath SwordChargedAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FSoftObjectPath SwordCounterAnimPath;
+	// Animación de cada habilidad: «id|ruta».
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") TArray<FString> AbilityAnims;
+	// Espada en la mano: postura calculada con los nudillos del maniquí, o la de abajo si está desactivada.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") bool bSwordAutoPose = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FVector SwordOffset = FVector::ZeroVector;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FRotator SwordRotation = FRotator::ZeroRotator;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float SwordVisualLength = 95.f;  // cm de hoja
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") bool bUltimateInvulnerable = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashDuration = 0.18f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashNoTarget = 350.f;  // cm si no hay objetivo
 
 	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float BlockStability = 0.6f;
@@ -223,18 +272,50 @@ private:
 	void AttackPressed();
 	void AttackReleased();
 	void TogglePanel();
-	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim);
+	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim, const forge::AbilityDef* Ability = nullptr);
 	void UpdateAttack(float DeltaSeconds);
 	void CancelAttack();
 	void FaceAttackTarget();
 	void SetDashBraking(bool bDash);
-	void StartCounterDash();
 	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
 	void StartHitstop(float Seconds, AActor* Other);
 	void UpdateHitstop();
 	void UpdateCameraShake(float DeltaSeconds);
-	void GrantCombatExperience(const forge::HitOutcome& Outcome);
+	void GrantCombatExperience(const forge::HitOutcome& Outcome, const forge::AttackAction& Action);
+	bool ApplyHitTo(AActor* Victim, const forge::AttackAction& Action, const FVector& Direction, bool bCounter, bool bFromProjectile);
+
+	// Armas y habilidades (ForgeCharacterAbilities.cpp)
+	void SetupWeapons();
+	void EquipFamily(forge::WeaponFamily Family);
+	void RefreshWeaponStats();
+	void CheckAffinityUnlocks(int32 LevelBefore, forge::WeaponFamily Family);
+	UAnimSequence* ComboAnimFor(int32 Step) const;
+	UAnimSequence* ChargedAnimFor() const;
+	UAnimSequence* CounterAnimFor() const;
+	UAnimSequence* AbilityAnimFor(const forge::AbilityDef& Def) const;
+	void StartDashStrike(const forge::AttackAction& Strike, UAnimSequence* Anim, double Range, const forge::AbilityDef* Ability, bool bDashWithoutTarget);
+	void SlotPressed(int32 Slot);
+	void Slot1Pressed() { SlotPressed(0); }
+	void Slot2Pressed() { SlotPressed(1); }
+	void Slot3Pressed() { SlotPressed(2); }
+	void Slot4Pressed() { SlotPressed(3); }
+	void UltimatePressed();
+	void SwapPressed();
+	void SkillMenuPressed();
+	void MenuUpPressed();
+	void MenuDownPressed();
+	void MenuRankPressed();
+	void MenuResetPressed();
+	bool CanCastNow() const;
+	bool TryCastAbility(const forge::AbilityDef& Def, bool bUltimate);
+	void ExecuteAbility(const forge::AbilityDef& Def, int32 Rank);
+	void StartStance(const forge::AbilityDef& Def, int32 Rank);
+	void EndStance();
+	void UpdateAbilities(float DeltaSeconds);
+	void FireVolley();
+	void AttachSwordVisual();
+	void AddMomentum(double Amount);
 	double SessionTime() const;
 	FString ExportMetrics();
 	void UpdateExhaustionBreathing(float DeltaSeconds);
@@ -263,6 +344,9 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> CameraBoom;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> FollowCamera;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> SwordPivot;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordBladeMesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGuardMesh;
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
 	UPROPERTY() TObjectPtr<UInputAction> MoveAction;
@@ -277,9 +361,21 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> ParryAction;
 	UPROPERTY() TObjectPtr<UInputAction> InteractAction;
 	UPROPERTY() TObjectPtr<UInputAction> ExitAction;
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> SlotActions;
+	UPROPERTY() TObjectPtr<UInputAction> UltimateAction;
+	UPROPERTY() TObjectPtr<UInputAction> SwapAction;
+	UPROPERTY() TObjectPtr<UInputAction> SkillMenuAction;
+	UPROPERTY() TObjectPtr<UInputAction> MenuUpAction;
+	UPROPERTY() TObjectPtr<UInputAction> MenuDownAction;
+	UPROPERTY() TObjectPtr<UInputAction> MenuRankAction;
+	UPROPERTY() TObjectPtr<UInputAction> MenuResetAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> CounterAnim;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SwordComboAnims;
+	UPROPERTY() TObjectPtr<UAnimSequence> SwordChargedAnim;
+	UPROPERTY() TObjectPtr<UAnimSequence> SwordCounterAnim;
+	UPROPERTY() TMap<FString, TObjectPtr<UAnimSequence>> LoadedAbilityAnims;
 
 	forge::Progression ProgressionModel{forge::defaultProgressionConfig()};
 	forge::ExperienceConfig ExperienceSettings;
@@ -307,16 +403,19 @@ private:
 	TWeakObjectPtr<AActor> LockedTarget;
 
 	// Combate
-	forge::WeaponMoveset Moveset = forge::gauntletMoveset();
+	forge::WeaponMoveset Moveset = forge::gauntletMoveset();  // Copia del arma activa (con el reinicio del combo escalado)
 	forge::ComboTracker Combo;
 	forge::Random Rng{20261216};
 	forge::MetricsLog Metrics;
 	forge::AttackAction CurrentAttack;
 	float AttackElapsed = 0.f;
 	float CurrentLungeSpeed = 0.f;
-	bool bCounterDashPending = false;  // El dash de contraataque termina en uppercut
+	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe
+	forge::AttackAction PendingDashStrike;
+	TObjectPtr<UAnimSequence> PendingDashAnim;
+	const forge::AbilityDef* PendingDashAbility = nullptr;
 	TWeakObjectPtr<AActor> CounterTarget;  // Enemigo esquivado a la perfección: destino del acercamiento
-	bool bHitDone = false;
+	int32 HitsDone = 0;  // Impactos ya resueltos de la acción en curso
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;
 	bool bQueuedLight = false;
@@ -327,6 +426,28 @@ private:
 	bool bPanelVisible = false;
 	TWeakObjectPtr<AActor> LastHitTarget;
 	double SessionStartRealTime = 0.0;
+
+	// Armas y habilidades
+	forge::WeaponFamily ActiveFamily = forge::WeaponFamily::Gauntlets;
+	forge::Weapon ActiveWeapon;
+	forge::Weapon GauntletWeapon;
+	forge::Weapon SwordWeapon;
+	forge::AbilityBook Abilities;
+	forge::Cooldowns AbilityCooldowns;
+	forge::Momentum MomentumMeter;
+	forge::PassiveModifiers Passives;
+	const forge::AbilityDef* CurrentAbility = nullptr;
+	float StanceLeft = 0.f;
+	bool bStanceAutoCounter = false;
+	forge::AttackAction StanceCounter;
+	const forge::AbilityDef* StanceAbility = nullptr;
+	float UltimateLeft = 0.f;
+	float SwapLeft = 0.f;
+	forge::WeaponFamily SwapTo = forge::WeaponFamily::Sword;
+	bool bSkillMenu = false;
+	int32 SkillMenuIndex = 0;
+	int32 LastHitKind = -1;  // -1 ninguno, 0 corte, 1 estocada (Versatilidad)
+	bool bNoCooldowns = false;
 
 	// Defensa
 	forge::DefenseState Defense;

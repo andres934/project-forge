@@ -72,6 +72,24 @@ AForgeCharacter::AForgeCharacter()
 
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+
+	// Espada gris provisional (hito 6): hoja y guarda de cubo; se coloca en la mano al empezar.
+	SwordPivot = CreateDefaultSubobject<USceneComponent>(TEXT("SwordPivot"));
+	SwordPivot->SetupAttachment(GetMesh());
+	SwordBladeMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordBlade"));
+	SwordBladeMesh->SetupAttachment(SwordPivot);
+	SwordGuardMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordGuard"));
+	SwordGuardMesh->SetupAttachment(SwordPivot);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	for (UStaticMeshComponent* Part : {SwordBladeMesh.Get(), SwordGuardMesh.Get()})
+	{
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCastShadow(true);
+		if (Cube.Succeeded())
+		{
+			Part->SetStaticMesh(Cube.Object);
+		}
+	}
 }
 
 void AForgeCharacter::BeginPlay()
@@ -106,8 +124,6 @@ void AForgeCharacter::BeginPlay()
 	Expedition = forge::Expedition(DeathSettings);
 
 	BaseSocketOffset = CameraBoom->SocketOffset;
-	Moveset.comboResetTime *= AttackTimeScale;
-	Combo.setMoveset(&Moveset);
 	for (const FSoftObjectPath& Path : ComboAnimPaths)
 	{
 		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
@@ -115,7 +131,7 @@ void AForgeCharacter::BeginPlay()
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
 	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito5", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito6", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
@@ -129,6 +145,9 @@ void AForgeCharacter::BeginPlay()
 	DefenseSettings.playerStability = PlayerStability;
 	DefenseSettings.counterWindow = CounterWindow;
 	Defense = forge::DefenseState(DefenseSettings);
+
+	// Armas, habilidades y espada en la mano (hito 6).
+	SetupWeapons();
 }
 
 void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
@@ -148,7 +167,7 @@ double AForgeCharacter::GetMaxHealth() const
 
 forge::WeightClass AForgeCharacter::GetWeightClass() const
 {
-	return forge::weightClass(TestEquipmentWeight, AttributeSettings);
+	return forge::weightClass(TestEquipmentWeight + ActiveWeapon.weight, AttributeSettings);
 }
 
 FString AForgeCharacter::GetMoveStateName() const
@@ -164,6 +183,7 @@ FString AForgeCharacter::GetMoveStateName() const
 	case EForgeMoveState::Blocking: return TEXT("Bloqueando");
 	case EForgeMoveState::Parrying: return Defense.parryRecoveryLeft() > 0 ? TEXT("Parry fallido: recuperando") : TEXT("Parry");
 	case EForgeMoveState::Staggered: return Defense.guardBrokenLeft() > 0 ? TEXT("GUARDIA ROTA") : TEXT("Tambaleo");
+	case EForgeMoveState::Stance: return TEXT("Postura");
 	case EForgeMoveState::Dead: return TEXT("Caido");
 	}
 	return TEXT("?");
@@ -192,6 +212,19 @@ void AForgeCharacter::BuildInput()
 	ParryAction = MakeAction(TEXT("IA_Parry"), EInputActionValueType::Boolean);
 	InteractAction = MakeAction(TEXT("IA_Interactuar"), EInputActionValueType::Boolean);
 	ExitAction = MakeAction(TEXT("IA_SalirMazmorra"), EInputActionValueType::Boolean);
+
+	SlotActions.Reset();
+	for (int32 i = 0; i < 4; ++i)
+	{
+		SlotActions.Add(MakeAction(*FString::Printf(TEXT("IA_Habilidad%d"), i + 1), EInputActionValueType::Boolean));
+	}
+	UltimateAction = MakeAction(TEXT("IA_Definitiva"), EInputActionValueType::Boolean);
+	SwapAction = MakeAction(TEXT("IA_CambiarArma"), EInputActionValueType::Boolean);
+	SkillMenuAction = MakeAction(TEXT("IA_MenuHabilidades"), EInputActionValueType::Boolean);
+	MenuUpAction = MakeAction(TEXT("IA_MenuArriba"), EInputActionValueType::Boolean);
+	MenuDownAction = MakeAction(TEXT("IA_MenuAbajo"), EInputActionValueType::Boolean);
+	MenuRankAction = MakeAction(TEXT("IA_MenuRango"), EInputActionValueType::Boolean);
+	MenuResetAction = MakeAction(TEXT("IA_MenuReasignar"), EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Juego"));
 
@@ -225,6 +258,18 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(ParryAction, EKeys::F);
 	MappingContext->MapKey(InteractAction, EKeys::E);
 	MappingContext->MapKey(ExitAction, EKeys::G);
+	// Habilidades (2.4, provisional): 1–4 y R; X cambia de arma; K abre el menú de habilidades.
+	MappingContext->MapKey(SlotActions[0], EKeys::One);
+	MappingContext->MapKey(SlotActions[1], EKeys::Two);
+	MappingContext->MapKey(SlotActions[2], EKeys::Three);
+	MappingContext->MapKey(SlotActions[3], EKeys::Four);
+	MappingContext->MapKey(UltimateAction, EKeys::R);
+	MappingContext->MapKey(SwapAction, EKeys::X);
+	MappingContext->MapKey(SkillMenuAction, EKeys::K);
+	MappingContext->MapKey(MenuUpAction, EKeys::Up);
+	MappingContext->MapKey(MenuDownAction, EKeys::Down);
+	MappingContext->MapKey(MenuRankAction, EKeys::Enter);
+	MappingContext->MapKey(MenuResetAction, EKeys::BackSpace);
 }
 
 void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -260,6 +305,17 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AForgeCharacter::InteractPressed);
 		Input->BindAction(ExitAction, ETriggerEvent::Started, this, &AForgeCharacter::ExitPressed);
 		Input->BindAction(ExitAction, ETriggerEvent::Completed, this, &AForgeCharacter::ExitReleased);
+		Input->BindAction(SlotActions[0], ETriggerEvent::Started, this, &AForgeCharacter::Slot1Pressed);
+		Input->BindAction(SlotActions[1], ETriggerEvent::Started, this, &AForgeCharacter::Slot2Pressed);
+		Input->BindAction(SlotActions[2], ETriggerEvent::Started, this, &AForgeCharacter::Slot3Pressed);
+		Input->BindAction(SlotActions[3], ETriggerEvent::Started, this, &AForgeCharacter::Slot4Pressed);
+		Input->BindAction(UltimateAction, ETriggerEvent::Started, this, &AForgeCharacter::UltimatePressed);
+		Input->BindAction(SwapAction, ETriggerEvent::Started, this, &AForgeCharacter::SwapPressed);
+		Input->BindAction(SkillMenuAction, ETriggerEvent::Started, this, &AForgeCharacter::SkillMenuPressed);
+		Input->BindAction(MenuUpAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuUpPressed);
+		Input->BindAction(MenuDownAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuDownPressed);
+		Input->BindAction(MenuRankAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuRankPressed);
+		Input->BindAction(MenuResetAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuResetPressed);
 	}
 }
 
@@ -268,7 +324,8 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 	MoveInput = Value.Get<FVector2D>();
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Attacking || MoveState == EForgeMoveState::Parrying ||
-		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Dead || !Controller)
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Stance ||
+		MoveState == EForgeMoveState::Dead || !Controller)
 	{
 		return;
 	}
@@ -302,7 +359,7 @@ void AForgeCharacter::JumpPressed()
 	}
 	if (MoveState == EForgeMoveState::Dodging || MoveState == EForgeMoveState::Attacking ||
 		MoveState == EForgeMoveState::Blocking || MoveState == EForgeMoveState::Parrying ||
-		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Dead)
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Stance || MoveState == EForgeMoveState::Dead)
 	{
 		return;
 	}
@@ -372,6 +429,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	UpdateHitstop();
 	UpdateCameraShake(DeltaSeconds);
 	UpdateDefense(DeltaSeconds);
+	UpdateAbilities(DeltaSeconds);
 	Combo.tick(DeltaSeconds);
 	if (bAttackHeld)
 	{
@@ -386,6 +444,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	case EForgeMoveState::Blocking:
 	case EForgeMoveState::Parrying:
 	case EForgeMoveState::Staggered:
+	case EForgeMoveState::Stance:
 		UpdateSpeed();
 		break;
 	default:
@@ -481,10 +540,14 @@ void AForgeCharacter::StartDodge()
 	{
 		return;
 	}
-	// La esquiva cancela cualquier golpe en curso (2.1).
+	// La esquiva cancela cualquier golpe en curso y la postura de una habilidad (2.1).
 	if (MoveState == EForgeMoveState::Attacking)
 	{
 		CancelAttack();
+	}
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		EndStance();
 	}
 	{
 		forge::MetricEvent& Event = Metrics.add(SessionTime(), "esquiva");
@@ -533,14 +596,13 @@ void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 	if (DodgeTimeLeft <= 0.f)
 	{
 		MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
-		if (bCounterDashPending)
+		if (bDashStrikePending)
 		{
-			// Fin del dash de contraataque: uppercut al llegar.
-			bCounterDashPending = false;
+			// Fin del acercamiento (contraataque o habilidad): el golpe sale al llegar.
+			bDashStrikePending = false;
+			SetDashBraking(false);
 			GetCharacterMovement()->Velocity = FVector::ZeroVector;
-			forge::AttackAction Uppercut = Moveset.counter;
-			Uppercut.gapClose = 0.0;
-			StartAttack(Uppercut, CounterAnim);
+			StartAttack(PendingDashStrike, PendingDashAnim.Get(), PendingDashAbility);
 			return;
 		}
 		GetCharacterMovement()->Velocity = DodgeVelocity * 0.3f;

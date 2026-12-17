@@ -32,6 +32,8 @@ public:
 	// ---- IForgeCombatant ----
 	virtual void ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection) override;
 	virtual void ReceiveParry(double BreakImpact, const FVector& FromDirection) override;
+	virtual void ApplyKnock(const FVector& Velocity) override;
+	virtual void Landed(const FHitResult& Hit) override;
 	virtual double GetHealth() const override { return Brain.health(); }
 	virtual double GetMaxHealth() const override { return Brain.maxHealth(); }
 	virtual const forge::BreakMeter& GetBreak() const override { return Brain.breakMeter(); }
@@ -65,6 +67,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float StaggerImmunity = 1.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float ParriedStun = 1.2f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float StaggerPush = 300.f;       // Retroceso al tambalearse
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float AirGravityScale = 0.55f;   // Lanzado al aire: cae despacio para seguir el combo
 
 	// Percepción y persecución (2.5).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|IA") float SightRange = 1800.f;

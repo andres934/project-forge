@@ -17,7 +17,8 @@ void AForgeCharacter::BlockPressed()
 {
 	bBlockHeld = true;
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying || IsDead())
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying ||
+		MoveState == EForgeMoveState::Stance || IsDead())
 	{
 		return;
 	}
@@ -44,7 +45,8 @@ void AForgeCharacter::BlockReleased()
 void AForgeCharacter::ParryPressed()
 {
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying || IsDead())
+		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying ||
+		MoveState == EForgeMoveState::Stance || IsDead())
 	{
 		return;
 	}
@@ -139,8 +141,12 @@ void AForgeCharacter::StartStagger(float Seconds, const FVector& FromDirection)
 	{
 		CancelAttack();
 	}
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		EndStance();
+	}
 	bQueuedLight = false;
-	bCounterDashPending = false;
+	bDashStrikePending = false;
 	MoveState = EForgeMoveState::Staggered;
 	StaggerTimeLeft = Seconds;
 	bSprinting = false;
@@ -156,10 +162,16 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		return;
 	}
 	SinceCombat = 0.f;
+	if (UltimateLeft > 0.f && Attack.inReach)
+	{
+		// Definitiva en curso: el jugador no recibe daño (espectáculo, 1.6; configurable).
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 110.f), TEXT("Inmune"), FLinearColor(1.f, 0.85f, 0.3f), 1.2f);
+		return;
+	}
 
 	const double Def = forge::defenceValue(ProgressionModel, EquipmentDefence, AttributeSettings).value();
 	forge::WeaponProfile Guard;
-	Guard.stability = BlockStability;
+	Guard.stability = FMath::Clamp(ActiveWeapon.profile.stability + Passives.blockStability, 0.0, 0.95);
 	const forge::DefenseOutcome Out = Defense.resolve(Attack, StaminaModel, ProgressionModel, Def, Guard, AttributeSettings, ExperienceSettings);
 
 	const FVector Away = (GetActorLocation() - From->GetActorLocation()).GetSafeNormal2D();
@@ -176,6 +188,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		break;
 	case forge::DefenseResult::PerfectBlock:
 		ShowFloatingText(TextAt, TEXT("BLOQUEO PERFECTO"), FLinearColor(1.f, 0.85f, 0.2f), 2.f);
+		AddMomentum((Abilities.config().momentumPerPerfectBlock));
 		StartHitstop(0.05f * HitstopScale, From);
 		break;
 	case forge::DefenseResult::Parried:
@@ -187,6 +200,16 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		StartHitstop(0.08f * HitstopScale, From);
 		ShakeStrength = FMath::Max(ShakeStrength, 0.35f * CameraShakeScale);
 		ParryPoseLeft = FMath::Min(ParryPoseLeft, 0.1f);  // Desviado: libre para contraatacar
+		AddMomentum((Abilities.config().momentumPerParry));
+		if (Out.fromStance && bStanceAutoCounter && MoveState == EForgeMoveState::Stance)
+		{
+			// Postura de flujo: contraataca sola contra quien la golpeó.
+			const forge::AttackAction Strike = StanceCounter;
+			const forge::AbilityDef* Ability = StanceAbility;
+			EndStance();
+			SetActorRotation((From->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+			StartAttack(Strike, CounterAnimFor(), Ability);
+		}
 		break;
 	case forge::DefenseResult::Dodged:
 		ShowFloatingText(TextAt, TEXT("Esquiva"), FLinearColor(0.6f, 1.f, 0.6f), 1.4f);
@@ -194,6 +217,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 	case forge::DefenseResult::PerfectDodge:
 		ShowFloatingText(TextAt, TEXT("ESQUIVA PERFECTA"), FLinearColor(0.3f, 1.f, 0.3f), 2.f);
 		CounterTarget = From;
+		AddMomentum((Abilities.config().momentumPerPerfectDodge));
 		break;
 	case forge::DefenseResult::Missed:
 		break;

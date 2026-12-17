@@ -1,0 +1,618 @@
+// Armas y habilidades del personaje (hito 6, GDD 1.2.4, 1.6 y 1.6.1): guanteletes y espada modular con sus golpes
+// y afinidad, cambio de arma deliberado (X), 4 ranuras de activas (1–4), definitiva con ímpetu (R), menú de
+// habilidades (K) con rangos y reasignación fuera de combate, posturas de parry y ondas a distancia.
+// Las reglas viven en el núcleo (forge::AbilityBook, forge::Weapon…); aquí solo entrada, estados y efectos.
+#include "ForgeCharacter.h"
+
+#include "Animation/AnimSequence.h"
+#include "AnimationRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "ForgeProjectile.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+namespace
+{
+FString Utf8(const std::string& Text)
+{
+	return FString(UTF8_TO_TCHAR(Text.c_str()));
+}
+} // namespace
+
+// ---------------------------------------------------------------- Armas
+
+void AForgeCharacter::SetupWeapons()
+{
+	forge::GauntletConfig Gauntlets;
+	Gauntlets.damage = WeaponDamage;
+	Gauntlets.strengthWeight = WeaponStrengthWeight;
+	Gauntlets.stability = BlockStability;
+	GauntletWeapon = forge::makeGauntlets(Gauntlets);
+
+	const std::vector<forge::BladePart> Blades = forge::testBlades();
+	const std::vector<forge::GripPart> Grips = forge::testGrips();
+	const forge::BladePart* Blade = forge::findBlade(Blades, TCHAR_TO_UTF8(*SwordBlade));
+	const forge::GripPart* Grip = forge::findGrip(Grips, TCHAR_TO_UTF8(*SwordGrip));
+	SwordWeapon = forge::combineSword(Blade ? *Blade : Blades[0], Grip ? *Grip : Grips[0]);
+
+	for (const FSoftObjectPath& Path : SwordComboAnimPaths)
+	{
+		SwordComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
+	}
+	SwordChargedAnim = Cast<UAnimSequence>(SwordChargedAnimPath.TryLoad());
+	SwordCounterAnim = Cast<UAnimSequence>(SwordCounterAnimPath.TryLoad());
+	for (const FString& Entry : AbilityAnims)
+	{
+		FString Id, Path;
+		if (Entry.Split(TEXT("|"), &Id, &Path))
+		{
+			if (UAnimSequence* Anim = Cast<UAnimSequence>(FSoftObjectPath(Path.TrimStartAndEnd()).TryLoad()))
+			{
+				LoadedAbilityAnims.Add(Id.TrimStartAndEnd(), Anim);
+			}
+		}
+	}
+
+	// Las núcleo de nivel 1 llegan solas a las ranuras (1.6).
+	Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
+	Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
+
+	AttachSwordVisual();
+	EquipFamily(StartWeapon.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
+}
+
+void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
+{
+	if (MoveState == EForgeMoveState::Attacking)
+	{
+		CancelAttack();
+	}
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		EndStance();
+	}
+	ActiveFamily = Family;
+	ActiveWeapon = Family == forge::WeaponFamily::Sword ? SwordWeapon : GauntletWeapon;
+	Moveset = forge::movesetOf(Family);
+	Moveset.comboResetTime *= AttackTimeScale;
+	Combo.setMoveset(&Moveset);
+	LastHitKind = -1;
+	SwordPivot->SetVisibility(Family == forge::WeaponFamily::Sword, true);
+	RefreshWeaponStats();
+}
+
+void AForgeCharacter::RefreshWeaponStats()
+{
+	Passives = Abilities.passives(ActiveFamily, GetAffinityLevel());
+	// La empuñadura y Hoja firme amplían la ventana de parry (1.2.4, 1.6.1).
+	forge::DefenseConfig Config = Defense.config();
+	Config.parryWindow = ParryWindow + ActiveWeapon.parryWindow + Passives.parryWindow;
+	Defense.setConfig(Config);
+}
+
+void AForgeCharacter::CheckAffinityUnlocks(int32 LevelBefore, forge::WeaponFamily Family)
+{
+	const int32 Level = ProgressionModel.level(forge::affinityOf(Family));
+	if (Level == LevelBefore)
+	{
+		return;
+	}
+	// Aviso de las habilidades que llegan con este nivel; las activas entran solas en una ranura libre.
+	for (const forge::AbilityDef* Def : forge::abilitiesOf(Family))
+	{
+		if (Def->unlockLevel > LevelBefore && Def->unlockLevel <= Level)
+		{
+			ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 150.f),
+				FString::Printf(TEXT("Nueva habilidad: %s"), *Utf8(Def->name)), FLinearColor(0.6f, 1.f, 0.6f), 1.6f);
+		}
+	}
+	Abilities.autoEquip(Family, Level);
+	RefreshWeaponStats();
+}
+
+UAnimSequence* AForgeCharacter::ComboAnimFor(int32 Step) const
+{
+	const TArray<TObjectPtr<UAnimSequence>>& List =
+		(ActiveFamily == forge::WeaponFamily::Sword && SwordComboAnims.Num() > 0) ? SwordComboAnims : ComboAnims;
+	return List.IsValidIndex(Step) ? List[Step].Get() : nullptr;
+}
+
+UAnimSequence* AForgeCharacter::ChargedAnimFor() const
+{
+	return (ActiveFamily == forge::WeaponFamily::Sword && SwordChargedAnim) ? SwordChargedAnim.Get() : ChargedAnim.Get();
+}
+
+UAnimSequence* AForgeCharacter::CounterAnimFor() const
+{
+	return (ActiveFamily == forge::WeaponFamily::Sword && SwordCounterAnim) ? SwordCounterAnim.Get() : CounterAnim.Get();
+}
+
+UAnimSequence* AForgeCharacter::AbilityAnimFor(const forge::AbilityDef& Def) const
+{
+	if (const TObjectPtr<UAnimSequence>* Found = LoadedAbilityAnims.Find(Utf8(Def.id)))
+	{
+		return Found->Get();
+	}
+	// Provisional hasta el hito 15: se reutilizan las animaciones del combo.
+	switch (Def.behavior)
+	{
+	case forge::AbilityBehavior::Projectile: return ComboAnimFor(1);
+	case forge::AbilityBehavior::DashStrike: return ComboAnimFor(0);
+	default: break;
+	}
+	if (Def.action.arcDegrees >= 360.0)
+	{
+		return ComboAnimFor(3);
+	}
+	return Def.action.impact >= 60.0 ? ChargedAnimFor() : ComboAnimFor(2);
+}
+
+void AForgeCharacter::AttachSwordVisual()
+{
+	// Hoja fina y guarda: la hoja sale del puño a lo largo del eje que pasa por los nudillos (meñique → índice).
+	const float Length = FMath::Max(20.f, SwordVisualLength);
+	SwordBladeMesh->SetRelativeScale3D(FVector(Length / 100.f, 0.06f, 0.012f));
+	SwordBladeMesh->SetRelativeLocation(FVector(Length * 0.5f + 9.f, 0.f, 0.f));
+	SwordGuardMesh->SetRelativeScale3D(FVector(0.035f, 0.2f, 0.045f));
+	SwordGuardMesh->SetRelativeLocation(FVector(8.f, 0.f, 0.f));
+
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	const USkeletalMesh* Asset = MeshComp ? MeshComp->GetSkeletalMeshAsset() : nullptr;
+	const FName Hand(TEXT("hand_r"));
+	if (!Asset || !MeshComp->DoesSocketExist(Hand))
+	{
+		// Sin maniquí (cilindro gris): la espada cuelga a la derecha del cuerpo.
+		SwordPivot->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+		SwordPivot->SetRelativeTransform(FTransform(FRotator(0.f, 0.f, 0.f), FVector(10.f, 45.f, 0.f)));
+		return;
+	}
+	SwordPivot->AttachToComponent(MeshComp, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Hand);
+
+	FQuat Rotation = FQuat::Identity;
+	FVector Location = FVector::ZeroVector;
+	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+	const int32 HandIdx = Ref.FindBoneIndex(Hand);
+	const int32 IndexIdx = Ref.FindBoneIndex(TEXT("index_01_r"));
+	const int32 PinkyIdx = Ref.FindBoneIndex(TEXT("pinky_01_r"));
+	const int32 MiddleIdx = Ref.FindBoneIndex(TEXT("middle_01_r"));
+	if (bSwordAutoPose && HandIdx != INDEX_NONE && IndexIdx != INDEX_NONE && PinkyIdx != INDEX_NONE && MiddleIdx != INDEX_NONE)
+	{
+		// Postura de referencia del esqueleto: los nudillos no cambian respecto a la mano aunque los dedos se cierren.
+		const FTransform HandT = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, HandIdx);
+		const FVector Index = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, IndexIdx).GetLocation();
+		const FVector Pinky = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, PinkyIdx).GetLocation();
+		const FVector Middle = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, MiddleIdx).GetLocation();
+		const FVector BladeDir = HandT.InverseTransformVectorNoScale((Index - Pinky).GetSafeNormal());
+		const FVector FingerDir = HandT.InverseTransformVectorNoScale((Middle - HandT.GetLocation()).GetSafeNormal());
+		Rotation = FRotationMatrix::MakeFromXY(BladeDir, FingerDir).ToQuat();
+		// El mango pasa por dentro del puño: entre la muñeca y los nudillos, algo más cerca de estos.
+		const FVector Knuckles = (Index + Pinky) * 0.5f;
+		Location = HandT.InverseTransformPosition(FMath::Lerp(HandT.GetLocation(), Knuckles, 0.6f));
+		// El mango empieza por debajo del meñique.
+		Location -= Rotation.RotateVector(FVector(FVector::Dist(Index, Pinky) * 0.9f + 4.f, 0.f, 0.f));
+	}
+	// Ajuste fino configurable (ForgeEspadaPose) encima de la postura calculada.
+	const FQuat Final = Rotation * SwordRotation.Quaternion();
+	SwordPivot->SetRelativeTransform(FTransform(Final, Location + Rotation.RotateVector(SwordOffset)));
+}
+
+// ---------------------------------------------------------------- Entrada
+
+bool AForgeCharacter::CanEditAbilities() const
+{
+	// Reasignación gratis en cualquier lugar, siempre fuera de combate (1.6).
+	return SinceCombat >= AttributeSettings.outOfCombatDelay;
+}
+
+bool AForgeCharacter::CanCastNow() const
+{
+	if (IsDead() || SwapLeft > 0.f)
+	{
+		return false;
+	}
+	switch (MoveState)
+	{
+	case EForgeMoveState::Walking:
+	case EForgeMoveState::Sprinting:
+	case EForgeMoveState::Exhausted:
+	case EForgeMoveState::Blocking:
+	case EForgeMoveState::Attacking:  // Cancelaciones libres entre ataques y habilidades (2.1)
+	case EForgeMoveState::Stance:
+		return true;
+	default:
+		return false;
+	}
+}
+
+void AForgeCharacter::SlotPressed(int32 Slot)
+{
+	if (bSkillMenu)
+	{
+		// Con el menú abierto, 1–4 ponen la habilidad seleccionada en esa ranura.
+		const std::vector<const forge::AbilityDef*> List = forge::abilitiesOf(ActiveFamily);
+		if (!List.empty())
+		{
+			const forge::AbilityDef& Def = *List[static_cast<std::size_t>(FMath::Clamp(SkillMenuIndex, 0, static_cast<int32>(List.size()) - 1))];
+			const FVector At = GetActorLocation() + FVector(0.f, 0.f, 120.f);
+			if (!CanEditAbilities())
+			{
+				ShowFloatingText(At, TEXT("Solo fuera de combate"), FLinearColor(1.f, 0.6f, 0.3f), 1.3f);
+			}
+			else if (!forge::isSlottable(Def))
+			{
+				ShowFloatingText(At, Def.kind == forge::AbilityKind::Ultimate ? TEXT("La definitiva va siempre en R") :
+					(Def.kind == forge::AbilityKind::Passive ? TEXT("Las pasivas no ocupan ranura") : TEXT("Va con el clic izquierdo")),
+					FLinearColor(1.f, 0.8f, 0.4f), 1.3f);
+			}
+			else if (!Abilities.equip(ActiveFamily, Slot, Def, GetAffinityLevel()))
+			{
+				ShowFloatingText(At, FString::Printf(TEXT("Bloqueada hasta afinidad %d"), Def.unlockLevel), FLinearColor(1.f, 0.6f, 0.3f), 1.3f);
+			}
+			else
+			{
+				Metrics.add(SessionTime(), "ranura").tags = {{"habilidad", Def.id}, {"arma", forge::familyName(ActiveFamily)}, {"ranura", std::to_string(Slot + 1)}};
+			}
+		}
+		return;
+	}
+	const forge::AbilityDef* Def = Abilities.slot(ActiveFamily, Slot);
+	if (!Def)
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Ranura vacia (K: habilidades)"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
+		return;
+	}
+	TryCastAbility(*Def, false);
+}
+
+void AForgeCharacter::UltimatePressed()
+{
+	const forge::AbilityDef* Def = forge::ultimateOf(ActiveFamily);
+	if (!Def || !CanCastNow())
+	{
+		return;
+	}
+	const FVector At = GetActorLocation() + FVector(0.f, 0.f, 120.f);
+	if (!forge::AbilityBook::unlocked(*Def, GetAffinityLevel()))
+	{
+		ShowFloatingText(At, FString::Printf(TEXT("Definitiva: afinidad %d"), Def->unlockLevel), FLinearColor(0.8f, 0.8f, 0.8f), 1.3f);
+		return;
+	}
+	if (!MomentumMeter.full())
+	{
+		ShowFloatingText(At, TEXT("Falta impetu"), FLinearColor(0.8f, 0.8f, 0.8f), 1.3f);
+		return;
+	}
+	TryCastAbility(*Def, true);
+}
+
+void AForgeCharacter::SwapPressed()
+{
+	// Cambio de preset (2.4): deliberado, 1–1,5 s sin pausa; no se ataca mientras dura.
+	if (IsDead() || SwapLeft > 0.f || bSkillMenu)
+	{
+		return;
+	}
+	if (MoveState != EForgeMoveState::Walking && MoveState != EForgeMoveState::Sprinting &&
+		MoveState != EForgeMoveState::Exhausted && MoveState != EForgeMoveState::Blocking)
+	{
+		return;
+	}
+	SwapTo = ActiveFamily == forge::WeaponFamily::Sword ? forge::WeaponFamily::Gauntlets : forge::WeaponFamily::Sword;
+	SwapLeft = FMath::Max(0.01f, WeaponSwapSeconds);
+}
+
+void AForgeCharacter::SkillMenuPressed()
+{
+	bSkillMenu = !bSkillMenu;
+	SkillMenuIndex = 0;
+}
+
+void AForgeCharacter::MenuUpPressed()
+{
+	if (bSkillMenu)
+	{
+		const int32 Count = static_cast<int32>(forge::abilitiesOf(ActiveFamily).size());
+		SkillMenuIndex = (SkillMenuIndex + Count - 1) % FMath::Max(1, Count);
+	}
+}
+
+void AForgeCharacter::MenuDownPressed()
+{
+	if (bSkillMenu)
+	{
+		const int32 Count = static_cast<int32>(forge::abilitiesOf(ActiveFamily).size());
+		SkillMenuIndex = (SkillMenuIndex + 1) % FMath::Max(1, Count);
+	}
+}
+
+void AForgeCharacter::MenuRankPressed()
+{
+	if (!bSkillMenu)
+	{
+		return;
+	}
+	const std::vector<const forge::AbilityDef*> List = forge::abilitiesOf(ActiveFamily);
+	if (SkillMenuIndex < 0 || SkillMenuIndex >= static_cast<int32>(List.size()))
+	{
+		return;
+	}
+	const forge::AbilityDef& Def = *List[static_cast<std::size_t>(SkillMenuIndex)];
+	if (Abilities.raiseRank(Def, GetAffinityLevel()))
+	{
+		RefreshWeaponStats();
+		Metrics.add(SessionTime(), "rango").tags = {{"habilidad", Def.id}, {"arma", forge::familyName(ActiveFamily)}};
+	}
+	else
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Sin puntos o al maximo"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
+	}
+}
+
+void AForgeCharacter::MenuResetPressed()
+{
+	if (!bSkillMenu)
+	{
+		return;
+	}
+	if (!CanEditAbilities())
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Solo fuera de combate"), FLinearColor(1.f, 0.6f, 0.3f), 1.3f);
+		return;
+	}
+	Abilities.resetPoints(ActiveFamily);
+	RefreshWeaponStats();
+}
+
+// ---------------------------------------------------------------- Ejecución
+
+bool AForgeCharacter::TryCastAbility(const forge::AbilityDef& Def, bool bUltimate)
+{
+	if (!CanCastNow())
+	{
+		return false;
+	}
+	const FVector At = GetActorLocation() + FVector(0.f, 0.f, 120.f);
+	if (!bUltimate && !bNoCooldowns && !AbilityCooldowns.ready(Def.id))
+	{
+		ShowFloatingText(At, FString::Printf(TEXT("%s: %.0f s"), *Utf8(Def.name), FMath::CeilToFloat(AbilityCooldowns.remaining(Def.id))),
+			FLinearColor(0.7f, 0.7f, 0.7f), 1.1f);
+		return false;
+	}
+	if (bUltimate && !MomentumMeter.consume())
+	{
+		return false;
+	}
+	const int32 Rank = FMath::Max(1, Abilities.rank(Def, GetAffinityLevel()));
+	if (MoveState == EForgeMoveState::Attacking)
+	{
+		CancelAttack();
+	}
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		EndStance();
+	}
+	if (!bNoCooldowns)
+	{
+		AbilityCooldowns.start(Def.id, forge::rankedCooldown(Def, Rank, Abilities.config()));
+	}
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), "habilidad");
+	Event.tags.push_back({"habilidad", Def.id});
+	Event.tags.push_back({"arma", forge::familyName(ActiveFamily)});
+	Event.tags.push_back({"tipo", forge::abilityKindName(Def.kind)});
+	Event.values.push_back({"rango", static_cast<double>(Rank)});
+
+	ExecuteAbility(Def, Rank);
+	if (bUltimate && bUltimateInvulnerable)
+	{
+		const float Duration = MoveState == EForgeMoveState::Attacking ?
+			static_cast<float>(CurrentAttack.windup + FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval + CurrentAttack.recovery) : 1.f;
+		UltimateLeft = Duration + 0.2f;
+	}
+	return true;
+}
+
+void AForgeCharacter::ExecuteAbility(const forge::AbilityDef& Def, int32 Rank)
+{
+	forge::AttackAction Action = forge::rankedAction(Def.action, Rank, Abilities.config());
+	UAnimSequence* Anim = AbilityAnimFor(Def);
+	switch (Def.behavior)
+	{
+	case forge::AbilityBehavior::Strike:
+		StartAttack(Action, Anim, &Def);
+		break;
+	case forge::AbilityBehavior::Projectile:
+		// Cada «impacto» de la acción es un lanzamiento de ondas.
+		Action.hits = FMath::Max(1, Def.projectile.volleys);
+		Action.hitInterval = Def.projectile.volleyInterval;
+		StartAttack(Action, Anim, &Def);
+		break;
+	case forge::AbilityBehavior::DashStrike:
+		StartDashStrike(Action, Anim, Def.dashRange, &Def, true);
+		break;
+	case forge::AbilityBehavior::Stance:
+		StartStance(Def, Rank);
+		break;
+	default:
+		break;
+	}
+}
+
+void AForgeCharacter::StartStance(const forge::AbilityDef& Def, int32 Rank)
+{
+	MoveState = EForgeMoveState::Stance;
+	bSprinting = false;
+	GetCharacterMovement()->StopMovementImmediately();
+	// Cada rango alarga un poco la postura.
+	StanceLeft = static_cast<float>(Def.stance.duration * (1.0 + 0.03 * (Rank - 1)));
+	bStanceAutoCounter = Def.stance.autoCounter;
+	StanceCounter = forge::rankedAction(Def.counterStrike, Rank, Abilities.config());
+	StanceAbility = &Def;
+	Defense.startParryStance(StanceLeft);
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Utf8(Def.name), FLinearColor(0.3f, 1.f, 1.f), 1.3f);
+}
+
+void AForgeCharacter::EndStance()
+{
+	StanceLeft = 0.f;
+	Defense.endParryStance();
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		ReturnToIdleState();
+	}
+}
+
+void AForgeCharacter::FireVolley()
+{
+	if (!CurrentAbility)
+	{
+		return;
+	}
+	const forge::ProjectileSpec& Spec = CurrentAbility->projectile;
+	const int32 Count = FMath::Max(1, Spec.count);
+	const bool bSword = CurrentAbility->family == forge::WeaponFamily::Sword;
+	const FLinearColor Color = bSword ? FLinearColor(0.85f, 0.95f, 1.f) : FLinearColor(0.25f, 0.75f, 1.f);
+	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const float Yaw = Count > 1 ? FMath::Lerp(-0.5f, 0.5f, static_cast<float>(i) / (Count - 1)) * static_cast<float>(Spec.spreadDegrees) : 0.f;
+		const FVector Dir = Forward.RotateAngleAxis(Yaw, FVector::UpVector);
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Params.Owner = this;
+		const FVector At = GetActorLocation() + Dir * 70.f;
+		if (AForgeProjectile* P = GetWorld()->SpawnActor<AForgeProjectile>(AForgeProjectile::StaticClass(), At, Dir.Rotation(), Params))
+		{
+			P->Launch(this, CurrentAttack, Spec, Dir, bSword, Color);
+		}
+	}
+	ShakeStrength = FMath::Max(ShakeStrength, static_cast<float>(CurrentAttack.cameraShake) * CameraShakeScale);
+}
+
+void AForgeCharacter::AddMomentum(double Amount)
+{
+	MomentumMeter.add(Amount * Passives.momentumGain);
+}
+
+void AForgeCharacter::UpdateAbilities(float DeltaSeconds)
+{
+	AbilityCooldowns.tick(DeltaSeconds);
+	MomentumMeter.tick(DeltaSeconds, SinceCombat);
+	UltimateLeft = FMath::Max(0.f, UltimateLeft - DeltaSeconds);
+
+	if (SwapLeft > 0.f)
+	{
+		SwapLeft -= DeltaSeconds;
+		if (SwapLeft <= 0.f)
+		{
+			SwapLeft = 0.f;
+			EquipFamily(SwapTo);
+			Metrics.add(SessionTime(), "cambio_arma").tags = {{"arma", forge::familyName(ActiveFamily)}};
+			ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), UTF8_TO_TCHAR(forge::familyTitle(ActiveFamily)),
+				FLinearColor(1.f, 0.9f, 0.5f), 1.4f);
+		}
+	}
+
+	if (MoveState == EForgeMoveState::Stance)
+	{
+		StanceLeft -= DeltaSeconds;
+		if (StanceLeft <= 0.f)
+		{
+			EndStance();
+		}
+	}
+}
+
+// ---------------------------------------------------------------- Panel de pruebas
+
+void AForgeCharacter::ForgeArma(const FString& Arma)
+{
+	SwapLeft = 0.f;
+	EquipFamily(Arma.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
+}
+
+void AForgeCharacter::ForgeEspada(const FString& Hoja, const FString& Empunadura)
+{
+	// Combinar desde el inventario (1.2.4) hasta que llegue el inventario: hoja y empuñadura de prueba.
+	const std::vector<forge::BladePart> Blades = forge::testBlades();
+	const std::vector<forge::GripPart> Grips = forge::testGrips();
+	const forge::BladePart* Blade = forge::findBlade(Blades, TCHAR_TO_UTF8(*Hoja));
+	const forge::GripPart* Grip = forge::findGrip(Grips, TCHAR_TO_UTF8(*Empunadura));
+	if (!Blade || !Grip)
+	{
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Orange,
+				TEXT("Hojas: bronce, hierro. Empunaduras: unamano, manoymedia, dosmanos"));
+		}
+		return;
+	}
+	SwordWeapon = forge::combineSword(*Blade, *Grip);
+	SwordBlade = Utf8(Blade->id);
+	SwordGrip = Utf8(Grip->id);
+	if (ActiveFamily == forge::WeaponFamily::Sword)
+	{
+		EquipFamily(forge::WeaponFamily::Sword);
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Green, Utf8(SwordWeapon.name));
+	}
+}
+
+void AForgeCharacter::ForgeAfinidad(int32 Nivel)
+{
+	const int32 Level = FMath::Clamp(Nivel, 1, 99);
+	ProgressionModel.setLevel(forge::Skill::AffinityGauntlets, Level);
+	ProgressionModel.setLevel(forge::Skill::AffinitySword, Level);
+	Abilities.autoEquip(forge::WeaponFamily::Gauntlets, Level);
+	Abilities.autoEquip(forge::WeaponFamily::Sword, Level);
+	RefreshWeaponStats();
+}
+
+void AForgeCharacter::ForgeHabilidad(int32 Ranura, const FString& Id)
+{
+	const forge::AbilityDef* Def = forge::findAbility(TCHAR_TO_UTF8(*Id.ToLower()));
+	if (!Def || !Abilities.equip(Def->family, Ranura - 1, *Def, ProgressionModel.level(forge::affinityOf(Def->family))))
+	{
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Orange, TEXT("No se puede: id, ranura 1-4 o nivel de afinidad"));
+		}
+	}
+}
+
+void AForgeCharacter::ForgeImpetu(float Valor)
+{
+	MomentumMeter.set(Valor);
+}
+
+void AForgeCharacter::ForgeEnfriamientos(int32 Activos)
+{
+	bNoCooldowns = Activos == 0;
+	if (bNoCooldowns)
+	{
+		AbilityCooldowns.clear();
+	}
+}
+
+void AForgeCharacter::ForgeEspadaPose(float X, float Y, float Z, float Pitch, float Yaw, float Roll)
+{
+	SwordOffset = FVector(X, Y, Z);
+	SwordRotation = FRotator(Pitch, Yaw, Roll);
+	AttachSwordVisual();
+	SwordPivot->SetVisibility(ActiveFamily == forge::WeaponFamily::Sword, true);
+}
+
+void AForgeCharacter::ForgeUsar(int32 Ranura)
+{
+	if (Ranura <= 0)
+	{
+		UltimatePressed();
+	}
+	else
+	{
+		SlotPressed(Ranura - 1);
+	}
+}

@@ -44,6 +44,7 @@ void DefenseState::tick(double dt, bool invulnerable) {
     parryRecoveryLeft_ = std::max(0.0, parryRecoveryLeft_ - dt);
     guardBrokenLeft_ = std::max(0.0, guardBrokenLeft_ - dt);
     counterLeft_ = std::max(0.0, counterLeft_ - dt);
+    stanceLeft_ = std::max(0.0, stanceLeft_ - dt);
     invulnerable_ = invulnerable;
     if (!parryUsed_ && sinceParry_ > config_.parryWindow) {
         // Parry al aire: recuperación corta en la que no hay defensa (2.3).
@@ -104,7 +105,10 @@ DefenseOutcome DefenseState::resolve(const IncomingAttack& attack, Stamina& stam
 
     DefenceAction action = DefenceAction::Armour;
     if (!attack.unblockable && canDefend()) {
-        if (!parryUsed_ && sinceParry_ <= config_.parryWindow) {
+        if (stanceLeft_ > 0) {
+            action = DefenceAction::Parry;
+            out.fromStance = true;
+        } else if (!parryUsed_ && sinceParry_ <= config_.parryWindow) {
             action = DefenceAction::Parry;
         } else if (perfectArmed_ && sinceBlockPress_ <= config_.perfectBlockWindow) {
             action = DefenceAction::PerfectBlock;
@@ -117,7 +121,7 @@ DefenseOutcome DefenseState::resolve(const IncomingAttack& attack, Stamina& stam
 
     switch (action) {
         case DefenceAction::Parry:
-            parryUsed_ = true;
+            if (!out.fromStance) parryUsed_ = true;
             out.result = DefenseResult::Parried;
             out.enemyBreakImpact = config_.parryBreakImpact;
             counterLeft_ = config_.counterWindow;

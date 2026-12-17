@@ -487,6 +487,26 @@ void AForgeEnemy::ReceiveParry(double BreakImpact, const FVector& FromDirection)
 	}
 }
 
+void AForgeEnemy::ApplyKnock(const FVector& Velocity)
+{
+	// Habilidades que lanzan al aire o empujan (hito 6): el enemigo flota un poco para seguir el combo.
+	if (Velocity.Z > 0.f)
+	{
+		GetCharacterMovement()->GravityScale = AirGravityScale;
+	}
+	LaunchCharacter(Velocity, true, Velocity.Z > 0.f);
+	if (forge::AttackDirector* Director = GetDirector(this))
+	{
+		Director->release(EnemyId);
+	}
+}
+
+void AForgeEnemy::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	GetCharacterMovement()->GravityScale = 1.f;
+}
+
 // ---------------------------------------------------------------- Muerte y reaparición
 
 void AForgeEnemy::Die()
