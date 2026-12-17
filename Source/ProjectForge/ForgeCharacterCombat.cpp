@@ -276,8 +276,10 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
 	AActor* Faced = FaceAttackTarget();
+	AttackTarget = Faced;
 	CurrentLungeSpeed = CurrentAttack.arcDegrees >= 360.0 ? 0.f : LungeSpeed;  // Los giros no avanzan
 	const float StopDistance = StopDistanceFor(CurrentAttack.reach);
+	AttackStopDistance = StopDistance;
 	if (Faced && CurrentLungeSpeed > 0.f)
 	{
 		// El avance no mete al personaje encima del enemigo: se para a la distancia de su arma.
@@ -290,6 +292,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		if (AActor* Target = FindGapCloseTarget(Action.gapClose))
 		{
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+			AttackTarget = Target;
 			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistance;
 			CurrentLungeSpeed = FMath::Max(0.f, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
 			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
@@ -300,6 +303,8 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	}
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
+	SetAnimRootMotionTranslationScale(1.f);
+	HoldAttackSpacing();
 
 	if (Anim)
 	{
@@ -324,13 +329,27 @@ void AForgeCharacter::CancelAttack()
 	bQueuedLight = false;
 	CurrentAbility = nullptr;
 	UltimateLeft = 0.f;
+	AttackTarget.Reset();
+	SetAnimRootMotionTranslationScale(1.f);
 	MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 	UpdateSpeed();
+}
+
+void AForgeCharacter::HoldAttackSpacing()
+{
+	// Ya a la distancia del arma: ni el avance del golpe ni el de la animación acercan más.
+	const AActor* Target = AttackTarget.Get();
+	if (Target && FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) <= AttackStopDistance)
+	{
+		SetAnimRootMotionTranslationScale(0.f);
+		CurrentLungeSpeed = 0.f;
+	}
 }
 
 void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 {
 	AttackElapsed += DeltaSeconds;
+	HoldAttackSpacing();
 	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
 	// Pequeño avance solo durante la preparación del golpe.
 	if (AttackElapsed < CurrentAttack.windup)
@@ -357,6 +376,8 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	{
 		const bool bChain = bQueuedLight;
 		CurrentAbility = nullptr;
+		AttackTarget.Reset();
+		SetAnimRootMotionTranslationScale(1.f);
 		MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 		UpdateSpeed();
 		if (bChain)

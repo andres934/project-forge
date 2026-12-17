@@ -438,6 +438,10 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 		AttackHeldTime += DeltaSeconds;
 	}
 
+	if (MoveState != EForgeMoveState::Attacking && GetAnimRootMotionTranslationScale() != 1.f)
+	{
+		SetAnimRootMotionTranslationScale(1.f);  // Golpe interrumpido (esquiva, tambaleo...): movimiento normal
+	}
 	switch (MoveState)
 	{
 	case EForgeMoveState::Dodging: UpdateDodge(DeltaSeconds); break;

@@ -417,6 +417,11 @@ private:
 	forge::AttackAction CurrentAttack;
 	float AttackElapsed = 0.f;
 	float CurrentLungeSpeed = 0.f;
+	// Objetivo del golpe en curso y distancia a la que hay que plantarse: frena el avance de la animación
+	// (las del maniquí traen movimiento raíz) para no acabar encima del enemigo con un arma larga.
+	TWeakObjectPtr<AActor> AttackTarget;
+	float AttackStopDistance = 0.f;
+	void HoldAttackSpacing();
 	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe
 	forge::AttackAction PendingDashStrike;
 	TObjectPtr<UAnimSequence> PendingDashAnim;
