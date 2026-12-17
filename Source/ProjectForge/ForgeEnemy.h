@@ -15,6 +15,7 @@
 class UStaticMeshComponent;
 class USceneComponent;
 class UMaterialInstanceDynamic;
+class UAnimSequence;
 class AForgeCharacter;
 
 UCLASS(Abstract, Config = Game)
@@ -128,6 +129,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath AnimClassPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float MeshScale = 1.f;  // 1 = 1,80 m
+	// Animaciones (con maniquí). Ataques: «tipo|ruta|fracción del contacto», tipo N normal, R rápido, I imparable;
+	// la animación se estira para que el contacto caiga justo al acabar el aviso (la preparación lenta es el aviso).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FString> AttackAnims;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FSoftObjectPath> HitReactAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") FSoftObjectPath StunAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") FSoftObjectPath DeathAnimPath;
+	// Con maniquí el arma va en la mano derecha (postura por los nudillos) en vez de colgar del hombro.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") bool bWeaponInHand = true;
 
 private:
 	void BuildBrain();
@@ -142,6 +151,10 @@ private:
 	void UpdateVisuals(float DeltaSeconds);
 	void SetColor(const FLinearColor& Color);
 	bool UseMannequin();
+	void LoadAnimations();
+	void PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f);
+	void UpdateAnimations();
+	UAnimSequence* PickAttackAnim(char Kind, float& OutContact) const;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Visual;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
@@ -150,6 +163,17 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Weapon;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAttackAnims;
+	TArray<char> AttackAnimKinds;
+	TArray<float> AttackAnimContacts;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> HitReactAnims;
+	UPROPERTY() TObjectPtr<UAnimSequence> StunAnim;
+	UPROPERTY() TObjectPtr<UAnimSequence> DeathAnim;
+	bool bHasMannequin = false;
+	bool bWeaponOnHand = false;
+	forge::EnemyMode LastAnimMode = forge::EnemyMode::Idle;
+	bool bSwingStarted = false;  // Ya suena la animación del golpe en curso
+	int32 AttackAnimCursor = 0;
 
 	forge::EnemyBrain Brain;
 	int32 EnemyId = 0;

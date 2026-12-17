@@ -55,7 +55,7 @@ for mesh_path, anim_path in (
     anim = unreal.load_asset(anim_path)
     if anim:
         log(f"huesos de {mesh_path}: {[str(n) for n in unreal.AnimationLibrary.get_animation_track_names(anim)]}")
-    log(f"sockets de {mesh_path}: {[str(s.get_editor_property('socket_name')) for s in mesh.get_editor_property('sockets')]}")
+    pass
 
 # API de retargeting disponible en esta versión.
 for name in ("IKRigController", "IKRetargeterController", "IKRetargetBatchOperation", "IKRigDefinitionFactory",

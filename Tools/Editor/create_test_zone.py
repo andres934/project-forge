@@ -15,6 +15,7 @@ import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zone_assets  # noqa: E402  Modelos de terceros opcionales (hito 6+, provisional)
+import zone_buildings  # noqa: E402  Casas con el pack Modular Medieval House
 
 MAP_PATH = "/Game/Maps/ZonaPruebas"
 PREFIX = "Zona_"
@@ -131,14 +132,21 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True):
     return actor
 
 
+# Sitios sin hierba (x, y, radio en m): edificios del pueblo, plaza y caminos principales.
+NO_GRASS = [(-18, 18, 6), (18, 18, 6), (-18, -18, 6), (18, -18, 7), (-10, 7, 5), (10, 7, 4), (0, -10, 4),
+            (5, -5, 3), (0, 0, 6)]
+
+
 def scatter(role, label, cx, cy, radius, count, height):
-    """Siembra mallas pequeñas (hierba) alrededor de un punto, sin colisión."""
+    """Siembra mallas pequeñas (hierba) alrededor de un punto, sin colisión y fuera de los edificios."""
     if not has_model(role):
         return
     for i in range(count):
         angle, dist = pick_rng.uniform(0, 2 * math.pi), radius * pick_rng.uniform(0.1, 1.0) ** 0.5
-        actor = model(role, f"{label}_{i + 1}", cx + dist * math.cos(angle), cy + dist * math.sin(angle),
-                      (1, 1, height * pick_rng.uniform(0.7, 1.3)))
+        px, py = cx + dist * math.cos(angle), cy + dist * math.sin(angle)
+        if any(math.dist((px, py), (ax, ay)) < r for ax, ay, r in NO_GRASS):
+            continue
+        actor = model(role, f"{label}_{i + 1}", px, py, (1, 1, height * pick_rng.uniform(0.7, 1.3)))
         actor.set_actor_enable_collision(False)
 
 
@@ -208,26 +216,79 @@ def vein(name, x, y):
     return shape("cube", f"Veta_{name}", x, y, (1.5, 1.5, 1.2))
 
 
+def mountain(name, x, y, size):
+    """Montaña: núcleo de cono (colisión y relleno) con la roca de los acantilados, y acantilados alrededor."""
+    core = shape("cone", name, x, y, (size[0] * 0.92, size[1] * 0.92, size[2]))
+    if not has_model("mountain"):
+        return
+    rock = REAL_MESHES["mountain"][0]
+    if isinstance(rock, unreal.StaticMesh) and rock.get_material(0):
+        core.static_mesh_component.set_material(0, rock.get_material(0))
+    # Anillo de acantilados apoyados en la ladera, mirando hacia fuera; alturas escalonadas hacia la cima.
+    count = 7
+    for i in range(count):
+        angle = 2 * math.pi * i / count + pick_rng.uniform(-0.15, 0.15)
+        dist = 0.28 + pick_rng.uniform(-0.04, 0.04)
+        cx, cy = x + math.cos(angle) * size[0] * dist, y + math.sin(angle) * size[1] * dist
+        h = size[2] * pick_rng.uniform(0.45, 0.7)
+        model("mountain", f"{name}_Acantilado_{i + 1}", cx, cy, (size[0] * 0.4, size[1] * 0.25, h),
+                      yaw=math.degrees(angle) + 90, keep_ratio=False)
+    # Rocas sueltas al pie.
+    for i in range(10):
+        angle = pick_rng.uniform(0, 2 * math.pi)
+        rx, ry = x + math.cos(angle) * size[0] * 0.5, y + math.sin(angle) * size[1] * 0.5
+        if has_model("rock"):
+            model("rock", f"{name}_Roca_{i + 1}", rx, ry, (3, 3, pick_rng.uniform(1.2, 3.0)))
+
+
+def path_tiles(name, start, end):
+    """Camino de losas de piedra entre dos puntos (m), si hay malla de camino importada."""
+    if not has_model("path_tile"):
+        return
+    length = math.dist(start, end)
+    yaw = math.degrees(math.atan2(end[1] - start[1], end[0] - start[0]))
+    steps = max(1, int(length / 3.0))
+    for i in range(steps + 1):
+        t = i / steps
+        px, py = start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t
+        tile = model("path_tile", f"{name}_{i + 1}", px, py, (3.5, 1.4, 0.12),
+                     yaw=yaw + pick_rng.uniform(-8, 8), keep_ratio=False)
+        tile.set_actor_enable_collision(False)
+
+
 # ---- Pueblo (0, 0) ----
 label("Pueblo", 0, 0, 9)
-for i, (hx, hy) in enumerate([(-18, 18), (18, 18), (-18, -18), (18, -18)]):
-    if has_model("house"):
-        # De cara a la plaza: las de arriba miran al sur y las de abajo al norte.
-        model("house", f"Casa_{i + 1}", hx, hy, (8, 6, 7.5), yaw=-90 if hy > 0 else 90)
-    else:
+if zone_buildings.available():
+    # Un tipo de edificio distinto para cada uno, pequeños y con el frente hacia la plaza (PROVISIONAL).
+    HOUSES = [("cabana_yeso", -18, 18, 0), ("casa_entramado", 18, 18, 0),
+              ("casa_piedra", -18, -18, 180), ("casita_huerto", 18, -18, 180)]
+    for i, (kind, hx, hy, yaw) in enumerate(HOUSES):
+        zone_buildings.build(actors, PREFIX, kind, f"Casa_{i + 1}", hx, hy, yaw)
+    zone_buildings.build(actors, PREFIX, "forja", "Forja", -10, 7, 0)
+    shape("cube", "Forja_Yunque", -9, 3.2, (1, 0.5, 0.8))
+    shape("cylinder", "Herrero", -7.3, 3.4, (0.6, 0.6, 1.8))
+    zone_buildings.build(actors, PREFIX, "carpinteria", "Carpinteria", 10, 7, 0)
+    zone_buildings.build(actors, PREFIX, "comerciante", "Comerciante", 0, -10, 180)
+    zone_buildings.build(actors, PREFIX, "almacen", "Almacen", 5, -5, 180)
+else:
+    for i, (hx, hy) in enumerate([(-18, 18), (18, 18), (-18, -18), (18, -18)]):
         shape("cube", f"Casa_{i + 1}", hx, hy, (8, 6, 5))
         shape("cone", f"Tejado_{i + 1}", hx, hy, (9, 7, 2.5), base_z=5)
-shape("cube", "Forja", -10, 6, (5, 4, 3))
-shape("cylinder", "Forja_Chimenea", -11.5, 7.2, (1, 1, 3), base_z=3)
-shape("cube", "Forja_Yunque", -6.5, 4, (1, 0.5, 0.8))
-shape("cylinder", "Herrero", -6.5, 6.5, (0.6, 0.6, 1.8))
+    shape("cube", "Forja", -10, 6, (5, 4, 3))
+    shape("cylinder", "Forja_Chimenea", -11.5, 7.2, (1, 1, 3), base_z=3)
+    shape("cube", "Forja_Yunque", -6.5, 4, (1, 0.5, 0.8))
+    shape("cylinder", "Herrero", -6.5, 6.5, (0.6, 0.6, 1.8))
+    shape("cube", "Banco_Carpintero", 10, 6, (3, 1.5, 1))
+    shape("cube", "Comerciante", 0, -10, (4, 2, 2.5))
+    shape("cube", "Almacen", 4, -4, (1, 0.7, 0.7))
 label("Forja", -10, 6, 7)
-shape("cube", "Banco_Carpintero", 10, 6, (3, 1.5, 1))
-label("Carpinteria", 10, 6, 4)
-shape("cube", "Comerciante", 0, -10, (4, 2, 2.5))
+label("Carpinteria", 10, 6, 5)
 label("Comerciante", 0, -10, 5)
-shape("cube", "Almacen", 4, -4, (1, 0.7, 0.7))
-label("Almacen", 4, -4, 2.5)
+label("Almacen", 4, -4, 4)
+# Caminos de piedra (Megascans) del pueblo al punto seguro, al campo de entrenamiento y a la pradera.
+path_tiles("Camino_Sur", (0, -12), (0, -30))
+path_tiles("Camino_Campo", (12, 0), (33, 0))
+path_tiles("Camino_Pradera", (8, 12), (35, 88))
 
 # ---- Campo de entrenamiento (45, 0) ----
 label("Campo de entrenamiento", 45, 0, 8)
@@ -250,20 +311,14 @@ for i in range(14):
         shape("cone", f"Pino_{i + 1}_Copa", px, py, (3, 3, 5), base_z=4)
 
 # ---- Montaña baja (-90, -70): cobre, estaño y carbón ----
-if has_model("mountain"):
-    model("mountain", "Montana_Baja", -90, -70, (60, 60, 40), keep_ratio=False)
-else:
-    shape("cone", "Montana_Baja", -90, -70, (60, 60, 40))
+mountain("Montana_Baja", -90, -70, (60, 60, 40))
 label("Montana baja (40 m)", -90, -70, 44)
 for i, (vx, vy, name) in enumerate([(-62, -62, "Cobre"), (-64, -78, "Estano"), (-72, -46, "Carbon")]):
     vein(name, vx, vy)
     label(f"Veta de {name.lower()}", vx, vy, 3)
 
 # ---- Montaña alta (90, -90): hierro, con robles al pie ----
-if has_model("mountain"):
-    model("mountain", "Montana_Alta", 90, -90, (90, 90, 80), keep_ratio=False)
-else:
-    shape("cone", "Montana_Alta", 90, -90, (90, 90, 80))
+mountain("Montana_Alta", 90, -90, (90, 90, 80))
 label("Montana alta (80 m)", 90, -90, 84)
 vein("Hierro", 52, -70)
 label("Veta de hierro (T2)", 52, -70, 3)

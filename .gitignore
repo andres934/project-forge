@@ -31,6 +31,7 @@ Content/Megaplants/
 Content/Megaplant_Library/
 # Personajes y animaciones de Epic (Paragon) y otros packs de Fab que se instalan en su propia carpeta.
 Content/Paragon*/
+Content/Medieval/
 Content/Quixel/
 # Assets generados por los scripts a partir de los de terceros (instancias de material, etc.).
 Content/Local/

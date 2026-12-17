@@ -9,11 +9,11 @@ Para ver qué hay importado: Tools/Editor/list_zone_assets.py.
 """
 
 # Carpetas de Content donde Fab deja los assets de terceros (todas en .gitignore).
-ROOTS = ["/Game/Fab", "/Game/Megascans", "/Game/Megaplant_Library", "/Game/Megaplants", "/Game/Quixel"]
+ROOTS = ["/Game/Fab", "/Game/Megascans", "/Game/Megaplant_Library", "/Game/Megaplants", "/Game/Quixel", "/Game/Medieval"]
 
 # Mallas estáticas por papel en el mapa. Las listas permiten variar (se elige una al azar con semilla fija).
 MESHES = {
-    "house": [],        # Casa del pueblo (sustituye cubo + tejado)
+    # Las casas se montan con el pack Modular Medieval House (zone_buildings.py), no con una malla entera.
     "pine": [           # Pino T1 del bosquecillo (Norway Spruce de Megaplants, malla esquelética)
         "Tree_Norway_Spruce_01_A", "Tree_Norway_Spruce_01_B", "Tree_Norway_Spruce_01_C", "Tree_Norway_Spruce_01_D",
     ],
@@ -21,9 +21,14 @@ MESHES = {
         "Tree_English_Oak_Forest_01_A", "Tree_English_Oak_Forest_01_B",
         "Tree_English_Oak_Forest_01_C", "Tree_English_Oak_Forest_01_D",
     ],
-    "mountain": [],     # Roca o acantilado grande, escalado al tamaño de cada montaña
-    "rock": [],         # Rocas sueltas y vetas de mineral
-    "grass": ["SM_rbojr_VarA", "SM_rbojr_VarB", "SM_rbojr_VarC"],  # Matas de hierba (Megascans Grass Clumps)
+    "mountain": [       # Acantilados de Megascans alrededor de cada montaña (el primero da la roca del núcleo)
+        "veqnci0db_tier_0", "vefkehbva_tier_0", "uchoab3fa_tier_0", "uchwaffda_tier_0",
+    ],
+    "rock": [           # Rocas sueltas y vetas de mineral (Megascans)
+        "SM_wfcpbds_tier_0", "tbiwO_tier_0", "pkjsG_tier_0", "vixtbbtdw_tier_0",
+    ],
+    "path_tile": ["vbhsfesga_tier_0"],  # Losas del camino de piedra (Megascans Rocky Forest Path)
+    "grass": ["SM_rbojr_VarA", "SM_rbojr_VarB", "SM_rbojr_VarC", "SM_Grass_1"],  # Matas de hierba
 }
 
 # Materiales de superficie (Megascans). TILE_M = metros que cubre una repetición de la textura.
