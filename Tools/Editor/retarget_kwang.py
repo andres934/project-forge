@@ -85,15 +85,10 @@ for name in ANIMS:
     assets.append(unreal.get_editor_subsystem(unreal.EditorAssetSubsystem).find_asset_data(path))
 created = unreal.IKRetargetBatchOperation.duplicate_and_retarget(
     assets, unreal.load_asset(SOURCE_MESH), unreal.load_asset(TARGET_MESH), rtg,
-    search="", replace="", prefix="", suffix=SUFFIX, remap_referenced_assets=False)
-# El lote deja las copias junto a las originales: se mueven a la carpeta de salida.
+    search="", replace="", prefix="", suffix=SUFFIX, target_path=OUT_DIR, use_source_path=False,
+    include_referenced_assets=False, overwrite_existing_files=True)
 for data in created:
-    old = f"{data.package_name}"
-    new = f"{OUT_DIR}/{data.asset_name}"
-    if lib.rename_asset(old, new):
-        log(f"creada {new}.{data.asset_name}")
-    else:
-        log(f"no pude mover {old}")
+    log(f"creada {data.package_name}.{data.asset_name}")
 lib.save_directory(OUT_DIR)
 lib.save_directory(RIG_DIR)
 log(f"hecho: {len(created)} animaciones")
