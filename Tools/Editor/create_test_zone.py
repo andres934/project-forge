@@ -6,6 +6,7 @@ Se puede ejecutar las veces que haga falta: borra y vuelve a crear todo lo que l
 
 Medidas en metros y PROVISIONALES (documento «Zona de pruebas del núcleo»). Origen = centro del pueblo.
 """
+import math
 import os
 import random
 import sys
@@ -51,17 +52,44 @@ def shape(kind, label, x, y, size, base_z=0.0, yaw=0.0):
     return actor
 
 
-def _load_all(paths):
+THIRD_PARTY_ROOTS = zone_assets.ROOTS
+
+
+def _find_by_name(name):
+    """Busca un asset por su nombre (sin ruta) en las carpetas de terceros."""
+    registry = unreal.AssetRegistryHelpers.get_asset_registry()
+    for root in THIRD_PARTY_ROOTS:
+        if not unreal.EditorAssetLibrary.does_directory_exist(root):
+            continue
+        for data in registry.get_assets_by_path(root, recursive=True):
+            if str(data.asset_name) == name:
+                return unreal.load_asset(f"{data.package_name}.{data.asset_name}")
+    return None
+
+
+def _load(entry):
+    """Una entrada de zone_assets: ruta completa «/Game/...» o solo el nombre del asset."""
+    if not entry:
+        return None
+    if entry.startswith("/"):
+        if unreal.EditorAssetLibrary.does_asset_exist(entry.split(".")[0]):
+            return unreal.load_asset(entry)
+        return None
+    return _find_by_name(entry)
+
+
+def _load_all(entries):
     found = []
-    for path in paths:
-        if path and unreal.EditorAssetLibrary.does_asset_exist(path.split(".")[0]):
-            asset = unreal.load_asset(path)
-            if asset:
-                found.append(asset)
+    for entry in entries:
+        asset = _load(entry)
+        if isinstance(asset, (unreal.StaticMesh, unreal.SkeletalMesh)):
+            found.append(asset)
+        elif entry:
+            unreal.log_warning(f"[zona] No encuentro la malla «{entry}»; se usa la forma gris.")
     return found
 
 
-REAL_MESHES = {role: _load_all(paths) for role, paths in zone_assets.MESHES.items()}
+REAL_MESHES = {role: _load_all(entries) for role, entries in zone_assets.MESHES.items()}
 pick_rng = random.Random(11)  # Qué variante sale en cada sitio: siempre la misma
 
 
@@ -73,11 +101,18 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True):
     """Coloca un modelo de terceros ajustado a size = (ancho, fondo, alto) en metros, con la base en base_z.
 
     keep_ratio: escala uniforme por la altura (árboles, casas); si no, se estira a la caja (montañas).
+    Acepta mallas estáticas y esqueléticas (los árboles de Megaplants son esqueléticos, para el viento).
     """
     mesh = pick_rng.choice(REAL_MESHES[role])
-    actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x * M, y * M, 0))
+    location = unreal.Vector(x * M, y * M, 0)
+    if isinstance(mesh, unreal.SkeletalMesh):
+        actor = actors.spawn_actor_from_class(unreal.SkeletalMeshActor, location)
+        actor.skeletal_mesh_component.set_skeletal_mesh_asset(mesh)
+        actor.skeletal_mesh_component.set_collision_profile_name("BlockAll")
+    else:
+        actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, location)
+        actor.static_mesh_component.set_static_mesh(mesh)
     actor.set_actor_label(PREFIX + label)
-    actor.static_mesh_component.set_static_mesh(mesh)
     extent = mesh.get_bounds().box_extent  # Mitad del tamaño, en cm
     w, d, h = (max(1.0, extent.x * 2), max(1.0, extent.y * 2), max(1.0, extent.z * 2))
     if keep_ratio:
@@ -88,7 +123,23 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True):
     actor.set_actor_rotation(unreal.Rotator(0, 0, pick_rng.uniform(0, 360) if yaw is None else yaw), False)
     origin, ext = actor.get_actor_bounds(False)
     actor.add_actor_world_offset(unreal.Vector(0, 0, base_z * M - (origin.z - ext.z)), False, False)
+    if isinstance(mesh, unreal.SkeletalMesh):
+        # Los árboles esqueléticos no traen colisión fiable: tronco invisible para no atravesarlos.
+        trunk = shape("cylinder", label + "_Colision", x, y, (0.8, 0.8, size[2] * 0.6), base_z=base_z)
+        trunk.set_actor_hidden_in_game(True)
+        trunk.static_mesh_component.set_visibility(False)
     return actor
+
+
+def scatter(role, label, cx, cy, radius, count, height):
+    """Siembra mallas pequeñas (hierba) alrededor de un punto, sin colisión."""
+    if not has_model(role):
+        return
+    for i in range(count):
+        angle, dist = pick_rng.uniform(0, 2 * math.pi), radius * pick_rng.uniform(0.1, 1.0) ** 0.5
+        actor = model(role, f"{label}_{i + 1}", cx + dist * math.cos(angle), cy + dist * math.sin(angle),
+                      (1, 1, height * pick_rng.uniform(0.7, 1.3)))
+        actor.set_actor_enable_collision(False)
 
 
 def surface(role, actor, size_m):
@@ -144,6 +195,11 @@ for actor in actors.get_all_level_actors():
 ground_patch("path", "Suelo_Plaza", 0, 0, 30)
 ground_patch("path", "Suelo_Campamento", 40, 100, 18)
 ground_patch("forest", "Suelo_Bosquecillo", -55, 45, 34)
+# Matas de hierba de Megascans en las zonas abiertas (si están importadas).
+scatter("grass", "Hierba_Pueblo", 0, 0, 40, 60, 0.5)
+scatter("grass", "Hierba_Campo", 45, 0, 22, 25, 0.5)
+scatter("grass", "Hierba_Pradera", 40, 100, 45, 90, 0.6)
+scatter("grass", "Hierba_Bosquecillo", -55, 45, 20, 40, 0.5)
 
 def vein(name, x, y):
     """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
