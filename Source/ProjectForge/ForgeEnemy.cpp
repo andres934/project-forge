@@ -1,10 +1,13 @@
 #include "ForgeEnemy.h"
 
 #include "AIController.h"
+#include "Animation/AnimInstance.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -77,6 +80,11 @@ AForgeEnemy::AForgeEnemy()
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCanEverAffectNavigation(false);
 	}
+	// La malla esquelética (maniquí, si está configurado) también cuelga de Visual para inclinarse y caer igual.
+	// El maniquí mira hacia +Y: se gira -90° para que mire hacia delante. Sin colisión: los golpes usan la cápsula.
+	GetMesh()->SetupAttachment(Visual);
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -128,6 +136,15 @@ void AForgeEnemy::BeginPlay()
 		Head->SetMaterial(0, BodyMaterial);
 		WeaponMaterial = UMaterialInstanceDynamic::Create(Base, this);
 		Weapon->SetMaterial(0, WeaponMaterial);
+	}
+	if (UseMannequin() && BodyMaterial)
+	{
+		// Todas las ranuras del maniquí con el mismo material de color: así el aviso (naranja, amarillo, rojo)
+		// se lee en todo el cuerpo igual que en el cilindro.
+		for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
+		{
+			GetMesh()->SetMaterial(Slot, BodyMaterial);
+		}
 	}
 	SetColor(BodyColor);
 }
@@ -563,6 +580,28 @@ void AForgeEnemy::Respawn()
 }
 
 // ---------------------------------------------------------------- Aspecto
+
+bool AForgeEnemy::UseMannequin()
+{
+	USkeletalMesh* LoadedMesh = Cast<USkeletalMesh>(MeshPath.TryLoad());
+	if (!LoadedMesh)
+	{
+		GetMesh()->SetVisibility(false);
+		return false;
+	}
+	GetMesh()->SetSkeletalMesh(LoadedMesh);
+	if (UClass* Anim = AnimClassPath.TryLoadClass<UAnimInstance>())
+	{
+		GetMesh()->SetAnimInstanceClass(Anim);
+	}
+	GetMesh()->SetRelativeScale3D(FVector(MeshScale));
+	GetMesh()->SetVisibility(true);
+	Body->SetVisibility(false);
+	Head->SetVisibility(false);
+	// El arma sigue colgando del hombro: se sube a la altura del hombro del maniquí.
+	ArmPivot->SetRelativeLocation(FVector(10.f, 28.f, 145.f * MeshScale));
+	return true;
+}
 
 void AForgeEnemy::SetColor(const FLinearColor& Color)
 {

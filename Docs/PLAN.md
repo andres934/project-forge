@@ -37,6 +37,11 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 Los assets de Epic (maniquí, animaciones de plantilla) **no se suben** al repositorio, que es público.
 Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 
+Aspecto provisional de la zona de pruebas (17 dic, antes del arte del hito 15): Megascans y Megaplants de Fab
+(gratis), añadidos desde la cuenta de Paola y **sin subir** al repositorio (ver `.gitignore`). Las rutas se apuntan en
+`Tools/Editor/zone_assets.py` (`list_zone_assets.py` lista lo importado) y `create_test_zone.py` los usa si existen;
+si no, deja las formas grises. Los enemigos usan el maniquí teñido con su color, con los mismos colores de aviso.
+
 ## Pendientes para el hito 15 (arte y animación)
 
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.

@@ -120,6 +120,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float BodyWidth = 0.7f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float WeaponLength = 80.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float WeaponThickness = 0.18f;
+	// Maniquí de Epic teñido con BodyColor (rutas que deja Tools/ImportEngineContent.ps1). Vacías o sin importar:
+	// cuerpo de cilindro y esfera. Los colores de aviso funcionan igual en los dos casos.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftObjectPath MeshPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath AnimClassPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float MeshScale = 1.f;  // 1 = 1,80 m
 
 private:
 	void BuildBrain();
@@ -133,6 +138,7 @@ private:
 	bool IsHomeVisibleToPlayer() const;
 	void UpdateVisuals(float DeltaSeconds);
 	void SetColor(const FLinearColor& Color);
+	bool UseMannequin();
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Visual;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;

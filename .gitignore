@@ -22,3 +22,12 @@ out/
 
 # Assets de plantilla de Epic: se copian con Tools/ImportEngineContent.ps1
 Content/Characters/Mannequins/
+
+# Assets de Fab, Megascans y Megaplants: licencia de Fab, no se redistribuyen en un repositorio público.
+# Cada equipo los añade desde su cuenta (ver Tools/Editor/zone_assets.py).
+Content/Fab/
+Content/Megascans/
+Content/Megaplants/
+Content/Quixel/
+# Assets generados por los scripts a partir de los de terceros (instancias de material, etc.).
+Content/Local/
