@@ -55,12 +55,49 @@ void AForgeCharacter::SetupWeapons()
 		}
 	}
 
+	LoadFistAnims();
+
 	// Las núcleo de nivel 1 llegan solas a las ranuras (1.6).
 	Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
 	Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
 
 	AttachSwordVisual();
 	EquipFamily(StartWeapon.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
+}
+
+void AForgeCharacter::LoadFistAnims()
+{
+	// Las que falten (no generadas en este PC) dejan la de Epic que hubiera.
+	for (int32 i = 0; i < FistComboAnimPaths.Num(); ++i)
+	{
+		if (UAnimSequence* Anim = Cast<UAnimSequence>(FistComboAnimPaths[i].TryLoad()))
+		{
+			if (!ComboAnims.IsValidIndex(i))
+			{
+				ComboAnims.SetNum(i + 1);
+			}
+			ComboAnims[i] = Anim;
+		}
+	}
+	if (UAnimSequence* Anim = Cast<UAnimSequence>(FistChargedAnimPath.TryLoad()))
+	{
+		ChargedAnim = Anim;
+	}
+	if (UAnimSequence* Anim = Cast<UAnimSequence>(FistCounterAnimPath.TryLoad()))
+	{
+		CounterAnim = Anim;
+	}
+	for (const FString& Entry : FistAbilityAnims)
+	{
+		FString Id, Path;
+		if (Entry.Split(TEXT("|"), &Id, &Path))
+		{
+			if (UAnimSequence* Anim = Cast<UAnimSequence>(FSoftObjectPath(Path.TrimStartAndEnd()).TryLoad()))
+			{
+				LoadedAbilityAnims.Add(Id.TrimStartAndEnd(), Anim);
+			}
+		}
+	}
 }
 
 void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)

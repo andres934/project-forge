@@ -188,6 +188,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
+	// Animaciones de puños propias (Tools/Editor/create_fist_anims.py, generadas en Content/Local): si están en el PC
+	// sustituyen a las de Epic del combo (por paso), del cargado, del contraataque y de las habilidades «id|ruta».
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> FistComboAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath FistChargedAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath FistCounterAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FString> FistAbilityAnims;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;
 	// Distancia a la que se planta el personaje al golpear, como fracción del alcance del golpe: con la espada
 	// pega desde más lejos que con los puños en vez de acercarse igual (avance y acercamientos se paran ahí).
@@ -293,6 +299,7 @@ private:
 
 	// Armas y habilidades (ForgeCharacterAbilities.cpp)
 	void SetupWeapons();
+	void LoadFistAnims();  // Sustituye las animaciones de Epic por las propias de puños que existan
 	void EquipFamily(forge::WeaponFamily Family);
 	void RefreshWeaponStats();
 	void CheckAffinityUnlocks(int32 LevelBefore, forge::WeaponFamily Family);
