@@ -24,7 +24,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 3 | Golpear: guanteletes, combo, cargado, impacto, ruptura, remate, números de daño, métricas; panel de pruebas | Hecho (aprobado por Paola el 16 dic; combo ×1,4, ruptura 200, ventana 2 s) |
 | 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables; muñecos que atacan con aviso (patrón N/R/I) | Hecho (aprobado por Paola el 16 dic; bloqueo perfecto 0,15 s, esquiva perfecta 0,10 s; contraataque de guanteletes = dash + uppercut) |
 | 5 | Primer combate real: duelista y 4 saqueadores rasos con IA (fichas de ataque, persecución), muerte con bolsa recuperable, mazmorra de prueba (3 intentos, botón de salida) | Hecho (aprobado por Paola el 16 dic; daño: raso 29 = 4 golpes, duelista 56/38 = 2 golpes; 2 fichas de ataque) |
-| 6 | Espada modular y habilidades | |
+| 6 | Espada modular y habilidades | En prueba (espada hoja + empuñadura, catálogo de 1.6.1, 4 ranuras, puntos, pasivas, ímpetu y definitiva; X cambia de arma, 1–4 y R habilidades, K menú) |
 | 7 | Progresión por uso en juego, guardado, builds para balance (revisar ritmo: en un combate de hito 5 con 2 muertes, Vitalidad 4, guanteletes 3 y Resistencia 3; Paola lo nota quizá rápido) | |
 | 8 | Plantel de enemigos | |
 | 9–11 | Recolección, fabricación, inventario y comercio | |
@@ -47,3 +47,6 @@ Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 - Uppercut del contraataque de guanteletes tras esquiva perfecta (dash + uppercut): ahora usa MM_Attack_02.
 - Enemigos del hito 5 (saqueador raso, duelista): ahora son cilindros grises con un cubo de arma; sustituirlos por modelos con animaciones de ataque, tambaleo y muerte.
 - Muerte del jugador: ahora el cuerpo se inclina de espaldas; falta animación de caída y de reaparición.
+- Espada (hito 6): es una hoja de cubo gris en la mano y usa las animaciones de puñetazo del maniquí; faltan modelo y animaciones de espada (cortes, estocada, tajo cargado).
+- Habilidades (hito 6): todas reutilizan animaciones del combo; las ondas son una esfera (ki) y una lámina plana (filo); faltan efectos y animaciones propias (Lluvia de puños, Remolino, Tormenta de mil golpes, Juicio del filo, posturas).
+- Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.
