@@ -31,3 +31,6 @@ Content/Megaplants/
 Content/Quixel/
 # Assets generados por los scripts a partir de los de terceros (instancias de material, etc.).
 Content/Local/
+
+# Python
+__pycache__/
