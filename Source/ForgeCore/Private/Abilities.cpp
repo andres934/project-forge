@@ -133,14 +133,14 @@ std::vector<AbilityDef> buildCatalog() {
     // ---- Espada convencional (fuerza; versátil, corte y estocada) ----
     {
         AbilityDef d = def("estocada", "Estocada", "Avance con estocada", S, K::Core, B::DashStrike, 1, 6);
-        d.action = act("estocada", "Estocada", 1.4, 24, 1.1, 0.4, 0.10, 0.32, 240, 50, 0.06, 0.4);
+        d.action = act("estocada", "Estocada", 1.4, 24, 1.1, 0.4, 0.10, 0.32, 330, 50, 0.06, 0.4);
         d.action.thrust = true;
         d.dashRange = 700;
         c.push_back(d);
     }
     {
         AbilityDef d = def("tajo_amplio", "Tajo amplio", "Corte en arco frontal", S, K::Core, B::Strike, 1, 7);
-        d.action = act("tajo_amplio", "Tajo amplio", 1.2, 22, 0.9, 0.6, 0.18, 0.34, 300, 0, 0.05, 0.35);
+        d.action = act("tajo_amplio", "Tajo amplio", 1.2, 22, 0.9, 0.6, 0.18, 0.34, 340, 0, 0.05, 0.35);
         d.action.arcDegrees = 140;
         c.push_back(d);
     }
@@ -166,7 +166,7 @@ std::vector<AbilityDef> buildCatalog() {
     }
     {
         AbilityDef d = def("remolino", "Remolino", "Giro con varios cortes", S, K::Active, B::Strike, 15, 12);
-        d.action = act("remolino", "Remolino", 0.8, 18, 0.9, 0.6, 0.16, 0.36, 270, 0, 0.04, 0.3);
+        d.action = act("remolino", "Remolino", 0.8, 18, 0.9, 0.6, 0.16, 0.36, 330, 0, 0.04, 0.3);
         d.action.hits = 3;
         d.action.hitInterval = 0.18;
         d.action.arcDegrees = 360;
@@ -174,13 +174,13 @@ std::vector<AbilityDef> buildCatalog() {
     }
     {
         AbilityDef d = def("tajo_ascendente", "Tajo ascendente", "Lanza al enemigo al aire", S, K::Active, B::Strike, 25, 10);
-        d.action = act("tajo_ascendente", "Tajo ascendente", 1.3, 30, 0.8, 0.7, 0.16, 0.30, 220, 70, 0.06, 0.4);
+        d.action = act("tajo_ascendente", "Tajo ascendente", 1.3, 30, 0.8, 0.7, 0.16, 0.30, 300, 70, 0.06, 0.4);
         d.action.launch = 750;
         c.push_back(d);
     }
     {
         AbilityDef d = def("corte_en_cruz", "Corte en cruz", "Dos cortes potentes en un punto", S, K::Active, B::Strike, 35, 12);
-        d.action = act("corte_en_cruz", "Corte en cruz", 1.5, 30, 0.8, 1.0, 0.20, 0.40, 220, 70, 0.08, 0.5);
+        d.action = act("corte_en_cruz", "Corte en cruz", 1.5, 30, 0.8, 1.0, 0.20, 0.40, 310, 70, 0.08, 0.5);
         d.action.hits = 2;
         d.action.hitInterval = 0.2;
         c.push_back(d);

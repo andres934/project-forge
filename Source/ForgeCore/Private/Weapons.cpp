@@ -55,7 +55,7 @@ Weapon combineSword(const BladePart& blade, const GripPart& grip) {
     w.profile.stability = std::clamp(blade.stability + grip.stability, 0.0, 0.95);
     w.speed = std::max(0.1, grip.speed);
     w.impact = blade.impact * grip.impact;
-    w.reach = blade.reach;
+    w.reach = blade.reach * grip.reach;
     w.parryWindow = grip.parryWindow;
     w.weight = blade.weight + grip.weight;
     w.bladeId = blade.id;
@@ -72,9 +72,9 @@ std::vector<BladePart> testBlades() {
 
 std::vector<GripPart> testGrips() {
     // Una mano: rápida y ligera. Mano y media: equilibrada. Dos manos: lenta, contundente y estable.
-    GripPart one{"empunadura_una_mano", "Empunadura de una mano", GripType::OneHanded, 1.08, 1.0, 0.95, 0.0, 0.0, 0.5};
-    GripPart half{"empunadura_mano_y_media", "Empunadura de mano y media", GripType::HandAndHalf, 1.0, 1.05, 1.05, 0.05, 0.02, 0.8};
-    GripPart two{"empunadura_dos_manos", "Empunadura de dos manos", GripType::TwoHanded, 0.88, 1.15, 1.25, 0.1, 0.03, 1.2};
+    GripPart one{"empunadura_una_mano", "Empunadura de una mano", GripType::OneHanded, 1.08, 1.0, 0.95, 0.0, 0.0, 0.5, 1.0};
+    GripPart half{"empunadura_mano_y_media", "Empunadura de mano y media", GripType::HandAndHalf, 1.0, 1.05, 1.05, 0.05, 0.02, 0.8, 1.05};
+    GripPart two{"empunadura_dos_manos", "Empunadura de dos manos", GripType::TwoHanded, 0.88, 1.15, 1.25, 0.1, 0.03, 1.2, 1.12};
     return {one, half, two};
 }
 

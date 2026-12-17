@@ -189,6 +189,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;
+	// Distancia a la que se planta el personaje al golpear, como fracción del alcance del golpe: con la espada
+	// pega desde más lejos que con los puños en vez de acercarse igual (avance y acercamientos se paran ahí).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackSpacing = 0.75f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CounterDashDuration = 0.2f;  // s del dash hacia el enemigo  // cm del objetivo al acabar el acercamiento
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitHeight = 150.f;  // cm de media altura del volumen de golpe (alcanza enemigos lanzados al aire)
 
@@ -207,6 +210,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FVector SwordOffset = FVector::ZeroVector;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FRotator SwordRotation = FRotator::ZeroRotator;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float SwordVisualLength = 95.f;  // cm de hoja
+	// cm de mango a la vista por empuñadura: una mano, mano y media, dos manos (el alcance real lo da la pieza).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") TArray<float> SwordGripLengths = {12.f, 20.f, 32.f};
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") bool bUltimateInvulnerable = true;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashDuration = 0.18f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashNoTarget = 350.f;  // cm si no hay objetivo
@@ -275,7 +280,8 @@ private:
 	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim, const forge::AbilityDef* Ability = nullptr);
 	void UpdateAttack(float DeltaSeconds);
 	void CancelAttack();
-	void FaceAttackTarget();
+	AActor* FaceAttackTarget();
+	float StopDistanceFor(double Reach) const;
 	void SetDashBraking(bool bDash);
 	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
@@ -347,6 +353,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> SwordPivot;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordBladeMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGuardMesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGripMesh;
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
 	UPROPERTY() TObjectPtr<UInputAction> MoveAction;

@@ -25,16 +25,16 @@ WeaponMoveset swordMoveset() {
     // y con más impacto. Combo corte, revés, estocada y tajo descendente.
     WeaponMoveset m;
     m.combo = {
-        {"tajo_horizontal", "Tajo horizontal", 1.0, 16, 0.9, 0.45, 0.14, 0.24, 220, 75, 0.040, 0.25},
-        {"reves", "Reves", 1.05, 18, 0.9, 0.50, 0.14, 0.26, 220, 75, 0.040, 0.28},
-        {"estocada_rapida", "Estocada rapida", 1.15, 14, 1.1, 0.35, 0.12, 0.26, 260, 45, 0.045, 0.25},
-        {"tajo_descendente", "Tajo descendente", 1.6, 38, 0.7, 0.90, 0.24, 0.44, 230, 80, 0.085, 0.65},
+        {"tajo_horizontal", "Tajo horizontal", 1.0, 16, 0.9, 0.45, 0.14, 0.24, 290, 75, 0.040, 0.25},
+        {"reves", "Reves", 1.05, 18, 0.9, 0.50, 0.14, 0.26, 290, 75, 0.040, 0.28},
+        {"estocada_rapida", "Estocada rapida", 1.15, 14, 1.1, 0.35, 0.12, 0.26, 330, 45, 0.045, 0.25},
+        {"tajo_descendente", "Tajo descendente", 1.6, 38, 0.7, 0.90, 0.24, 0.44, 300, 80, 0.085, 0.65},
     };
     m.combo[2].thrust = true;
     // Contraataque tras esquiva perfecta: acercamiento y contraestocada (coeficientes de contraataque perfecto).
-    m.counter = {"contraestocada", "Contraestocada", 1.1, 32, 1.5, 0.4, 0.16, 0.32, 260, 55, 0.070, 0.5, 600};
+    m.counter = {"contraestocada", "Contraestocada", 1.1, 32, 1.5, 0.4, 0.16, 0.32, 320, 55, 0.070, 0.5, 600};
     m.counter.thrust = true;
-    m.charged = {"tajo_cargado", "Tajo cargado", 1.0, 55, 0.45, 1.5, 0.10, 0.50, 240, 85, 0.110, 1.0};
+    m.charged = {"tajo_cargado", "Tajo cargado", 1.0, 55, 0.45, 1.5, 0.10, 0.50, 310, 85, 0.110, 1.0};
     m.charge.damageAtMin = 1.6;
     m.charge.damageAtFull = 2.8;
     m.charge.impactAtMin = 55;

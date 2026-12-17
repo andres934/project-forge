@@ -80,8 +80,10 @@ AForgeCharacter::AForgeCharacter()
 	SwordBladeMesh->SetupAttachment(SwordPivot);
 	SwordGuardMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordGuard"));
 	SwordGuardMesh->SetupAttachment(SwordPivot);
+	SwordGripMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordGrip"));
+	SwordGripMesh->SetupAttachment(SwordPivot);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	for (UStaticMeshComponent* Part : {SwordBladeMesh.Get(), SwordGuardMesh.Get()})
+	for (UStaticMeshComponent* Part : {SwordBladeMesh.Get(), SwordGuardMesh.Get(), SwordGripMesh.Get()})
 	{
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCastShadow(true);

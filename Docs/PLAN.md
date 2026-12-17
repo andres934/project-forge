@@ -37,6 +37,15 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 Los assets de Epic (maniquí, animaciones de plantilla) **no se suben** al repositorio, que es público.
 Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 
+## Decisiones de diseño de Paola para más adelante
+
+- **Árbol de habilidades al estilo de Albion (rediseño del HUD, 17 dic).** Un círculo en el centro con un punto por cada
+  tipo de arma alrededor. De cada arma salen sus habilidades según se desbloquean con la afinidad, activas y pasivas
+  juntas, y el árbol se ramifica según la empuñadura (una mano o dos manos). Sustituye al menú K provisional del hito 6.
+- **Alcance por familia de arma (17 dic).** Los puños son el mínimo; las dagas, algo más (~1,15×); la espada,
+  bastante más que puños y dagas (~1,7×). El golpe conecta a la distancia del arma, no del puño.
+- **Habilidades del hito 6:** se quedan como están por ahora y se refinan sobre ellas.
+
 ## Pendientes para el hito 15 (arte y animación)
 
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
@@ -47,6 +56,6 @@ Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 - Uppercut del contraataque de guanteletes tras esquiva perfecta (dash + uppercut): ahora usa MM_Attack_02.
 - Enemigos del hito 5 (saqueador raso, duelista): ahora son cilindros grises con un cubo de arma; sustituirlos por modelos con animaciones de ataque, tambaleo y muerte.
 - Muerte del jugador: ahora el cuerpo se inclina de espaldas; falta animación de caída y de reaparición.
-- Espada (hito 6): es una hoja de cubo gris en la mano y usa las animaciones de puñetazo del maniquí; faltan modelo y animaciones de espada (cortes, estocada, tajo cargado).
+- Espada (hito 6): es una hoja de cubo gris en la mano y usa las animaciones de puñetazo del maniquí; faltan modelo y animaciones de espada (cortes, estocada, tajo cargado) y la postura de cada empuñadura (a dos manos, la mano izquierda en el mango).
 - Habilidades (hito 6): todas reutilizan animaciones del combo; las ondas son una esfera (ki) y una lámina plana (filo); faltan efectos y animaciones propias (Lluvia de puños, Remolino, Tormenta de mil golpes, Juicio del filo, posturas).
 - Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.

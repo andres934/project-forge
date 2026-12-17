@@ -151,12 +151,17 @@ UAnimSequence* AForgeCharacter::AbilityAnimFor(const forge::AbilityDef& Def) con
 
 void AForgeCharacter::AttachSwordVisual()
 {
-	// Hoja fina y guarda: la hoja sale del puño a lo largo del eje que pasa por los nudillos (meñique → índice).
-	const float Length = FMath::Max(20.f, SwordVisualLength);
+	// Hoja fina, guarda y mango: la hoja sale del puño a lo largo del eje que pasa por los nudillos (meñique → índice).
+	// La hoja se alarga con el alcance de la pieza y el mango con la empuñadura, para que el cambio se vea.
+	const float Length = FMath::Max(20.f, SwordVisualLength * static_cast<float>(SwordWeapon.reach));
 	SwordBladeMesh->SetRelativeScale3D(FVector(Length / 100.f, 0.06f, 0.012f));
 	SwordBladeMesh->SetRelativeLocation(FVector(Length * 0.5f + 9.f, 0.f, 0.f));
 	SwordGuardMesh->SetRelativeScale3D(FVector(0.035f, 0.2f, 0.045f));
 	SwordGuardMesh->SetRelativeLocation(FVector(8.f, 0.f, 0.f));
+	const int32 GripIndex = static_cast<int32>(SwordWeapon.grip);
+	const float GripLength = FMath::Max(6.f, SwordGripLengths.IsValidIndex(GripIndex) ? SwordGripLengths[GripIndex] : 12.f);
+	SwordGripMesh->SetRelativeScale3D(FVector(GripLength / 100.f, 0.03f, 0.03f));
+	SwordGripMesh->SetRelativeLocation(FVector(8.f - GripLength * 0.5f, 0.f, 0.f));
 
 	USkeletalMeshComponent* MeshComp = GetMesh();
 	const USkeletalMesh* Asset = MeshComp ? MeshComp->GetSkeletalMeshAsset() : nullptr;
@@ -551,13 +556,18 @@ void AForgeCharacter::ForgeEspada(const FString& Hoja, const FString& Empunadura
 	SwordWeapon = forge::combineSword(*Blade, *Grip);
 	SwordBlade = Utf8(Blade->id);
 	SwordGrip = Utf8(Grip->id);
+	AttachSwordVisual();
 	if (ActiveFamily == forge::WeaponFamily::Sword)
 	{
 		EquipFamily(forge::WeaponFamily::Sword);
 	}
 	if (GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Green, Utf8(SwordWeapon.name));
+		// La postura de manos (la izquierda en el mango) llega con las animaciones de espada; ahora cambian
+		// las cifras, el alcance y el largo del mango.
+		GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Green, Utf8(SwordWeapon.name) +
+			FString::Printf(TEXT("  |  velocidad x%.2f, impacto x%.2f, alcance x%.2f"),
+				SwordWeapon.speed, SwordWeapon.impact, SwordWeapon.reach));
 	}
 }
 

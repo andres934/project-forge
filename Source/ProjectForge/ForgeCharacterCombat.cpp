@@ -123,7 +123,12 @@ void AForgeCharacter::TogglePanel()
 
 // ---------------------------------------------------------------- Ataque
 
-void AForgeCharacter::FaceAttackTarget()
+float AForgeCharacter::StopDistanceFor(double Reach) const
+{
+	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * AttackSpacing);
+}
+
+AActor* AForgeCharacter::FaceAttackTarget()
 {
 	AActor* Target = LockedTarget.Get();
 	if (!Target)
@@ -160,6 +165,7 @@ void AForgeCharacter::FaceAttackTarget()
 	{
 		SetActorRotation(GetLastMovementInputVector().GetSafeNormal2D().Rotation());
 	}
+	return Target;
 }
 
 void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSequence* Anim, double Range,
@@ -174,7 +180,9 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 	if (Target)
 	{
 		Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance;
+		// Se planta a la distancia del arma: la espada no necesita llegar tan cerca como los puños.
+		const double StrikeReach = forge::applyWeapon(Strike, ActiveWeapon).reach;
+		Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistanceFor(StrikeReach);
 	}
 	else if (bDashWithoutTarget)
 	{
@@ -267,16 +275,23 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	bQueuedLight = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
-	FaceAttackTarget();
+	AActor* Faced = FaceAttackTarget();
 	CurrentLungeSpeed = CurrentAttack.arcDegrees >= 360.0 ? 0.f : LungeSpeed;  // Los giros no avanzan
+	const float StopDistance = StopDistanceFor(CurrentAttack.reach);
+	if (Faced && CurrentLungeSpeed > 0.f)
+	{
+		// El avance no mete al personaje encima del enemigo: se para a la distancia de su arma.
+		const float Room = FVector::Dist2D(Faced->GetActorLocation(), GetActorLocation()) - StopDistance;
+		CurrentLungeSpeed = FMath::Clamp(Room / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)), 0.f, LungeSpeed);
+	}
 	if (Action.gapClose > 0.0)
 	{
 		// Acercamiento: recorre durante la preparación la distancia hasta el objetivo (2.3, contraataque).
 		if (AActor* Target = FindGapCloseTarget(Action.gapClose))
 		{
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
-			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - GapCloseStopDistance;
-			CurrentLungeSpeed = FMath::Max(LungeSpeed, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
+			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistance;
+			CurrentLungeSpeed = FMath::Max(0.f, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
 			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
 			SetDashBraking(true);

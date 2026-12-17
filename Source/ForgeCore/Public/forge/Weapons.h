@@ -46,6 +46,7 @@ struct GripPart {
     double stability = 0.0;      // Se suma a la de la hoja
     double parryWindow = 0.0;    // s que se suman a la ventana de parry
     double weight = 0.5;
+    double reach = 1.0;          // Multiplica el alcance: un mango más largo deja más hoja fuera del puño
 };
 
 // Arma lista para usar: perfil para las fórmulas de atributos y lo que cambia en los golpes y la defensa.
@@ -77,6 +78,8 @@ FORGECORE_API Weapon combineSword(const BladePart& blade, const GripPart& grip);
 // Piezas de prueba de la zona del núcleo hasta que llegue la fabricación (hito 10).
 FORGECORE_API std::vector<BladePart> testBlades();
 FORGECORE_API std::vector<GripPart> testGrips();
+// Alcance de referencia de cada familia (GDD 1.2.1): los guanteletes son el mínimo; las dagas, cuando lleguen,
+// algo más (~1,15×) y la espada bastante más (~1,7×). Lo marca el alcance de los golpes de cada repertorio.
 // Busca por id exacto o por parte del nombre/id sin tildes («bronce», «dosmanos»); nullptr si no hay.
 FORGECORE_API const BladePart* findBlade(const std::vector<BladePart>& blades, const std::string& query);
 FORGECORE_API const GripPart* findGrip(const std::vector<GripPart>& grips, const std::string& query);

@@ -3,6 +3,7 @@
 #include "forge/Defense.h"
 #include "forge/Weapons.h"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace forge;
@@ -121,4 +122,33 @@ TEST_CASE("La ventana de parry se puede cambiar al cambiar de arma") {
     DefenseState d;
     d.setConfig(cfg);
     CHECK(std::abs(d.config().parryWindow - 0.30) < 1e-9);
+}
+
+TEST_CASE("La espada alcanza bastante mas lejos que los punos") {
+    const WeaponMoveset& fists = movesetOf(WeaponFamily::Gauntlets);
+    const WeaponMoveset& sword = movesetOf(WeaponFamily::Sword);
+    // De media en el combo, y golpe a golpe: cada tajo llega más lejos que el golpe de puño más largo.
+    auto average = [](const WeaponMoveset& m) {
+        double sum = 0;
+        for (const AttackAction& a : m.combo) sum += a.reach;
+        return sum / static_cast<double>(m.combo.size());
+    };
+    CHECK(average(sword) >= average(fists) * 1.5);
+    double fistMax = 0;
+    for (const AttackAction& a : fists.combo) fistMax = std::max(fistMax, a.reach);
+    for (const AttackAction& a : sword.combo) CHECK(a.reach > fistMax);
+    CHECK(sword.counter.reach > fists.counter.reach * 1.5);
+    CHECK(sword.charged.reach > fists.charged.reach * 1.5);
+}
+
+TEST_CASE("Un mango mas largo deja mas hoja fuera y alarga el alcance") {
+    const auto blades = testBlades();
+    const auto grips = testGrips();
+    const Weapon one = combineSword(blades[0], *findGrip(grips, "unamano"));
+    const Weapon half = combineSword(blades[0], *findGrip(grips, "manoymedia"));
+    const Weapon two = combineSword(blades[0], *findGrip(grips, "dosmanos"));
+    CHECK(one.reach < half.reach);
+    CHECK(half.reach < two.reach);
+    const AttackAction& cut = movesetOf(WeaponFamily::Sword).combo[0];
+    CHECK(applyWeapon(cut, two).reach > applyWeapon(cut, one).reach);
 }
