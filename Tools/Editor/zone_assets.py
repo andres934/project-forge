@@ -21,7 +21,10 @@ MESHES = {
         "Tree_English_Oak_Forest_01_A", "Tree_English_Oak_Forest_01_B",
         "Tree_English_Oak_Forest_01_C", "Tree_English_Oak_Forest_01_D",
     ],
-    "mountain": [       # Acantilados de Megascans alrededor de cada montaña (el primero da la roca del núcleo)
+    "mountain": [       # Rocas redondeadas de Megascans, escaladas a decenas de metros, que forman cada montaña
+        "tbiwO_tier_0", "SM_wfcpbds_tier_0", "pkjsG_tier_0",
+    ],
+    "cliff": [          # Acantilados de Megascans (de momento sin uso: son fachadas abiertas por detrás)
         "veqnci0db_tier_0", "vefkehbva_tier_0", "uchoab3fa_tier_0", "uchwaffda_tier_0",
     ],
     "rock": [           # Rocas sueltas y vetas de mineral (Megascans)
