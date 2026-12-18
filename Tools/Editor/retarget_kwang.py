@@ -103,7 +103,13 @@ for data in created:
     half = anim.get_play_length() * 0.5
     p0 = unreal.AnimationLibrary.get_bone_poses_for_time(anim, ["hand_r", "pelvis"], 0.0, False)
     p1 = unreal.AnimationLibrary.get_bone_poses_for_time(anim, ["hand_r", "pelvis"], half, False)
-    if all(a.rotation.equals(b.rotation, 1e-4) and a.translation.equals(b.translation, 0.01) for a, b in zip(p0, p1)):
+    try:
+        same = all(abs(a.rotation.x - b.rotation.x) + abs(a.rotation.y - b.rotation.y) +
+                   abs(a.rotation.z - b.rotation.z) + abs(a.rotation.w - b.rotation.w) < 1e-4 for a, b in zip(p0, p1))
+    except Exception as error:  # Solo es una comprobación: no debe parar el lote
+        log(f"no pude comprobar {data.asset_name}: {error}")
+        same = False
+    if same:
         log(f"AVISO: pose fija en {data.asset_name}")
 lib.save_directory(OUT_DIR)
 lib.save_directory(RIG_DIR)
