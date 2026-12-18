@@ -59,22 +59,29 @@ target_rig = make_rig("IK_Manny", TARGET_MESH, existing=(
 ))
 
 rtg_path = f"{RIG_DIR}/RTG_Kwang_a_Manny"
+S, T = unreal.RetargetSourceOrTarget.SOURCE, unreal.RetargetSourceOrTarget.TARGET
 if lib.does_asset_exist(rtg_path):
     rtg = unreal.load_asset(rtg_path)
-    rc = unreal.IKRetargeterController.get_controller(rtg)
 else:
     rtg = tools.create_asset("RTG_Kwang_a_Manny", RIG_DIR, unreal.IKRetargeter, unreal.IKRetargetFactory())
-    rc = unreal.IKRetargeterController.get_controller(rtg)
-    if hasattr(rc, "add_default_ops"):
-        rc.add_default_ops()
-rc.set_ik_rig(unreal.RetargetSourceOrTarget.SOURCE, source_rig)
-rc.set_ik_rig(unreal.RetargetSourceOrTarget.TARGET, target_rig)
-rc.set_preview_mesh(unreal.RetargetSourceOrTarget.SOURCE, unreal.load_asset(SOURCE_MESH))
-rc.set_preview_mesh(unreal.RetargetSourceOrTarget.TARGET, unreal.load_asset(TARGET_MESH))
+rc = unreal.IKRetargeterController.get_controller(rtg)
+# Las ops se rehacen siempre y DESPUÉS de asignar los rigs: si se crean antes quedan sin rig y el lote
+# produce una pose fija (la pose T que vio Paola el 18 dic).
+rc.remove_all_ops()
+rc.set_ik_rig(S, source_rig)
+rc.set_ik_rig(T, target_rig)
+rc.set_preview_mesh(S, unreal.load_asset(SOURCE_MESH))
+rc.set_preview_mesh(T, unreal.load_asset(TARGET_MESH))
+rc.add_default_ops()
+rc.assign_ik_rig_to_all_ops(S, source_rig)
+rc.assign_ik_rig_to_all_ops(T, target_rig)
 rc.auto_map_chains(unreal.AutoMapChainType.FUZZY, True)
 # Kwang está en pose de referencia distinta (brazos más abiertos): se alinea el maniquí con él.
-rc.auto_align_all_bones(unreal.RetargetSourceOrTarget.TARGET)
-log(f"ops del retargeter: {rc.get_num_retarget_ops() if hasattr(rc, 'get_num_retarget_ops') else '-'}")
+rc.auto_align_all_bones(T)
+for i in range(rc.get_num_retarget_ops()):
+    op = rc.get_op_name(i)
+    rig = rc.get_target_ik_rig_for_op(op)
+    log(f"op {i} {op}: rig destino={rig.get_name() if rig else None}")
 lib.save_loaded_asset(rtg)
 
 lib.make_directory(OUT_DIR)  # overwrite_existing_files sustituye las de una ejecución anterior
@@ -91,6 +98,13 @@ created = unreal.IKRetargetBatchOperation.duplicate_and_retarget(
     include_referenced_assets=False, overwrite_existing_files=True)
 for data in created:
     log(f"creada {data.package_name}.{data.asset_name}")
+    # Comprobación: una animación que no cambia entre t=0 y la mitad es una pose fija (retargeting roto).
+    anim = unreal.load_asset(f"{data.package_name}.{data.asset_name}")
+    half = anim.get_play_length() * 0.5
+    p0 = unreal.AnimationLibrary.get_bone_poses_for_time(anim, ["hand_r", "pelvis"], 0.0, False)
+    p1 = unreal.AnimationLibrary.get_bone_poses_for_time(anim, ["hand_r", "pelvis"], half, False)
+    if all(a.rotation.equals(b.rotation, 1e-4) and a.translation.equals(b.translation, 0.01) for a, b in zip(p0, p1)):
+        log(f"AVISO: pose fija en {data.asset_name}")
 lib.save_directory(OUT_DIR)
 lib.save_directory(RIG_DIR)
 log(f"hecho: {len(created)} animaciones")
