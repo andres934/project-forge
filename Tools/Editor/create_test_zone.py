@@ -103,7 +103,7 @@ def as_static(mesh):
         return mesh
     path = f"{TREE_DIR}/SM_{mesh.get_name()}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        return unreal.load_asset(path)
+        return _with_nanite(unreal.load_asset(path))
     try:
         dyn = unreal.DynamicMesh()
         _, ok = unreal.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
@@ -129,8 +129,19 @@ def as_static(mesh):
             base.set_editor_property("used_with_instanced_static_meshes", True)
             unreal.EditorAssetLibrary.save_loaded_asset(base, False)
     static.set_editor_property("static_materials", slots)
-    unreal.EditorAssetLibrary.save_loaded_asset(static, False)
     unreal.log(f"[zona] Árbol estático creado: {path}")
+    return _with_nanite(static, force_save=True)
+
+
+def _with_nanite(static, force_save=False):
+    """Nanite activado (cada árbol tiene ~140 000 triángulos): la opción de Geometry Script no basta."""
+    settings = static.get_editor_property("nanite_settings")
+    if not settings.get_editor_property("enabled"):
+        settings.set_editor_property("enabled", True)
+        static.set_editor_property("nanite_settings", settings)  # Reconstruye la malla con Nanite
+        force_save = True
+    if force_save:
+        unreal.EditorAssetLibrary.save_loaded_asset(static, False)
     return static
 
 
