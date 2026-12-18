@@ -460,28 +460,41 @@ def _lerp_value(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def _catmull(p0, p1, p2, p3, t):
+def _hermite(p0, p1, p2, p3, t, stop_start=False, snap_end=False):
+    """Tramo p1→p2 con tangentes de Catmull-Rom (velocidad continua).
+
+    stop_start: el tramo sale de p1 parado (golpe que se frena en seco al contactar).
+    snap_end: el tramo llega a p2 a toda velocidad (acelera hacia el impacto en vez de frenar antes)."""
     if p1 is None or p2 is None:
         return p2 if t >= 0.5 else p1
     p0 = p1 if p0 is None else p0
     p3 = p2 if p3 is None else p3
-    if isinstance(p1, (int, float)):
-        t2, t3 = t * t, t * t * t
-        return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-    return tuple(_catmull(a, b, c, d, t) for a, b, c, d in zip(p0, p1, p2, p3))
+    if not isinstance(p1, (int, float)):
+        return tuple(_hermite(a, b, c, d, t, stop_start, snap_end) for a, b, c, d in zip(p0, p1, p2, p3))
+    m1 = 0.0 if stop_start else 0.5 * (p2 - p0)
+    m2 = 1.8 * (p2 - p1) if snap_end else 0.5 * (p3 - p1)
+    t2, t3 = t * t, t * t * t
+    return ((2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2)
+
+
+def _catmull(p0, p1, p2, p3, t):
+    return _hermite(p0, p1, p2, p3, t)
 
 
 def sample(keys, time):
     """keys: lista de (tiempo, {parámetro: valor}); cada clave hereda lo no indicado de la anterior.
 
-    Interpola con Catmull-Rom (velocidad continua). Una clave con «_hold» la mantiene sin suavizar hacia la
-    siguiente (golpes secos)."""
+    Interpola con Catmull-Rom (velocidad continua). Marcas de una clave (no se heredan):
+      «_snap»: clave de impacto; se llega a ella acelerando y se sale frenada en seco (sensación de golpe).
+      «_linear»: el tramo que sale de ella es lineal."""
     full = []
+    flags = []
     cur = dict(DEFAULTS)
     for t, k in keys:
         cur = dict(cur)
-        cur.update(k)
+        cur.update({n: v for n, v in k.items() if not n.startswith("_")})
         full.append((t, cur))
+        flags.append({n: v for n, v in k.items() if n.startswith("_")})
     if time <= full[0][0]:
         return dict(full[0][1])
     if time >= full[-1][0]:
@@ -492,17 +505,19 @@ def sample(keys, time):
     u = (time - t0) / max(1e-6, t1 - t0)
     k0 = full[i - 1][1] if i > 0 else k1
     k3 = full[i + 2][1] if i + 2 < len(full) else k2
+    linear = flags[i].get("_linear", False)
+    stop = flags[i].get("_snap", False)
+    snap = flags[i + 1].get("_snap", False)
     out = {}
-    linear = k1.get("_linear", False)
     for name in DEFAULTS:
         if linear:
             out[name] = _lerp_value(k1[name], k2[name], u)
         else:
-            out[name] = _catmull(k0[name], k1[name], k2[name], k3[name], u)
+            out[name] = _hermite(k0[name], k1[name], k2[name], k3[name], u, stop, snap)
     return out
 
 
-def bake(rig, anim, fps=30):
+def bake(rig, anim, fps=60):
     """Devuelve (número de fotogramas, {hueso: [(pos, rot) por fotograma]}) en espacio local."""
     frames = max(1, int(round(anim["length"] * fps)))
     tracks = {n: [] for n in rig.s.names}

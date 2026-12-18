@@ -51,7 +51,7 @@ def read_skeleton(mesh):
 
 
 def write_anim(skel, rig, anim):
-    fps = anim.get("fps", 30)
+    fps = anim.get("fps", 60)
     frames, tracks = fp.bake(rig, anim, fps)
     name = anim["name"]
     path = f"{OUT_DIR}/{name}"
