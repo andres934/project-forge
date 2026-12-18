@@ -284,12 +284,15 @@ def charged_punch():
                 "elbow_l": V(-1, -0.4, -0.4), "palm_l": V(0, 0.2, 1), "knuckle_l": None, "clav_l": (2, 0),
                 "foot_l": V(30, -12, 9), "foot_r": V(-12, 14, 10), "foot_r_rot": (20, -15, 0)}),
         # Impacto con el brazo derecho del todo estirado (la mano un poco más allá de su alcance: el codo queda recto).
-        (hit, {"_snap": True, "pelvis_pos": V(14, 0, -11), "pelvis_rot": (-18, 8, 0), "spine_rot": (-28, 8, 0),
+        # La clave va en el fotograma 6 (0,100 s), justo antes del impacto (0,112 s, entre los fotogramas 6 y 7), y se
+        # mantiene: así en el instante del golpe el brazo ya está recto aunque el motor mezcle dos fotogramas.
+        (6 / 60.0, {"_snap": True, "pelvis_pos": V(14, 0, -11), "pelvis_rot": (-18, 8, 0), "spine_rot": (-28, 8, 0),
                "head_rot": (44, -16, 0), "clav_r": (22, 2), "hand_r": V(95, 2, 142), "hand_r_frame": 1.0, "fist_r": 1.0,
                "elbow_r": V(0, 1, -0.4), "palm_r": V(0, 0, -1),
                "hand_l": V(4, -20, 126), "hand_l_frame": 0.0, "fist_l": 1.0, "elbow_l": V(-1, -0.3, -0.3),
                "palm_l": V(0, 0, 1), "clav_l": (-4, 0),
                "foot_l": V(34, -12, 8.2), "foot_r": V(-6, 14, 12), "foot_r_rot": (5, -30, 0)}),
+        (8 / 60.0, {"hand_r": V(96, 2, 141.8), "pelvis_pos": V(15, 0, -11.2)}),
         (hit + 0.035, {"hand_r": V(97, 2, 141.5), "pelvis_pos": V(16, 0, -11.5), "spine_rot": (-29, 10, 0)}),
         (hit + 0.12, {"hand_r": V(94, 3, 142.5), "pelvis_pos": V(14, 0, -12), "spine_rot": (-28, 8, 0)}),
         (T(0.30), {"pelvis_pos": V(16, 0, -10), "pelvis_rot": (0, 5, 0), "spine_rot": (-18, 12, 0), "head_rot": (18, -10, 0),

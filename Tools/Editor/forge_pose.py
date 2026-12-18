@@ -381,7 +381,7 @@ def _two_bone(limb, root, target, pole):
     """Codo o rodilla: direcciones del primer y segundo hueso y bisagra deseada."""
     a, b = limb["lu"], limb["ll"]
     to = sub(target, root)
-    d = min(length(to), (a + b) * 0.995)
+    d = min(length(to), (a + b) * 0.9992)  # Casi recto del todo: los golpes estirados llegan con el codo recto
     d = max(d, abs(a - b) + 1.0)
     dirv = norm(to)
     n = norm(sub(pole, mul(dirv, dot(pole, dirv))), fallback=norm(cross(dirv, (1, 0, 0))))
