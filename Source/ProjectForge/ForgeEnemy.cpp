@@ -645,9 +645,13 @@ bool AForgeEnemy::UseMannequin()
 	GetMesh()->SetVisibility(true);
 	Body->SetVisibility(false);
 	Head->SetVisibility(false);
+	bHasMannequin = true;
+	LoadAnimations();
 	FQuat GripRotation;
 	FVector GripLocation;
-	if (bWeaponInHand && ForgeComputeHandGripPose(LoadedMesh, GripRotation, GripLocation))
+	// El arma solo va en la mano si hay animaciones de ataque que la muevan; si no, el brazo procedural del
+	// hombro sigue haciendo el aviso (subir el arma y bajarla de golpe).
+	if (bWeaponInHand && LoadedAttackAnims.Num() > 0 && ForgeComputeHandGripPose(LoadedMesh, GripRotation, GripLocation))
 	{
 		// El arma en la mano: la mueve la animación, no el brazo procedural.
 		ArmPivot->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
@@ -659,8 +663,6 @@ bool AForgeEnemy::UseMannequin()
 		// El arma sigue colgando del hombro: se sube a la altura del hombro del maniquí.
 		ArmPivot->SetRelativeLocation(FVector(10.f, 28.f, 145.f * MeshScale));
 	}
-	bHasMannequin = true;
-	LoadAnimations();
 	return true;
 }
 
