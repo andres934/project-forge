@@ -231,7 +231,7 @@ def uppercut():
 #
 # Mientras se mantiene el botón el juego muestra FA_CargaPose (parte de arriba del cuerpo si se camina, entera si
 # está quieto) con el tiempo = fracción de carga (0 → 1 s). El brazo izquierdo apunta al enemigo con la palma abierta
-# y el codo derecho se va hacia atrás al ritmo de la carga. Al soltar, FA_PunetazoCargado parte de la carga completa:
+# y el puño derecho baja a las costillas con el codo hacia atrás al ritmo de la carga. Al soltar, FA_PunetazoCargado parte de la carga completa:
 # la izquierda se recoge a la cadera mientras la derecha se estira hasta culminar el golpe.
 
 _AIM_L = {"hand_l": V(56, -7, 147), "hand_l_frame": 1.0, "elbow_l": V(-0.2, -1, -0.6), "palm_l": V(1, 0, 0),
@@ -249,11 +249,12 @@ def _charge_key(f):
         "head_rot": (-20 - 26 * e, -8 + 2 * e, 0),
         # La izquierda sigue apuntando al enemigo aunque el torso se tuerza (marco del personaje).
         "hand_l": V(56 - 2 * e, -7 + 1 * e, 147 - 1 * e),
-        # El puño derecho pasa de la guardia junto a la barbilla a la oreja derecha con el codo muy atrás.
-        "hand_r": V(22 - 22 * e, 11 + 9 * e, 157 - 7 * e),
-        "elbow_r": V(-0.1 - 0.9 * e, 0.4 + 0.3 * e, -1 + 0.45 * e),
-        "palm_r": V(0, -1, 0.5 * e),
-        "clav_r": (-14 * e, 3 * e),
+        # El puño derecho baja de la guardia junto a la barbilla a las costillas, con el codo hacia atrás y la palma
+        # mirando arriba (al soltar gira y pega con la palma abajo).
+        "hand_r": V(22 - 24 * e, 11 + 9 * e, 157 - 39 * e),
+        "elbow_r": V(-0.1 - 0.9 * e, 0.4 - 0.1 * e, -1 + 0.4 * e),
+        "palm_r": V(0, -1 + 0.7 * e, 1.0 * e),
+        "clav_r": (-10 * e, -2 * e),
         "foot_l": V(18, -12, 8.2), "foot_r": V(-18, 15, 8.2), "foot_r_rot": (42, 0, 0),
         "knee_l": V(1, 0, 0), "knee_r": V(1, 0.4, 0),
     })
@@ -273,12 +274,12 @@ def charged_punch():
     return {"name": "FA_PunetazoCargado", "length": T(0.53), "contact": hit, "keys": [
         (0.0, full),
         (0.045, {"pelvis_pos": V(6, 0, -12), "pelvis_rot": (14, 3, 0), "spine_rot": (-10, 10, 2), "head_rot": (-10, -10, 0),
-                 "clav_r": (2, 1), "hand_r": V(18, 16, 149), "hand_r_frame": 0.0, "elbow_r": V(-0.5, 0.8, -0.6),
-                 "palm_r": V(0, -1, 0), "hand_l": V(44, -10, 144), "hand_l_frame": 0.6, "fist_l": 0.5,
+                 "clav_r": (2, 1), "hand_r": V(16, 16, 124), "hand_r_frame": 0.0, "elbow_r": V(-0.8, 0.4, -0.6),
+                 "palm_r": V(0, -0.6, 0.6), "hand_l": V(44, -10, 144), "hand_l_frame": 0.6, "fist_l": 0.5,
                  "palm_l": V(0.4, 0.6, 0), "knuckle_l": V(0.5, 0, 0.6), "foot_l": V(24, -12, 10)}),
         (0.08, {"pelvis_pos": V(16, 0, -12), "pelvis_rot": (-4, 6, 0), "spine_rot": (-20, 14, 0), "head_rot": (24, -14, 0),
-                "clav_r": (14, 2), "hand_r": V(56, 6, 146), "hand_r_frame": 0.6, "elbow_r": V(-0.1, 0.9, -0.6),
-                "palm_r": V(0, -0.5, -0.8), "hand_l": V(22, -16, 136), "hand_l_frame": 0.0, "fist_l": 0.9,
+                "clav_r": (14, 2), "hand_r": V(56, 6, 138), "hand_r_frame": 0.6, "elbow_r": V(-0.3, 0.6, -0.8),
+                "palm_r": V(0, -0.9, -0.3), "hand_l": V(22, -16, 136), "hand_l_frame": 0.0, "fist_l": 0.9,
                 "elbow_l": V(-1, -0.4, -0.4), "palm_l": V(0, 0.2, 1), "knuckle_l": None, "clav_l": (2, 0),
                 "foot_l": V(30, -12, 9), "foot_r": V(-12, 14, 10), "foot_r_rot": (20, -15, 0)}),
         (hit, {"_snap": True, "pelvis_pos": V(26, 0, -12), "pelvis_rot": (-18, 8, 0), "spine_rot": (-28, 16, 0),
