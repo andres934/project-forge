@@ -9,6 +9,8 @@ Este resumen basta para saber qué toca.
 - **Sesión en el PC de Paola** (Remote Control): solo hace lo que necesita Unreal o Windows: `git pull`, `.\Tools\Build.ps1`,
   ejecutar scripts del editor, importar assets del motor y corregir errores de compilación de MSVC.
   No empieza hitos por su cuenta: espera un encargo concreto.
+  Con el editor abierto puede usar el servidor MCP de Unreal (`unreal-mcp`, ver `.mcp.json`) para inspeccionar el mapa,
+  leer el registro, hacer capturas y lanzar tests de automatización dentro del editor.
 - **Paola**: prueba, decide el diseño y da el visto bueno a cada hito.
 
 ## Hitos
