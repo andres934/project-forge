@@ -197,17 +197,24 @@ def label(text, x, y, z=6.0):
 rng = random.Random(7)  # Misma zona en cada ejecución
 
 # ---- Suelo general (lo crea create_test_map.py): hierba de Megascans si está importada ----
+# Zona de 8 × 8 casillas (18 dic, Paola): el suelo pasa de 400 a 356 m de lado, centrado.
+ZONE_SIZE_M = 356
+GRASS = procedural_ground("M_Suelo_Cesped", (0.16, 0.30, 0.07), (0.24, 0.36, 0.10), 14.0, 0.6)
+DIRT = procedural_ground("M_Suelo_Tierra", (0.26, 0.18, 0.11), (0.33, 0.25, 0.15), 6.0, 0.3)
 for actor in actors.get_all_level_actors():
     if actor.get_actor_label() == "Suelo" and isinstance(actor, unreal.StaticMeshActor):
-        surface("ground", actor, actor.get_actor_scale3d().x)
-ground_patch("path", "Suelo_Plaza", 0, 0, 30)
-ground_patch("path", "Suelo_Campamento", 40, 100, 18)
-ground_patch("forest", "Suelo_Bosquecillo", -55, 45, 34)
+        actor.set_actor_scale3d(unreal.Vector(ZONE_SIZE_M, ZONE_SIZE_M, 1))
+        actor.static_mesh_component.set_material(0, GRASS)
+        surface("ground", actor, ZONE_SIZE_M)  # Superficie de Megascans si algún día se apunta en zone_assets
+# Todo el pueblo (círculo de 50 m) con suelo de tierra; también el campamento de la pradera.
+village = shape("cylinder", "Suelo_Pueblo", 0, 0, (100, 100, 0.02), base_z=0.01)
+village.static_mesh_component.set_material(0, DIRT)
+village.set_actor_enable_collision(False)
 # Matas de hierba de Megascans en las zonas abiertas (si están importadas).
-scatter("grass", "Hierba_Pueblo", 0, 0, 40, 60, 0.5)
 scatter("grass", "Hierba_Campo", 45, 0, 22, 25, 0.5)
 scatter("grass", "Hierba_Pradera", 40, 100, 45, 90, 0.6)
-scatter("grass", "Hierba_Bosquecillo", -55, 45, 20, 40, 0.5)
+scatter("grass", "Hierba_Norte", -100, -10, 40, 70, 0.5)
+scatter("grass", "Hierba_Oeste", 60, 60, 40, 70, 0.5)
 
 def vein(name, x, y):
     """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
@@ -217,28 +224,134 @@ def vein(name, x, y):
 
 
 def mountain(name, x, y, size):
-    """Montaña: núcleo de cono (colisión y relleno) con la roca de los acantilados, y acantilados alrededor."""
-    core = shape("cone", name, x, y, (size[0] * 0.92, size[1] * 0.92, size[2]))
+    """Montaña de roca: pisos de rocas enormes que se estrechan hacia la cima (Megascans).
+
+    Un cono invisible da la colisión de la ladera (para andar y escalar); las rocas, con su propia colisión,
+    lo tapan por completo. Sin rocas importadas se ve el cono gris de siempre.
+    """
+    core = shape("cone", name, x, y, (size[0] * 0.9, size[1] * 0.9, size[2] * 0.95))
     if not has_model("mountain"):
         return
-    rock = REAL_MESHES["mountain"][0]
-    if isinstance(rock, unreal.StaticMesh) and rock.get_material(0):
-        core.static_mesh_component.set_material(0, rock.get_material(0))
-    # Anillo de acantilados apoyados en la ladera, mirando hacia fuera; alturas escalonadas hacia la cima.
-    count = 7
-    for i in range(count):
-        angle = 2 * math.pi * i / count + pick_rng.uniform(-0.15, 0.15)
-        dist = 0.28 + pick_rng.uniform(-0.04, 0.04)
-        cx, cy = x + math.cos(angle) * size[0] * dist, y + math.sin(angle) * size[1] * dist
-        h = size[2] * pick_rng.uniform(0.45, 0.7)
-        model("mountain", f"{name}_Acantilado_{i + 1}", cx, cy, (size[0] * 0.4, size[1] * 0.25, h),
-                      yaw=math.degrees(angle) + 90, keep_ratio=False)
+    core.set_actor_hidden_in_game(True)
+    core.static_mesh_component.set_visibility(False)
+    radius, height = size[0] / 2, size[2]
+    levels = 6
+    for k in range(levels):
+        f = k / levels
+        r = radius * (1 - f)              # Radio del cono a esta altura
+        piece = max(6.0, r * 0.75)        # Ancho de cada roca del anillo
+        tall = height / levels * 1.9      # Se solapan con el piso de arriba
+        base = f * height - tall * 0.3
+        # Relleno central del piso: nada de huecos vistos desde arriba.
+        model("mountain", f"{name}_Nucleo_{k + 1}", x, y, (r * 1.5, r * 1.5, tall), base_z=base, keep_ratio=False)
+        count = max(3, math.ceil(2 * math.pi * r * 0.8 / (piece * 0.75)))
+        for i in range(count):
+            angle = 2 * math.pi * i / count + pick_rng.uniform(-0.12, 0.12)
+            dist = r * pick_rng.uniform(0.72, 0.85)
+            model("mountain", f"{name}_Ladera_{k + 1}_{i + 1}", x + math.cos(angle) * dist, y + math.sin(angle) * dist,
+                  (piece, piece * pick_rng.uniform(0.7, 1.0), tall * pick_rng.uniform(0.8, 1.15)),
+                  base_z=base, keep_ratio=False)
+    model("mountain", f"{name}_Cima", x, y, (radius * 0.3, radius * 0.3, height * 0.22), base_z=height * 0.82,
+          keep_ratio=False)
     # Rocas sueltas al pie.
-    for i in range(10):
+    for i in range(14):
         angle = pick_rng.uniform(0, 2 * math.pi)
-        rx, ry = x + math.cos(angle) * size[0] * 0.5, y + math.sin(angle) * size[1] * 0.5
+        dist = radius * pick_rng.uniform(1.0, 1.25)
         if has_model("rock"):
-            model("rock", f"{name}_Roca_{i + 1}", rx, ry, (3, 3, pick_rng.uniform(1.2, 3.0)))
+            model("rock", f"{name}_Roca_{i + 1}", x + math.cos(angle) * dist, y + math.sin(angle) * dist,
+                  (3, 3, pick_rng.uniform(1.2, 3.5)))
+
+
+def forest(name, role_weights, x0, x1, y0, y1, spacing, heights, clearings=()):
+    """Bosque denso pero transitable: árboles al azar con una separación mínima entre troncos (m).
+
+    role_weights: [(papel, peso)] para mezclar especies. clearings: [(x, y, radio)] sin árboles.
+    """
+    roles = [(r, w) for r, w in role_weights if has_model(r)]
+    if not roles:
+        return 0
+    total = sum(w for _, w in roles)
+    cell = spacing / math.sqrt(2)
+    grid = {}
+    placed = []
+    tries = int((x1 - x0) * (y1 - y0) / (spacing * spacing) * 6)
+    for _ in range(tries):
+        px, py = pick_rng.uniform(x0, x1), pick_rng.uniform(y0, y1)
+        if any(math.dist((px, py), (cx, cy)) < cr for cx, cy, cr in clearings):
+            continue
+        gx, gy = int((px - x0) / cell), int((py - y0) / cell)
+        near = False
+        for ix in range(gx - 2, gx + 3):
+            for iy in range(gy - 2, gy + 3):
+                q = grid.get((ix, iy))
+                if q and math.dist(q, (px, py)) < spacing:
+                    near = True
+                    break
+            if near:
+                break
+        if near:
+            continue
+        grid[(gx, gy)] = (px, py)
+        placed.append((px, py))
+    for i, (px, py) in enumerate(placed):
+        pick = pick_rng.uniform(0, total)
+        for role, w in roles:
+            pick -= w
+            if pick <= 0:
+                break
+        tree = model(role, f"{name}_{i + 1}", px, py, (4, 4, pick_rng.uniform(*heights)))
+        if isinstance(tree, unreal.SkeletalMeshActor):
+            # Sin animación propia: ahorra el coste de cientos de mallas esqueléticas.
+            tree.skeletal_mesh_component.set_component_tick_enabled(False)
+    return len(placed)
+
+
+def procedural_ground(name, color_a, color_b, patch_m, grain_m):
+    """Material de suelo propio (sin texturas): dos colores mezclados con ruido grande y grano fino."""
+    path = f"/Game/Local/Zona/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mat = tools.create_asset(name, "/Game/Local/Zona", unreal.Material, unreal.MaterialFactoryNew())
+    mel = unreal.MaterialEditingLibrary
+
+    def node(cls, px, py):
+        return mel.create_material_expression(mat, cls, px, py)
+
+    def noise(scale_m, py):
+        n = node(unreal.MaterialExpressionNoise, -900, py)
+        n.set_editor_property("scale", 1.0 / (scale_m * M))
+        n.set_editor_property("output_min", 0.0)
+        n.set_editor_property("output_max", 1.0)
+        n.set_editor_property("levels", 4)
+        return n
+
+    a = node(unreal.MaterialExpressionConstant3Vector, -900, -300)
+    a.set_editor_property("constant", unreal.LinearColor(*color_a, 1.0))
+    b = node(unreal.MaterialExpressionConstant3Vector, -900, -150)
+    b.set_editor_property("constant", unreal.LinearColor(*color_b, 1.0))
+    mix = node(unreal.MaterialExpressionLinearInterpolate, -500, -200)
+    mel.connect_material_expressions(a, "", mix, "A")
+    mel.connect_material_expressions(b, "", mix, "B")
+    mel.connect_material_expressions(noise(patch_m, 0), "", mix, "Alpha")
+    dark = node(unreal.MaterialExpressionConstant, -700, 300)
+    dark.set_editor_property("r", 0.75)
+    grain = node(unreal.MaterialExpressionLinearInterpolate, -500, 200)
+    mel.connect_material_expressions(dark, "", grain, "A")
+    one = node(unreal.MaterialExpressionConstant, -700, 400)
+    one.set_editor_property("r", 1.1)
+    mel.connect_material_expressions(one, "", grain, "B")
+    mel.connect_material_expressions(noise(grain_m, 200), "", grain, "Alpha")
+    mult = node(unreal.MaterialExpressionMultiply, -250, 0)
+    mel.connect_material_expressions(mix, "", mult, "A")
+    mel.connect_material_expressions(grain, "", mult, "B")
+    mel.connect_material_property(mult, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = node(unreal.MaterialExpressionConstant, -250, 300)
+    rough.set_editor_property("r", 0.95)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
 
 
 def path_tiles(name, start, end):
@@ -300,15 +413,23 @@ for i, (dx, dy) in enumerate([(-5, 5), (5, 5), (0, -5)]):
 shape("cube", "Muro_Escalada", 62, -14, (1, 8, 12))
 label("Muro de escalada", 62, -14, 14)
 
-# ---- Bosquecillo de pinos (-55, 45) ----
-label("Bosquecillo (pino T1)", -55, 45, 14)
-for i in range(14):
-    px, py = -55 + rng.uniform(-14, 14), 45 + rng.uniform(-12, 12)
-    if has_model("pine"):
-        model("pine", f"Pino_{i + 1}", px, py, (3, 3, rng.uniform(8, 11)))
-    else:
+# ---- Bosques (plano de Paola, 18 dic): densos pero se puede andar entre los árboles ----
+# Norte-oeste: pinar T1 (antes el bosquecillo). Sur-oeste: bosque mixto con claro en la grieta.
+# Entre las dos montañas: robledal T2. Separación mínima entre troncos: 5,5 m.
+if has_model("pine") or has_model("oak"):
+    n1 = forest("Pino_Bosque", [("pine", 3), ("oak", 1)], -148, -42, 17, 139, 5.5, (13, 20))
+    n2 = forest("Bosque_Sur", [("pine", 1), ("oak", 1)], 103, 175, -7, 150, 5.5, (12, 19),
+                clearings=[(120, 10, 15), (80, 120, 8)])
+    n3 = forest("Roble_Bosque", [("oak", 3), ("pine", 1)], -41, 33, -167, -86, 5.5, (12, 18))
+    unreal.log(f"Bosques: {n1} + {n2} + {n3} árboles")
+else:
+    for i in range(14):
+        px, py = -55 + rng.uniform(-14, 14), 45 + rng.uniform(-12, 12)
         shape("cylinder", f"Pino_{i + 1}_Tronco", px, py, (0.5, 0.5, 6))
         shape("cone", f"Pino_{i + 1}_Copa", px, py, (3, 3, 5), base_z=4)
+label("Bosque de pinos (T1)", -95, 78, 24)
+label("Bosque mixto", 140, 70, 24)
+label("Robledal (T2)", -4, -126, 22)
 
 # ---- Montaña baja (-90, -70): cobre, estaño y carbón ----
 mountain("Montana_Baja", -90, -70, (60, 60, 40))
