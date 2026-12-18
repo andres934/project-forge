@@ -559,6 +559,20 @@ void AForgeCharacter::UpdateWeaponHitbox()
 			Active = i;
 		}
 	}
+	if (Active < 0)
+	{
+		// Un tirón (fotograma muy largo) puede saltarse la ventana entera: si una ventana ya pasó sin haberse
+		// comprobado, se comprueba ahora con el barrido desde la posición anterior y el golpe no se pierde.
+		for (int32 i = Hits - 1; i > HitboxIndex; --i)
+		{
+			const float At = static_cast<float>(CurrentAttack.windup + i * CurrentAttack.hitInterval);
+			if (AttackElapsed > At + HitboxTrailSeconds)
+			{
+				Active = i;
+				break;
+			}
+		}
+	}
 	TArray<FVector> Points;
 	float Radius = 0.f;
 	GatherHitboxPoints(Points, Radius);
