@@ -3,6 +3,9 @@
 // Las reglas viven en forge::DefenseState (núcleo); aquí solo entrada, estados, efectos y métricas.
 #include "ForgeCharacter.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ForgeHUD.h"
@@ -182,6 +185,10 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 	{
 	case forge::DefenseResult::Hit:
 		ShowFloatingText(TextAt, FString::Printf(TEXT("-%.0f"), Out.hit.taken), FLinearColor(1.f, 0.2f, 0.2f), 1.8f);
+		if (Health > 0.0)
+		{
+			PlayHitReact(From->GetActorLocation());
+		}
 		break;
 	case forge::DefenseResult::Blocked:
 		ShowFloatingText(TextAt, FString::Printf(TEXT("BLOQUEO  -%.0f"), Out.hit.taken), FLinearColor(0.8f, 0.85f, 1.f), 1.6f);
@@ -310,4 +317,26 @@ void AForgeCharacter::ForgePatron(const FString& Patron)
 	{
 		It->AttackPattern = Patron.ToUpper();
 	}
+}
+
+void AForgeCharacter::PlayHitReact(const FVector& FromAttacker)
+{
+	// Solo si no está golpeando ni esquivando: la reacción no debe cortar una acción del jugador.
+	if (HitReactAnims.Num() == 0 || MoveState == EForgeMoveState::Attacking || MoveState == EForgeMoveState::Dodging)
+	{
+		return;
+	}
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!AnimInstance)
+	{
+		return;
+	}
+	// Orden: delante, detrás, izquierda, derecha (con menos de 4 se usa la primera).
+	const FVector Local = GetActorTransform().InverseTransformVectorNoScale((FromAttacker - GetActorLocation()).GetSafeNormal2D());
+	int32 Pick = 0;
+	if (HitReactAnims.Num() >= 4)
+	{
+		Pick = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? (Local.X >= 0.f ? 0 : 1) : (Local.Y < 0.f ? 2 : 3);
+	}
+	AnimInstance->PlaySlotAnimationAsDynamicMontage(HitReactAnims[Pick], TEXT("DefaultSlot"), 0.05f, 0.15f, 1.f);
 }

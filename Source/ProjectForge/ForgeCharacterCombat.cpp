@@ -6,6 +6,9 @@
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "ForgeHUD.h"
@@ -272,6 +275,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	CurrentAbility = Ability;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
+	HitboxIndex = -1;
 	bQueuedLight = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
@@ -365,14 +369,29 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 			GetCharacterMovement()->Velocity = FVector::ZeroVector;
 		}
 		++HitsDone;
-		PerformHitCheck();
+		if (!UsesWeaponHitbox())
+		{
+			PerformHitCheck();  // Áreas, ondas o sin maniquí: volumen fijo en el momento del impacto
+		}
 		if (MoveState != EForgeMoveState::Attacking)
 		{
 			return;  // El golpe acabó la acción (p. ej. el jugador murió)
 		}
 	}
-	const float Total = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval + CurrentAttack.recovery);
-	if (AttackElapsed >= Total)
+	if (UsesWeaponHitbox())
+	{
+		UpdateWeaponHitbox();
+		if (MoveState != EForgeMoveState::Attacking)
+		{
+			return;
+		}
+	}
+	const float LastHit = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval);
+	const float Total = LastHit + static_cast<float>(CurrentAttack.recovery);
+	// Golpe ya pulsado: sale tras una parte de la recuperación, al ritmo de los clics (las habilidades acaban enteras).
+	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits &&
+		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	if (AttackElapsed >= Total || bCancel)
 	{
 		const bool bChain = bQueuedLight;
 		CurrentAbility = nullptr;
@@ -465,6 +484,134 @@ void AForgeCharacter::PerformHitCheck()
 			Defense.consumeCounter();
 		}
 	}
+}
+
+bool AForgeCharacter::UsesWeaponHitbox() const
+{
+	if (!bWeaponHitboxes || CurrentAttack.arcDegrees > 0.0 || !GetMesh()->GetSkeletalMeshAsset())
+	{
+		return false;
+	}
+	if (CurrentAbility && CurrentAbility->behavior == forge::AbilityBehavior::Projectile)
+	{
+		return false;
+	}
+	return ActiveFamily != forge::WeaponFamily::Sword || (SwordBladeMesh && SwordBladeMesh->IsVisible());
+}
+
+void AForgeCharacter::GatherHitboxPoints(TArray<FVector>& Out, float& Radius) const
+{
+	Out.Reset();
+	if (ActiveFamily == forge::WeaponFamily::Sword)
+	{
+		// La hoja es un cubo de 100 cm escalado: se recorre de la guarda (-50) a la punta (+50) en su eje X.
+		const FTransform Blade = SwordBladeMesh->GetComponentTransform();
+		const int32 Samples = FMath::Max(2, SwordHitSamples);
+		for (int32 i = 0; i < Samples; ++i)
+		{
+			const float X = FMath::Lerp(-50.f, 50.f, static_cast<float>(i) / (Samples - 1));
+			Out.Add(Blade.TransformPosition(FVector(X, 0.f, 0.f)));
+		}
+		Radius = SwordHitRadius;
+		return;
+	}
+	for (const FName& Bone : GauntletHitBones)
+	{
+		if (GetMesh()->DoesSocketExist(Bone))
+		{
+			Out.Add(GetMesh()->GetSocketLocation(Bone));
+		}
+	}
+	Radius = GauntletHitRadius;
+}
+
+void AForgeCharacter::UpdateWeaponHitbox()
+{
+	// Ventana activa: [impacto - Lead, impacto + Trail] de alguno de los impactos de la acción.
+	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
+	int32 Active = -1;
+	for (int32 i = 0; i < Hits; ++i)
+	{
+		const float At = static_cast<float>(CurrentAttack.windup + i * CurrentAttack.hitInterval);
+		if (AttackElapsed >= At - HitboxLeadSeconds && AttackElapsed <= At + HitboxTrailSeconds)
+		{
+			Active = i;
+		}
+	}
+	TArray<FVector> Points;
+	float Radius = 0.f;
+	GatherHitboxPoints(Points, Radius);
+	if (Active < 0 || Points.Num() == 0)
+	{
+		HitboxPrevPoints = Points;
+		return;
+	}
+	if (Active != HitboxIndex)
+	{
+		// Nueva ventana: cada impacto puede golpear una vez a cada víctima.
+		HitboxIndex = Active;
+		HitboxVictims.Reset();
+		bHitboxCounter = Defense.counterReady();
+		if (HitboxPrevPoints.Num() != Points.Num())
+		{
+			HitboxPrevPoints = Points;
+		}
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeHitbox), false, this);
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	TArray<AActor*> NewVictims;
+	for (int32 p = 0; p < Points.Num(); ++p)
+	{
+		// Barrido del fotograma anterior al actual: un golpe rápido no atraviesa al enemigo sin tocarlo.
+		TArray<FHitResult> Found;
+		GetWorld()->SweepMultiByObjectType(Found, HitboxPrevPoints[p], Points[p], FQuat::Identity, Objects,
+			FCollisionShape::MakeSphere(Radius), Params);
+		for (const FHitResult& H : Found)
+		{
+			AActor* Actor = H.GetActor();
+			if (Actor && Cast<IForgeCombatant>(Actor) && !HitboxVictims.Contains(Actor))
+			{
+				HitboxVictims.Add(Actor);
+				NewVictims.AddUnique(Actor);
+			}
+		}
+		if (bDrawHitboxes)
+		{
+			DrawDebugSphere(GetWorld(), Points[p], Radius, 8, Found.Num() > 0 ? FColor::Red : FColor::Green, false, 0.6f);
+			DrawDebugLine(GetWorld(), HitboxPrevPoints[p], Points[p], FColor::Yellow, false, 0.6f);
+		}
+	}
+	HitboxPrevPoints = Points;
+
+	int32 Landed = 0;
+	for (AActor* Victim : NewVictims)
+	{
+		if (ApplyHitTo(Victim, CurrentAttack, GetActorForwardVector(), bHitboxCounter, false))
+		{
+			++Landed;
+		}
+		if (MoveState != EForgeMoveState::Attacking)
+		{
+			return;
+		}
+	}
+	if (Landed > 0)
+	{
+		LastHitKind = CurrentAttack.thrust ? 1 : 0;
+		if (bHitboxCounter && Defense.counterReady())
+		{
+			Defense.consumeCounter();
+		}
+	}
+}
+
+void AForgeCharacter::ForgeVerHitboxes(int32 Activo)
+{
+	bDrawHitboxes = Activo != 0;
 }
 
 bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Action, const FVector& Direction, bool bCounter, bool bFromProjectile)

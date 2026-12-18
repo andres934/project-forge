@@ -132,6 +132,17 @@ void AForgeCharacter::BeginPlay()
 	}
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
 	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
+	for (const FSoftObjectPath& Path : DodgeAnimPaths)
+	{
+		DodgeAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
+	}
+	for (const FSoftObjectPath& Path : HitReactAnimPaths)
+	{
+		if (UAnimSequence* Anim = Cast<UAnimSequence>(Path.TryLoad()))
+		{
+			HitReactAnims.Add(Anim);
+		}
+	}
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
 	Metrics.setSessionInfo("hito6", forge::profileName(ProgressionModel.config().profile));
 
@@ -590,7 +601,34 @@ void AForgeCharacter::StartDodge()
 	InvulnerableTime = Invulnerability;
 	MoveState = EForgeMoveState::Dodging;
 	Defense.startDodge(Invulnerability > 0.f, GetWeightClass());
-	if (!LockedTarget.IsValid())
+	// Sin fijar objetivo también se mantiene la guardia: la animación dice hacia dónde sale.
+	const bool bKeepFacing = bDodgeKeepsFacing || LockedTarget.IsValid();
+	GetCharacterMovement()->bOrientRotationToMovement = !bKeepFacing;
+	const FVector Local = GetActorTransform().InverseTransformVectorNoScale(Direction);
+	int32 DirIndex = 0;  // Delante
+	if (bKeepFacing)
+	{
+		if (FMath::Abs(Local.X) >= FMath::Abs(Local.Y))
+		{
+			DirIndex = Local.X >= 0.f ? 0 : 1;
+		}
+		else
+		{
+			DirIndex = Local.Y < 0.f ? 2 : 3;
+		}
+	}
+	if (DodgeAnims.IsValidIndex(DirIndex) && DodgeAnims[DirIndex])
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			// La animación dura lo que la esquiva; el desplazamiento lo pone el código, no la animación.
+			UAnimSequence* Anim = DodgeAnims[DirIndex];
+			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.05f, Duration), 0.5f, 3.f);
+			SetAnimRootMotionTranslationScale(0.f);
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), 0.04f, 0.12f, Rate);
+		}
+	}
+	if (!bKeepFacing)
 	{
 		SetActorRotation(Direction.Rotation());
 	}
@@ -601,6 +639,8 @@ void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 	DodgeTimeLeft -= DeltaSeconds;
 	if (DodgeTimeLeft <= 0.f)
 	{
+		SetAnimRootMotionTranslationScale(1.f);
+		GetCharacterMovement()->bOrientRotationToMovement = !LockedTarget.IsValid();
 		MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 		if (bDashStrikePending)
 		{
