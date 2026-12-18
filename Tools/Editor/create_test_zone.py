@@ -90,21 +90,107 @@ def _load_all(entries):
     return found
 
 
-REAL_MESHES = {role: _load_all(entries) for role, entries in zone_assets.MESHES.items()}
+TREE_DIR = "/Game/Local/Zona/Arboles"
+
+
+def as_static(mesh):
+    """Versión estática de un árbol esquelético de Megaplants (sin viento), para poder instanciarlo.
+
+    Se genera una vez con Geometry Script en Content/Local (no se sube) y se reutiliza. Si falla, se queda la
+    malla esquelética y el árbol se coloca como actor suelto (más caro, pero se ve igual).
+    """
+    if not isinstance(mesh, unreal.SkeletalMesh):
+        return mesh
+    path = f"{TREE_DIR}/SM_{mesh.get_name()}"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    try:
+        dyn = unreal.DynamicMesh()
+        _, ok = unreal.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
+            mesh, dyn, unreal.GeometryScriptCopyMeshFromAssetOptions(), unreal.GeometryScriptMeshReadLOD())
+        opts = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
+        opts.set_editor_property("enable_collision", False)  # La colisión la da el tronco invisible
+        opts.set_editor_property("enable_nanite", True)
+        static, ok2 = unreal.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn, path, opts)
+    except Exception as error:  # noqa: BLE001  API de Geometry Script ausente o distinta
+        unreal.log_warning(f"[zona] No puedo pasar {mesh.get_name()} a malla estática: {error}")
+        return mesh
+    if ok != unreal.GeometryScriptOutcomePins.SUCCESS or ok2 != unreal.GeometryScriptOutcomePins.SUCCESS or not static:
+        unreal.log_warning(f"[zona] No puedo pasar {mesh.get_name()} a malla estática")
+        return mesh
+    slots = []
+    for source in mesh.get_editor_property("materials"):
+        slot = unreal.StaticMaterial()
+        slot.set_editor_property("material_interface", source.material_interface)
+        slot.set_editor_property("material_slot_name", source.material_slot_name)
+        slots.append(slot)
+        base = source.material_interface.get_base_material() if source.material_interface else None
+        if base and not base.get_editor_property("used_with_instanced_static_meshes"):
+            base.set_editor_property("used_with_instanced_static_meshes", True)
+            unreal.EditorAssetLibrary.save_loaded_asset(base, False)
+    static.set_editor_property("static_materials", slots)
+    unreal.EditorAssetLibrary.save_loaded_asset(static, False)
+    unreal.log(f"[zona] Árbol estático creado: {path}")
+    return static
+
+
+REAL_MESHES = {role: [as_static(m) for m in _load_all(entries)] for role, entries in zone_assets.MESHES.items()}
 pick_rng = random.Random(11)  # Qué variante sale en cada sitio: siempre la misma
+
+# Decorado instanciado (árboles, hierba, rocas, losas): un actor por grupo en vez de miles de actores.
+_group_class = unreal.load_class(None, "/Script/ProjectForge.ForgeInstanceGroup")
+
+
+def _group(label, cull_m=0.0):
+    group = actors.spawn_actor_from_class(_group_class, unreal.Vector(0, 0, 0))
+    group.set_actor_label(PREFIX + label)
+    group.set_cull_distance(cull_m * M)
+    return group
+
+
+INSTANCES = _group("Instancias")
+GRASS_INSTANCES = _group("Instancias_Hierba", cull_m=90.0)  # La hierba lejana no se dibuja
+TRUNK_ROLES = ("pine", "oak")  # Llevan tronco invisible con colisión
+TRUNK_MESH = MESHES["cylinder"]
 
 
 def has_model(role):
     return bool(REAL_MESHES.get(role))
 
 
-def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True):
+def _fit(mesh, size, keep_ratio):
+    """Escala para que la malla ocupe size = (ancho, fondo, alto) en metros."""
+    extent = mesh.get_bounds().box_extent  # Mitad del tamaño, en cm
+    w, d, h = (max(1.0, extent.x * 2), max(1.0, extent.y * 2), max(1.0, extent.z * 2))
+    if keep_ratio:
+        k = size[2] * M / h
+        return unreal.Vector(k, k, k)
+    return unreal.Vector(size[0] * M / w, size[1] * M / d, size[2] * M / h)
+
+
+def instance(group, mesh, x, y, scale, base_z, yaw, collision, visible=True):
+    """Añade una instancia con la base de la malla a base_z metros (solo gira en el eje vertical)."""
+    bounds = mesh.get_bounds()
+    z = base_z * M - (bounds.origin.z - bounds.box_extent.z) * scale.z
+    transform = unreal.Transform(unreal.Vector(x * M, y * M, z), unreal.Rotator(0, 0, yaw), scale)
+    group.add_mesh_instance(mesh, transform, collision, visible)
+
+
+def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True, instanced=True, collision=True):
     """Coloca un modelo de terceros ajustado a size = (ancho, fondo, alto) en metros, con la base en base_z.
 
     keep_ratio: escala uniforme por la altura (árboles, casas); si no, se estira a la caja (montañas).
-    Acepta mallas estáticas y esqueléticas (los árboles de Megaplants son esqueléticos, para el viento).
+    instanced: se añade como instancia (barato) y no devuelve actor; si no, se crea un actor con la etiqueta.
+    Los árboles llevan además un tronco invisible con colisión, para no atravesarlos.
     """
     mesh = pick_rng.choice(REAL_MESHES[role])
+    yaw = pick_rng.uniform(0, 360) if yaw is None else yaw
+    if instanced and isinstance(mesh, unreal.StaticMesh):
+        group = GRASS_INSTANCES if role == "grass" else INSTANCES
+        instance(group, mesh, x, y, _fit(mesh, size, keep_ratio), base_z, yaw, collision)
+        if role in TRUNK_ROLES:
+            instance(INSTANCES, TRUNK_MESH, x, y, unreal.Vector(0.8, 0.8, size[2] * 0.6), base_z, 0, True, False)
+        return None
     location = unreal.Vector(x * M, y * M, 0)
     if isinstance(mesh, unreal.SkeletalMesh):
         actor = actors.spawn_actor_from_class(unreal.SkeletalMeshActor, location)
@@ -114,18 +200,13 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True):
         actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, location)
         actor.static_mesh_component.set_static_mesh(mesh)
     actor.set_actor_label(PREFIX + label)
-    extent = mesh.get_bounds().box_extent  # Mitad del tamaño, en cm
-    w, d, h = (max(1.0, extent.x * 2), max(1.0, extent.y * 2), max(1.0, extent.z * 2))
-    if keep_ratio:
-        k = size[2] * M / h
-        actor.set_actor_scale3d(unreal.Vector(k, k, k))
-    else:
-        actor.set_actor_scale3d(unreal.Vector(size[0] * M / w, size[1] * M / d, size[2] * M / h))
-    actor.set_actor_rotation(unreal.Rotator(0, 0, pick_rng.uniform(0, 360) if yaw is None else yaw), False)
+    actor.set_actor_scale3d(_fit(mesh, size, keep_ratio))
+    actor.set_actor_rotation(unreal.Rotator(0, 0, yaw), False)
     origin, ext = actor.get_actor_bounds(False)
     actor.add_actor_world_offset(unreal.Vector(0, 0, base_z * M - (origin.z - ext.z)), False, False)
-    if isinstance(mesh, unreal.SkeletalMesh):
-        # Los árboles esqueléticos no traen colisión fiable: tronco invisible para no atravesarlos.
+    actor.set_actor_enable_collision(collision)
+    if role in TRUNK_ROLES:
+        # Los árboles no traen colisión fiable: tronco invisible para no atravesarlos.
         trunk = shape("cylinder", label + "_Colision", x, y, (0.8, 0.8, size[2] * 0.6), base_z=base_z)
         trunk.set_actor_hidden_in_game(True)
         trunk.static_mesh_component.set_visibility(False)
@@ -146,8 +227,7 @@ def scatter(role, label, cx, cy, radius, count, height):
         px, py = cx + dist * math.cos(angle), cy + dist * math.sin(angle)
         if any(math.dist((px, py), (ax, ay)) < r for ax, ay, r in NO_GRASS):
             continue
-        actor = model(role, f"{label}_{i + 1}", px, py, (1, 1, height * pick_rng.uniform(0.7, 1.3)))
-        actor.set_actor_enable_collision(False)
+        model(role, f"{label}_{i + 1}", px, py, (1, 1, height * pick_rng.uniform(0.7, 1.3)), collision=False)
 
 
 def surface(role, actor, size_m):
@@ -271,7 +351,7 @@ def forest(name, role_weights, x0, x1, y0, y1, spacing, heights, clearings=()):
             if pick <= 0:
                 break
         tree = model(role, f"{name}_{i + 1}", px, py, (4, 4, pick_rng.uniform(*heights)))
-        if isinstance(tree, unreal.SkeletalMeshActor):
+        if isinstance(tree, unreal.SkeletalMeshActor):  # Solo si no se pudo pasar a malla estática
             # Sin animación propia: ahorra el coste de cientos de mallas esqueléticas.
             tree.skeletal_mesh_component.set_component_tick_enabled(False)
     return len(placed)
@@ -350,7 +430,7 @@ scatter("grass", "Hierba_Oeste", 60, 60, 40, 70, 0.5)
 def vein(name, x, y):
     """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
     if has_model("rock"):
-        return model("rock", f"Veta_{name}", x, y, (2, 2, 1.4))
+        return model("rock", f"Veta_{name}", x, y, (2, 2, 1.4), instanced=False)
     return shape("cube", f"Veta_{name}", x, y, (1.5, 1.5, 1.2))
 
 
@@ -364,9 +444,8 @@ def path_tiles(name, start, end):
     for i in range(steps + 1):
         t = i / steps
         px, py = start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t
-        tile = model("path_tile", f"{name}_{i + 1}", px, py, (3.5, 1.4, 0.12),
-                     yaw=yaw + pick_rng.uniform(-8, 8), keep_ratio=False)
-        tile.set_actor_enable_collision(False)
+        model("path_tile", f"{name}_{i + 1}", px, py, (3.5, 1.4, 0.12),
+              yaw=yaw + pick_rng.uniform(-8, 8), keep_ratio=False, collision=False)
 
 
 # ---- Pueblo (0, 0) ----
@@ -410,8 +489,6 @@ for i, (dx, dy) in enumerate([(-5, 5), (5, 5), (0, -5)]):
     dummy = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.TargetDummy"),
                                           unreal.Vector((45 + dx) * M, dy * M, 80))
     dummy.set_actor_label(PREFIX + f"Muneco_{i + 1}")
-shape("cube", "Muro_Escalada", 62, -14, (1, 8, 12))
-label("Muro de escalada", 62, -14, 14)
 
 # ---- Bosques (plano de Paola, 18 dic): densos pero se puede andar entre los árboles ----
 # Norte-oeste: pinar T1 (antes el bosquecillo). Sur-oeste: bosque mixto con claro en la grieta.
