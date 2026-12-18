@@ -386,8 +386,12 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 			return;
 		}
 	}
-	const float Total = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval + CurrentAttack.recovery);
-	if (AttackElapsed >= Total)
+	const float LastHit = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval);
+	const float Total = LastHit + static_cast<float>(CurrentAttack.recovery);
+	// Golpe ya pulsado: sale tras una parte de la recuperación, al ritmo de los clics (las habilidades acaban enteras).
+	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits &&
+		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	if (AttackElapsed >= Total || bCancel)
 	{
 		const bool bChain = bQueuedLight;
 		CurrentAbility = nullptr;

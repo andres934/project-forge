@@ -157,7 +157,10 @@ public:
 	// Peso del equipo de combate de prueba; cambia la clase (ligera < 8, media < 16, pesada).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float TestEquipmentWeight = 4.f;
 	// Animación de la esquiva por clase de peso: ligera (dash), media (rodada), pesada (salto corto). Vacía: locomoción.
+	// Animación de la esquiva según hacia dónde va respecto a donde mira: delante, atrás, izquierda, derecha.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> DodgeAnimPaths;
+	// La esquiva no gira al personaje: mantiene la guardia y sale hacia el lado pedido (se gira al terminar).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") bool bDodgeKeepsFacing = true;
 	// Reacción al recibir un golpe sin bloquear: delante, detrás, izquierda, derecha (se elige por la dirección).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") TArray<FSoftObjectPath> HitReactAnimPaths;
 
@@ -189,16 +192,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AssistRange = 350.f;  // Orientación suave sin fijar (2.9)
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitstopScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackTimeScale = 1.4f;  // >1 = golpes más pausados
+	// Fracción de la recuperación tras el último impacto que debe pasar antes de que salga el golpe ya pulsado:
+	// con clics rápidos el combo sigue su ritmo en vez de esperar a que acabe cada animación.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float ComboCancelFraction = 0.3f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
-	// Animaciones de puños propias (Tools/Editor/create_fist_anims.py, generadas en Content/Local): si están en el PC
-	// sustituyen a las de Epic del combo (por paso), del cargado, del contraataque y de las habilidades «id|ruta».
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> FistComboAnimPaths;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath FistChargedAnimPath;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath FistCounterAnimPath;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FString> FistAbilityAnims;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;
 	// Distancia a la que se planta el personaje al golpear, como fracción del alcance del golpe: con la espada
 	// pega desde más lejos que con los puños en vez de acercarse igual (avance y acercamientos se paran ahí).
@@ -316,7 +316,6 @@ private:
 
 	// Armas y habilidades (ForgeCharacterAbilities.cpp)
 	void SetupWeapons();
-	void LoadFistAnims();  // Sustituye las animaciones de Epic por las propias de puños que existan
 	void EquipFamily(forge::WeaponFamily Family);
 	void RefreshWeaponStats();
 	void CheckAffinityUnlocks(int32 LevelBefore, forge::WeaponFamily Family);

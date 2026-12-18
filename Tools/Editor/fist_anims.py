@@ -313,12 +313,55 @@ def rising_kick():
     ]}
 
 
+# ------------------------------------------------------------------ Esquivas (dash) por dirección
+
+
+def _dash(name, lean, pelvis, foot_l, foot_r, foot_l_rot, foot_r_rot, hands=None):
+    """Dash corto en guardia: impulso, deslizamiento agachado inclinado hacia donde va y vuelta a la guardia.
+    La cápsula la mueve el código (DashDistance en DashDuration); la animación se ajusta a esa duración."""
+    slide = {"pelvis_pos": pelvis, "pelvis_rot": lean[0], "spine_rot": lean[1], "head_rot": lean[2],
+             "foot_l": foot_l, "foot_r": foot_r, "foot_l_rot": foot_l_rot, "foot_r_rot": foot_r_rot}
+    if hands:
+        slide.update(hands)
+    push = {k: v for k, v in slide.items()}
+    push["pelvis_pos"] = V(pelvis[1] * 0.4, -pelvis[0] * 0.4, -10)
+    return {"name": name, "length": 0.40, "contact": 0.0, "keys": [
+        (0.0, GUARD),
+        (0.06, push),
+        (0.14, slide),
+        (0.26, dict(slide, pelvis_pos=V(pelvis[1] * 0.7, -pelvis[0] * 0.7, pelvis[2] + 3))),
+        (0.40, GUARD),
+    ]}
+
+
+def dash_forward():
+    return _dash("FA_EsquivaDelante", ((15, 22, 0), (-6, 14, 0), (-10, -28, 0)), V(8, 0, -20),
+                 V(30, -12, 8.2), V(-38, 15, 14), (5, 0, 0), (30, -35, 0),
+                 {"hand_l": V(30, -12, 150), "hand_r": V(24, 14, 152)})
+
+
+def dash_back():
+    return _dash("FA_EsquivaAtras", ((20, -6, 0), (-8, 4, 0), (-12, 0, 0)), V(-10, 0, -18),
+                 V(36, -12, 12), V(-22, 15, 8.2), (10, 25, 0), (40, 0, 0))
+
+
+def dash_left():
+    return _dash("FA_EsquivaIzquierda", ((10, 8, -16), (-4, 10, -10), (-6, -8, 14)), V(0, -12, -18),
+                 V(10, -30, 8.2), V(-8, 30, 14), (-20, 0, 0), (40, 0, -25))
+
+
+def dash_right():
+    return _dash("FA_EsquivaDerecha", ((28, 8, 16), (-10, 10, 10), (-18, -8, -14)), V(0, 12, -18),
+                 V(12, -26, 14), V(-10, 32, 8.2), (10, 0, 25), (60, 0, 0))
+
+
 def guard_idle():
     # Guardia quieta (de referencia para revisar la postura).
     return {"name": "FA_Guardia", "length": 1.0, "contact": 0.0, "keys": [(0.0, GUARD), (1.0, GUARD)]}
 
 
-ALL = [jab, cross_punch, hook, spin_kick, uppercut, charged_punch, palm_strike, ki_wave, barrage, storm, rising_kick]
+ALL = [jab, cross_punch, hook, spin_kick, uppercut, charged_punch, palm_strike, ki_wave, barrage, storm, rising_kick,
+       dash_forward, dash_back, dash_left, dash_right]
 
 
 def all_anims():
