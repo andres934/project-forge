@@ -194,35 +194,6 @@ def label(text, x, y, z=6.0):
     return actor
 
 
-rng = random.Random(7)  # Misma zona en cada ejecución
-
-# ---- Suelo general (lo crea create_test_map.py): hierba de Megascans si está importada ----
-# Zona de 8 × 8 casillas (18 dic, Paola): el suelo pasa de 400 a 356 m de lado, centrado.
-ZONE_SIZE_M = 356
-GRASS = procedural_ground("M_Suelo_Cesped", (0.16, 0.30, 0.07), (0.24, 0.36, 0.10), 14.0, 0.6)
-DIRT = procedural_ground("M_Suelo_Tierra", (0.26, 0.18, 0.11), (0.33, 0.25, 0.15), 6.0, 0.3)
-for actor in actors.get_all_level_actors():
-    if actor.get_actor_label() == "Suelo" and isinstance(actor, unreal.StaticMeshActor):
-        actor.set_actor_scale3d(unreal.Vector(ZONE_SIZE_M, ZONE_SIZE_M, 1))
-        actor.static_mesh_component.set_material(0, GRASS)
-        surface("ground", actor, ZONE_SIZE_M)  # Superficie de Megascans si algún día se apunta en zone_assets
-# Todo el pueblo (círculo de 50 m) con suelo de tierra; también el campamento de la pradera.
-village = shape("cylinder", "Suelo_Pueblo", 0, 0, (100, 100, 0.02), base_z=0.01)
-village.static_mesh_component.set_material(0, DIRT)
-village.set_actor_enable_collision(False)
-# Matas de hierba de Megascans en las zonas abiertas (si están importadas).
-scatter("grass", "Hierba_Campo", 45, 0, 22, 25, 0.5)
-scatter("grass", "Hierba_Pradera", 40, 100, 45, 90, 0.6)
-scatter("grass", "Hierba_Norte", -100, -10, 40, 70, 0.5)
-scatter("grass", "Hierba_Oeste", 60, 60, 40, 70, 0.5)
-
-def vein(name, x, y):
-    """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
-    if has_model("rock"):
-        return model("rock", f"Veta_{name}", x, y, (2, 2, 1.4))
-    return shape("cube", f"Veta_{name}", x, y, (1.5, 1.5, 1.2))
-
-
 def mountain(name, x, y, size):
     """Montaña de roca: pisos de rocas enormes que se estrechan hacia la cima (Megascans).
 
@@ -352,6 +323,35 @@ def procedural_ground(name, color_a, color_b, patch_m, grain_m):
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
+
+
+rng = random.Random(7)  # Misma zona en cada ejecución
+
+# ---- Suelo general (lo crea create_test_map.py): hierba de Megascans si está importada ----
+# Zona de 8 × 8 casillas (18 dic, Paola): el suelo pasa de 400 a 356 m de lado, centrado.
+ZONE_SIZE_M = 356
+GRASS = procedural_ground("M_Suelo_Cesped", (0.16, 0.30, 0.07), (0.24, 0.36, 0.10), 14.0, 0.6)
+DIRT = procedural_ground("M_Suelo_Tierra", (0.26, 0.18, 0.11), (0.33, 0.25, 0.15), 6.0, 0.3)
+for actor in actors.get_all_level_actors():
+    if actor.get_actor_label() == "Suelo" and isinstance(actor, unreal.StaticMeshActor):
+        actor.set_actor_scale3d(unreal.Vector(ZONE_SIZE_M, ZONE_SIZE_M, 1))
+        actor.static_mesh_component.set_material(0, GRASS)
+        surface("ground", actor, ZONE_SIZE_M)  # Superficie de Megascans si algún día se apunta en zone_assets
+# Todo el pueblo (círculo de 50 m) con suelo de tierra; también el campamento de la pradera.
+village = shape("cylinder", "Suelo_Pueblo", 0, 0, (100, 100, 0.02), base_z=0.01)
+village.static_mesh_component.set_material(0, DIRT)
+village.set_actor_enable_collision(False)
+# Matas de hierba de Megascans en las zonas abiertas (si están importadas).
+scatter("grass", "Hierba_Campo", 45, 0, 22, 25, 0.5)
+scatter("grass", "Hierba_Pradera", 40, 100, 45, 90, 0.6)
+scatter("grass", "Hierba_Norte", -100, -10, 40, 70, 0.5)
+scatter("grass", "Hierba_Oeste", 60, 60, 40, 70, 0.5)
+
+def vein(name, x, y):
+    """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
+    if has_model("rock"):
+        return model("rock", f"Veta_{name}", x, y, (2, 2, 1.4))
+    return shape("cube", f"Veta_{name}", x, y, (1.5, 1.5, 1.2))
 
 
 def path_tiles(name, start, end):
