@@ -121,6 +121,7 @@ public:
 	UFUNCTION(Exec) void ForgeMateriales(int32 Cantidad);
 	UFUNCTION(Exec) void ForgeBolsaTiempo(float Segundos);
 	UFUNCTION(Exec) void ForgeMazmorra(int32 Dentro);
+	UFUNCTION(Exec) void ForgeVerHitboxes(int32 Activo);  // Dibuja las hitboxes del arma durante los golpes
 	UFUNCTION(Exec) void ForgeJefe();
 	UFUNCTION(Exec) void ForgeReaparecer();
 	UFUNCTION(Exec) void ForgeFichas(int32 Fichas);
@@ -155,6 +156,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopInvulnerability = 0.15f;
 	// Peso del equipo de combate de prueba; cambia la clase (ligera < 8, media < 16, pesada).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float TestEquipmentWeight = 4.f;
+	// Animación de la esquiva por clase de peso: ligera (dash), media (rodada), pesada (salto corto). Vacía: locomoción.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> DodgeAnimPaths;
+	// Reacción al recibir un golpe sin bloquear: delante, detrás, izquierda, derecha (se elige por la dirección).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") TArray<FSoftObjectPath> HitReactAnimPaths;
 
 	// Escalada libre (6.2).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbSpeed = 160.f;
@@ -200,6 +205,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackSpacing = 0.75f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CounterDashDuration = 0.2f;  // s del dash hacia el enemigo  // cm del objetivo al acabar el acercamiento
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitHeight = 150.f;  // cm de media altura del volumen de golpe (alcanza enemigos lanzados al aire)
+	// Hitboxes del arma: los golpes de un objetivo conectan si el arma (puños/pies o la hoja) lo toca durante la
+	// ventana alrededor del momento del impacto. Las áreas (giros) y las ondas siguen con su volumen propio.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") bool bWeaponHitboxes = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float HitboxLeadSeconds = 0.12f;   // Antes del impacto
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float HitboxTrailSeconds = 0.10f;  // Después del impacto
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") TArray<FName> GauntletHitBones = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 18.f;  // cm alrededor de cada puño o pie
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float SwordHitRadius = 12.f;   // cm alrededor de la hoja
 
 	// Armas y habilidades (hito 6). Espada de prueba: piezas del núcleo (testBlades/testGrips) hasta la fabricación.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString StartWeapon = TEXT("guanteletes");
@@ -291,6 +305,9 @@ private:
 	void SetDashBraking(bool bDash);
 	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
+	bool UsesWeaponHitbox() const;
+	void GatherHitboxPoints(TArray<FVector>& Out, float& Radius) const;
+	void UpdateWeaponHitbox();
 	void StartHitstop(float Seconds, AActor* Other);
 	void UpdateHitstop();
 	void UpdateCameraShake(float DeltaSeconds);
@@ -390,6 +407,9 @@ private:
 	UPROPERTY() TObjectPtr<UAnimSequence> SwordChargedAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> SwordCounterAnim;
 	UPROPERTY() TMap<FString, TObjectPtr<UAnimSequence>> LoadedAbilityAnims;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> DodgeAnims;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> HitReactAnims;
+	void PlayHitReact(const FVector& FromAttacker);
 
 	forge::Progression ProgressionModel{forge::defaultProgressionConfig()};
 	forge::ExperienceConfig ExperienceSettings;
@@ -435,6 +455,12 @@ private:
 	const forge::AbilityDef* PendingDashAbility = nullptr;
 	TWeakObjectPtr<AActor> CounterTarget;  // Enemigo esquivado a la perfección: destino del acercamiento
 	int32 HitsDone = 0;  // Impactos ya resueltos de la acción en curso
+	// Ventana de hitbox en curso: índice del impacto, puntos del arma del fotograma anterior y víctimas ya golpeadas.
+	int32 HitboxIndex = -1;
+	TArray<FVector> HitboxPrevPoints;
+	TArray<TWeakObjectPtr<AActor>> HitboxVictims;
+	bool bHitboxCounter = false;
+	bool bDrawHitboxes = false;
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;
 	bool bQueuedLight = false;

@@ -1,15 +1,20 @@
 #include "ForgeEnemy.h"
 
 #include "AIController.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimSequence.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ForgeCharacter.h"
 #include "ForgeGameMode.h"
+#include "ForgeHandPose.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -77,6 +82,11 @@ AForgeEnemy::AForgeEnemy()
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCanEverAffectNavigation(false);
 	}
+	// La malla esquelética (maniquí, si está configurado) también cuelga de Visual para inclinarse y caer igual.
+	// El maniquí mira hacia +Y: se gira -90° para que mire hacia delante. Sin colisión: los golpes usan la cápsula.
+	GetMesh()->SetupAttachment(Visual);
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -128,6 +138,15 @@ void AForgeEnemy::BeginPlay()
 		Head->SetMaterial(0, BodyMaterial);
 		WeaponMaterial = UMaterialInstanceDynamic::Create(Base, this);
 		Weapon->SetMaterial(0, WeaponMaterial);
+	}
+	if (UseMannequin() && BodyMaterial)
+	{
+		// Todas las ranuras del maniquí con el mismo material de color: así el aviso (naranja, amarillo, rojo)
+		// se lee en todo el cuerpo igual que en el cilindro.
+		for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
+		{
+			GetMesh()->SetMaterial(Slot, BodyMaterial);
+		}
 	}
 	SetColor(BodyColor);
 }
@@ -254,6 +273,7 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	if (!Brain.alive())
 	{
 		UpdateDeath(DeltaSeconds);
+		UpdateAnimations();
 		UpdateVisuals(DeltaSeconds);
 		return;
 	}
@@ -288,6 +308,7 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	Steer(Command, Hero, DeltaSeconds);
 	Face(Command, Hero, DeltaSeconds);
 	LastMode = Command.mode;
+	UpdateAnimations();
 	UpdateVisuals(DeltaSeconds);
 }
 
@@ -465,6 +486,17 @@ void AForgeEnemy::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& Fr
 			Director->release(EnemyId);
 		}
 	}
+	if (!R.died && !R.staggered && !Brain.telegraphing() && HitReactAnims.Num() > 0)
+	{
+		// Reacción según de dónde viene el golpe; con 4 animaciones el orden es: delante, detrás, izquierda, derecha.
+		const int32 Count = HitReactAnims.Num();
+		int32 Pick = (AttackAnimCursor++) % Count;
+		if (Count >= 4)
+		{
+			Pick = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? (Local.X < 0.f ? 0 : 1) : (Local.Y < 0.f ? 3 : 2);
+		}
+		PlayAnim(HitReactAnims[Pick], 1.f, 0.05f);
+	}
 	if (R.died)
 	{
 		Die();
@@ -549,7 +581,10 @@ bool AForgeEnemy::IsHomeVisibleToPlayer() const
 void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 {
 	DeadTime += DeltaSeconds;
-	DeathLean = FMath::FInterpTo(DeathLean, 85.f, DeltaSeconds, 5.f);
+	if (!(bHasMannequin && DeathAnim))
+	{
+		DeathLean = FMath::FInterpTo(DeathLean, 85.f, DeltaSeconds, 5.f);  // Sin animación: cae de espaldas
+	}
 	if (DeadTime > 4.f && !IsHidden())
 	{
 		SetActorHiddenInGame(true);
@@ -580,9 +615,165 @@ void AForgeEnemy::Respawn()
 	DeathLean = 0.f;
 	Tilt = TiltVelocity = FVector2D::ZeroVector;
 	ArmPitch = -60.f;
+	bSwingStarted = false;
+	LastAnimMode = forge::EnemyMode::Idle;
+	if (bHasMannequin)
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			AnimInstance->StopSlotAnimation(0.f, TEXT("DefaultSlot"));
+		}
+	}
 }
 
 // ---------------------------------------------------------------- Aspecto
+
+bool AForgeEnemy::UseMannequin()
+{
+	USkeletalMesh* LoadedMesh = Cast<USkeletalMesh>(MeshPath.TryLoad());
+	if (!LoadedMesh)
+	{
+		GetMesh()->SetVisibility(false);
+		return false;
+	}
+	GetMesh()->SetSkeletalMesh(LoadedMesh);
+	if (UClass* Anim = AnimClassPath.TryLoadClass<UAnimInstance>())
+	{
+		GetMesh()->SetAnimInstanceClass(Anim);
+	}
+	GetMesh()->SetRelativeScale3D(FVector(MeshScale));
+	GetMesh()->SetVisibility(true);
+	Body->SetVisibility(false);
+	Head->SetVisibility(false);
+	bHasMannequin = true;
+	LoadAnimations();
+	FQuat GripRotation;
+	FVector GripLocation;
+	// El arma solo va en la mano si hay animaciones de ataque que la muevan; si no, el brazo procedural del
+	// hombro sigue haciendo el aviso (subir el arma y bajarla de golpe).
+	if (bWeaponInHand && LoadedAttackAnims.Num() > 0 && ForgeComputeHandGripPose(LoadedMesh, GripRotation, GripLocation))
+	{
+		// El arma en la mano: la mueve la animación, no el brazo procedural.
+		ArmPivot->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
+		ArmPivot->SetRelativeTransform(FTransform(GripRotation, GripLocation));
+		bWeaponOnHand = true;
+	}
+	else
+	{
+		// El arma sigue colgando del hombro: se sube a la altura del hombro del maniquí.
+		ArmPivot->SetRelativeLocation(FVector(10.f, 28.f, 145.f * MeshScale));
+	}
+	return true;
+}
+
+void AForgeEnemy::LoadAnimations()
+{
+	LoadedAttackAnims.Reset();
+	AttackAnimKinds.Reset();
+	AttackAnimContacts.Reset();
+	for (const FString& Entry : AttackAnims)
+	{
+		TArray<FString> Parts;
+		Entry.ParseIntoArray(Parts, TEXT("|"));
+		if (Parts.Num() < 2 || Parts[0].IsEmpty())
+		{
+			continue;
+		}
+		if (UAnimSequence* Anim = Cast<UAnimSequence>(FSoftObjectPath(Parts[1]).TryLoad()))
+		{
+			LoadedAttackAnims.Add(Anim);
+			AttackAnimKinds.Add(static_cast<char>(Parts[0][0]));
+			AttackAnimContacts.Add(Parts.Num() > 2 ? FMath::Clamp(FCString::Atof(*Parts[2]), 0.05f, 0.95f) : 0.4f);
+		}
+	}
+	HitReactAnims.Reset();
+	for (const FSoftObjectPath& Path : HitReactAnimPaths)
+	{
+		if (UAnimSequence* Anim = Cast<UAnimSequence>(Path.TryLoad()))
+		{
+			HitReactAnims.Add(Anim);
+		}
+	}
+	StunAnim = Cast<UAnimSequence>(StunAnimPath.TryLoad());
+	DeathAnim = Cast<UAnimSequence>(DeathAnimPath.TryLoad());
+}
+
+UAnimSequence* AForgeEnemy::PickAttackAnim(char Kind, float& OutContact) const
+{
+	// Va rotando entre las del mismo tipo; si no hay de ese tipo, sirve una normal.
+	for (const char Want : {Kind, 'N'})
+	{
+		TArray<int32> Matches;
+		for (int32 i = 0; i < LoadedAttackAnims.Num(); ++i)
+		{
+			if (AttackAnimKinds[i] == Want)
+			{
+				Matches.Add(i);
+			}
+		}
+		if (Matches.Num() > 0)
+		{
+			const int32 i = Matches[AttackAnimCursor % Matches.Num()];
+			OutContact = AttackAnimContacts[i];
+			return LoadedAttackAnims[i];
+		}
+	}
+	return nullptr;
+}
+
+void AForgeEnemy::PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn)
+{
+	if (!Anim || !bHasMannequin)
+	{
+		return;
+	}
+	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+	{
+		AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), BlendIn, 0.15f, FMath::Clamp(Rate, 0.2f, 3.f));
+	}
+}
+
+void AForgeEnemy::UpdateAnimations()
+{
+	if (!bHasMannequin)
+	{
+		return;
+	}
+	const forge::EnemyMode Mode = Brain.mode();
+	if (Brain.telegraphing())
+	{
+		if (!bSwingStarted)
+		{
+			// La preparación de la animación ocupa todo el aviso: el contacto llega cuando acaba.
+			bSwingStarted = true;
+			const char Kind = Brain.currentKind();
+			const float Total = Kind == 'R' ? FastTelegraph : (Kind == 'I' ? UnblockableTelegraph : NormalTelegraph);
+			const float Left = FMath::Max(0.05f, static_cast<float>(Brain.telegraphLeft()));
+			float Contact = 0.4f;
+			if (UAnimSequence* Anim = PickAttackAnim(Kind, Contact))
+			{
+				++AttackAnimCursor;
+				PlayAnim(Anim, Contact * Anim->GetPlayLength() / FMath::Min(Left, Total), 0.1f);
+			}
+		}
+	}
+	else
+	{
+		bSwingStarted = false;
+	}
+	if (Mode != LastAnimMode)
+	{
+		if (Mode == forge::EnemyMode::Staggered || Mode == forge::EnemyMode::Broken)
+		{
+			PlayAnim(StunAnim, 1.f);
+		}
+		else if (Mode == forge::EnemyMode::Dead)
+		{
+			PlayAnim(DeathAnim, 1.f, 0.05f);
+		}
+		LastAnimMode = Mode;
+	}
+}
 
 void AForgeEnemy::SetColor(const FLinearColor& Color)
 {
@@ -659,7 +850,10 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	{
 		ArmPitch = FMath::FInterpTo(ArmPitch, WantPitch, DeltaSeconds, ArmSpeed);
 	}
-	ArmPivot->SetRelativeRotation(FRotator(ArmPitch, 0.f, 0.f));
+	if (!bWeaponOnHand)
+	{
+		ArmPivot->SetRelativeRotation(FRotator(ArmPitch, 0.f, 0.f));
+	}
 	if (BodyMaterial)
 	{
 		BodyMaterial->SetVectorParameterValue(ColorParam, Color);

@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "ForgeHandPose.h"
 #include "ForgeProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -151,9 +152,12 @@ void AForgeCharacter::CheckAffinityUnlocks(int32 LevelBefore, forge::WeaponFamil
 
 UAnimSequence* AForgeCharacter::ComboAnimFor(int32 Step) const
 {
-	const TArray<TObjectPtr<UAnimSequence>>& List =
-		(ActiveFamily == forge::WeaponFamily::Sword && SwordComboAnims.Num() > 0) ? SwordComboAnims : ComboAnims;
-	return List.IsValidIndex(Step) ? List[Step].Get() : nullptr;
+	// Espada sin su animación importada: la del combo de puños del mismo paso.
+	if (ActiveFamily == forge::WeaponFamily::Sword && SwordComboAnims.IsValidIndex(Step) && SwordComboAnims[Step])
+	{
+		return SwordComboAnims[Step].Get();
+	}
+	return ComboAnims.IsValidIndex(Step) ? ComboAnims[Step].Get() : nullptr;
 }
 
 UAnimSequence* AForgeCharacter::ChargedAnimFor() const
@@ -214,26 +218,9 @@ void AForgeCharacter::AttachSwordVisual()
 
 	FQuat Rotation = FQuat::Identity;
 	FVector Location = FVector::ZeroVector;
-	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
-	const int32 HandIdx = Ref.FindBoneIndex(Hand);
-	const int32 IndexIdx = Ref.FindBoneIndex(TEXT("index_01_r"));
-	const int32 PinkyIdx = Ref.FindBoneIndex(TEXT("pinky_01_r"));
-	const int32 MiddleIdx = Ref.FindBoneIndex(TEXT("middle_01_r"));
-	if (bSwordAutoPose && HandIdx != INDEX_NONE && IndexIdx != INDEX_NONE && PinkyIdx != INDEX_NONE && MiddleIdx != INDEX_NONE)
+	if (bSwordAutoPose)
 	{
-		// Postura de referencia del esqueleto: los nudillos no cambian respecto a la mano aunque los dedos se cierren.
-		const FTransform HandT = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, HandIdx);
-		const FVector Index = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, IndexIdx).GetLocation();
-		const FVector Pinky = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, PinkyIdx).GetLocation();
-		const FVector Middle = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, MiddleIdx).GetLocation();
-		const FVector BladeDir = HandT.InverseTransformVectorNoScale((Index - Pinky).GetSafeNormal());
-		const FVector FingerDir = HandT.InverseTransformVectorNoScale((Middle - HandT.GetLocation()).GetSafeNormal());
-		Rotation = FRotationMatrix::MakeFromXY(BladeDir, FingerDir).ToQuat();
-		// El mango pasa por dentro del puño: entre la muñeca y los nudillos, algo más cerca de estos.
-		const FVector Knuckles = (Index + Pinky) * 0.5f;
-		Location = HandT.InverseTransformPosition(FMath::Lerp(HandT.GetLocation(), Knuckles, 0.6f));
-		// El mango empieza por debajo del meñique.
-		Location -= Rotation.RotateVector(FVector(FVector::Dist(Index, Pinky) * 0.9f + 4.f, 0.f, 0.f));
+		ForgeComputeHandGripPose(Asset, Rotation, Location);
 	}
 	// Ajuste fino configurable (ForgeEspadaPose) encima de la postura calculada.
 	const FQuat Final = Rotation * SwordRotation.Quaternion();

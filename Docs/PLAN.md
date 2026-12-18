@@ -25,6 +25,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 4 | Defenderse: bloqueo, bloqueo perfecto, parry, imparables; muñecos que atacan con aviso (patrón N/R/I) | Hecho (aprobado por Paola el 16 dic; bloqueo perfecto 0,15 s, esquiva perfecta 0,10 s; contraataque de guanteletes = dash + uppercut) |
 | 5 | Primer combate real: duelista y 4 saqueadores rasos con IA (fichas de ataque, persecución), muerte con bolsa recuperable, mazmorra de prueba (3 intentos, botón de salida) | Hecho (aprobado por Paola el 16 dic; daño: raso 29 = 4 golpes, duelista 56/38 = 2 golpes; 2 fichas de ataque) |
 | 6 | Espada modular y habilidades | Hecho (aprobado por Paola el 17 dic; espada hoja + empuñadura, catálogo de 1.6.1, 4 ranuras, puntos, pasivas, ímpetu y definitiva; alcance de espada ~1,7× los puños y el golpe se planta a la distancia del arma) |
+| 6b | Zona de pruebas vestida y animaciones conectadas: casas medievales por tipo, bosques densos transitables, montañas de roca, tierra en el pueblo y césped, zona de 8 × 8 casillas (356 m), hitboxes por arma, dash a 0,28 s, decorado instanciado | Hecho (aprobado por Paola el 18 dic; FPS estables con mallas fijas instanciadas; animaciones de Kwang descartadas) |
 | 7 | Progresión por uso en juego, guardado, builds para balance (revisar ritmo: en un combate de hito 5 con 2 muertes, Vitalidad 4, guanteletes 3 y Resistencia 3; Paola lo nota quizá rápido) | |
 | 8 | Plantel de enemigos | |
 | 9–11 | Recolección, fabricación, inventario y comercio | |
@@ -36,6 +37,13 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 
 Los assets de Epic (maniquí, animaciones de plantilla) **no se suben** al repositorio, que es público.
 Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
+
+Aspecto provisional de la zona de pruebas (17 dic, antes del arte del hito 15): Megascans y Megaplants de Fab
+(gratis), añadidos desde la cuenta de Paola y **sin subir** al repositorio (ver `.gitignore`). Las rutas se apuntan en
+`Tools/Editor/zone_assets.py` (`list_zone_assets.py` lista lo importado) y `create_test_zone.py` los usa si existen;
+si no, deja las formas grises. Los enemigos usan el maniquí teñido con su color, con los mismos colores de aviso.
+El mapa vestido con esos modelos **no se sube** (`Content/Maps/ZonaPruebas.umap` del repo sigue gris): al regenerarlo
+en el PC de Paola queda como cambio local.
 
 ## Decisiones de diseño de Paola para más adelante
 
@@ -59,3 +67,5 @@ Se copian desde la instalación de Unreal con `.\Tools\ImportEngineContent.ps1`.
 - Espada (hito 6): es una hoja de cubo gris en la mano y usa las animaciones de puñetazo del maniquí; faltan modelo y animaciones de espada (cortes, estocada, tajo cargado) y la postura de cada empuñadura (a dos manos, la mano izquierda en el mango).
 - Habilidades (hito 6): todas reutilizan animaciones del combo; las ondas son una esfera (ki) y una lámina plana (filo); faltan efectos y animaciones propias (Lluvia de puños, Remolino, Tormenta de mil golpes, Juicio del filo, posturas).
 - Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.
+- Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
+- Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.
