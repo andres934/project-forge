@@ -211,7 +211,8 @@ def uppercut():
         (0.21, {"pelvis_pos": V(20, 1, -15), "pelvis_rot": (10, 8, 2), "spine_rot": (-16, 16, 2), "head_rot": (8, -11, -3),
                 "clav_r": (10, 5), "hand_r": V(64, 8, 130), "hand_r_frame": 0.6, "elbow_r": V(-0.4, 0.3, -1),
                 "palm_r": V(-0.6, -0.3, 0.6), "foot_l": V(26, -12, 8.2), "foot_r": V(-6, 14, 11), "foot_r_rot": (22, -15, 0)}),
-        (hit, {"_snap": True, "extend_r": 1.0, "pelvis_pos": V(32, 0, -8), "pelvis_rot": (-12, 6, -4), "spine_rot": (-26, 16, -6),
+        # Uppercut: es un gancho de abajo arriba; el brazo se estira a medias, con el mismo ángulo que el gancho.
+        (hit, {"_snap": True, "extend_r": 0.5, "pelvis_pos": V(32, 0, -8), "pelvis_rot": (-12, 6, -4), "spine_rot": (-26, 16, -6),
                "head_rot": (38, -8, 0), "clav_r": (20, 10), "hand_r": V(84, 3, 158), "hand_r_frame": 1.0,
                "elbow_r": V(-0.2, 0.3, -1), "palm_r": V(-1, 0, 0.3), "knuckle_r": V(0.3, 0, 1),
                "foot_l": V(36, -12, 8.2), "foot_r": V(2, 14, 14), "foot_r_rot": (10, -30, 0)}),
