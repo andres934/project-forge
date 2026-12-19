@@ -104,7 +104,12 @@ void AForgeCharacter::BeginPlay()
 	if (USkeletalMesh* LoadedMesh = Cast<USkeletalMesh>(MeshPath.TryLoad()))
 	{
 		GetMesh()->SetSkeletalMesh(LoadedMesh);
-		if (UClass* Anim = AnimClassPath.TryLoadClass<UAnimInstance>())
+		UClass* Anim = ForgeAnimClassPath.IsValid() ? ForgeAnimClassPath.TryLoadClass<UAnimInstance>() : nullptr;
+		if (!Anim)
+		{
+			Anim = AnimClassPath.TryLoadClass<UAnimInstance>();
+		}
+		if (Anim)
 		{
 			GetMesh()->SetAnimInstanceClass(Anim);
 		}
@@ -131,6 +136,7 @@ void AForgeCharacter::BeginPlay()
 		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
 	}
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
+	ChargePoseAnim = Cast<UAnimSequence>(ChargePoseAnimPath.TryLoad());
 	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
 	for (const FSoftObjectPath& Path : DodgeAnimPaths)
 	{

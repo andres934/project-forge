@@ -51,13 +51,22 @@ def read_skeleton(mesh):
 
 
 def write_anim(skel, rig, anim):
-    fps = anim.get("fps", 30)
+    fps = anim.get("fps", 60)
     frames, tracks = fp.bake(rig, anim, fps)
     name = anim["name"]
     path = f"{OUT_DIR}/{name}"
+    seq = None
     if lib.does_asset_exist(path):
         seq = unreal.load_asset(path)
-    else:
+        # La frecuencia de muestreo del motor sale de AnimationSettings (DefaultEngine.ini) al crear el recurso y
+        # no se puede cambiar desde Python: si el recurso es de antes (30 fps), se borra y se crea de nuevo.
+        # Si no coincide con fps, el motor remuestrea y, con fotogramas impares, la compresión falla.
+        rate = seq.get_editor_property("platform_target_frame_rate").get_editor_property("default")
+        if rate.numerator != fps * rate.denominator:
+            log(f"{name}: recreada (estaba a {rate.numerator}/{rate.denominator} fps)")
+            lib.delete_asset(path)
+            seq = None
+    if seq is None:
         factory = unreal.AnimSequenceFactory()
         factory.set_editor_property("target_skeleton", skel)
         seq = tools.create_asset(name, OUT_DIR, unreal.AnimSequence, factory)

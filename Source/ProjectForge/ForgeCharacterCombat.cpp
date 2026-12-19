@@ -58,6 +58,26 @@ float AForgeCharacter::GetChargeFraction() const
 	return FMath::Max(0.01f, static_cast<float>(forge::chargeFraction(Moveset.charge, AttackHeldTime)));
 }
 
+bool AForgeCharacter::GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const
+{
+	OutAnim = nullptr;
+	OutTime = 0.f;
+	// Solo con guanteletes (la espada no tiene pose propia todavía) y mientras se puede cargar: andando o quieto.
+	if (!ChargePoseAnim || ActiveFamily != forge::WeaponFamily::Gauntlets || !bAttackHeld ||
+		AttackHeldTime < Moveset.charge.minHold)
+	{
+		return false;
+	}
+	if (MoveState != EForgeMoveState::Walking && MoveState != EForgeMoveState::Sprinting &&
+		MoveState != EForgeMoveState::Exhausted)
+	{
+		return false;
+	}
+	OutAnim = ChargePoseAnim;
+	OutTime = static_cast<float>(forge::chargeFraction(Moveset.charge, AttackHeldTime)) * ChargePoseAnim->GetPlayLength();
+	return true;
+}
+
 // ---------------------------------------------------------------- Entrada
 
 void AForgeCharacter::AttackPressed()
@@ -276,6 +296,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	AttackElapsed = 0.f;
 	HitsDone = 0;
 	HitboxIndex = -1;
+	HitboxPending.Reset();
 	bQueuedLight = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
@@ -538,6 +559,20 @@ void AForgeCharacter::UpdateWeaponHitbox()
 			Active = i;
 		}
 	}
+	if (Active < 0)
+	{
+		// Un tirón (fotograma muy largo) puede saltarse la ventana entera: si una ventana ya pasó sin haberse
+		// comprobado, se comprueba ahora con el barrido desde la posición anterior y el golpe no se pierde.
+		for (int32 i = Hits - 1; i > HitboxIndex; --i)
+		{
+			const float At = static_cast<float>(CurrentAttack.windup + i * CurrentAttack.hitInterval);
+			if (AttackElapsed > At + HitboxTrailSeconds)
+			{
+				Active = i;
+				break;
+			}
+		}
+	}
 	TArray<FVector> Points;
 	float Radius = 0.f;
 	GatherHitboxPoints(Points, Radius);
@@ -548,6 +583,24 @@ void AForgeCharacter::UpdateWeaponHitbox()
 	}
 	if (Active != HitboxIndex)
 	{
+		// Ráfagas con ventanas solapadas: lo que quedaba pendiente de la ventana anterior se aplica ya.
+		if (HitboxPending.Num() > 0)
+		{
+			TArray<AActor*> Due;
+			for (const TWeakObjectPtr<AActor>& Victim : HitboxPending)
+			{
+				if (Victim.IsValid())
+				{
+					Due.Add(Victim.Get());
+				}
+			}
+			HitboxPending.Reset();
+			ApplyHitboxVictims(Due);
+			if (MoveState != EForgeMoveState::Attacking)
+			{
+				return;
+			}
+		}
 		// Nueva ventana: cada impacto puede golpear una vez a cada víctima.
 		HitboxIndex = Active;
 		HitboxVictims.Reset();
@@ -587,8 +640,31 @@ void AForgeCharacter::UpdateWeaponHitbox()
 	}
 	HitboxPrevPoints = Points;
 
+	// Fotograma de impacto: lo tocado antes espera a él (el brazo llega estirado y la micro-pausa se nota).
+	const float ImpactAt = static_cast<float>(CurrentAttack.windup + Active * CurrentAttack.hitInterval);
+	if (bHitOnContactFrame && AttackElapsed < ImpactAt)
+	{
+		for (AActor* Victim : NewVictims)
+		{
+			HitboxPending.AddUnique(Victim);
+		}
+		return;
+	}
+	for (const TWeakObjectPtr<AActor>& Victim : HitboxPending)
+	{
+		if (Victim.IsValid())
+		{
+			NewVictims.AddUnique(Victim.Get());
+		}
+	}
+	HitboxPending.Reset();
+	ApplyHitboxVictims(NewVictims);
+}
+
+void AForgeCharacter::ApplyHitboxVictims(const TArray<AActor*>& Victims)
+{
 	int32 Landed = 0;
-	for (AActor* Victim : NewVictims)
+	for (AActor* Victim : Victims)
 	{
 		if (ApplyHitTo(Victim, CurrentAttack, GetActorForwardVector(), bHitboxCounter, false))
 		{

@@ -22,7 +22,7 @@ LINKS = ["pelvis", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "
 
 # Distancia al enemigo (centro a centro) por animación: 0.75 × alcance del golpe (mínimo 110 cm).
 ENEMY = {"FA_Jab": 120, "FA_Directo": 127.5, "FA_Gancho": 127.5, "FA_PatadaGiratoria": 157.5, "FA_Uppercut": 142.5,
-         "FA_PunetazoCargado": 142.5, "FA_GolpePalma": 135, "FA_OndaKi": 0, "FA_LluviaPunos": 135,
+         "FA_PunetazoCargado": 142.5, "FA_CargaPose": 142.5, "FA_GolpePalma": 135, "FA_OndaKi": 0, "FA_LluviaPunos": 135,
          "FA_TormentaGolpes": 0, "FA_PatadaAscendente": 135}
 HIT_BONES = ("hand_l", "hand_r", "foot_l", "foot_r")
 HIT_RADIUS = 18.0
@@ -80,10 +80,14 @@ def draw_pose(d, ox, oy, view, comp, skel, enemy, red):
         d.ellipse([x - r, y - r, x + r, y + r], outline=(0, 160, 0) if not red else (230, 0, 0))
 
 
-def render(rig, anim, out_dir, columns=10):
+def render(rig, anim, out_dir, columns=10, times=None, labels=None, suffix=""):
+    """Una columna por instante; con times se eligen los instantes y con labels el rótulo de cada columna."""
     skel = rig.s
-    times = [anim["length"] * i / (columns - 1) for i in range(columns)]
-    if anim["contact"] > 0:
+    if times:
+        columns = len(times)
+    else:
+        times = [anim["length"] * i / (columns - 1) for i in range(columns)]
+    if anim["contact"] > 0 and anim["contact"] not in times:
         best = min(range(columns), key=lambda i: abs(times[i] - anim["contact"]))
         times[best] = anim["contact"]
     img = Image.new("RGB", (CELL * columns, CELL * 3 + 18), (255, 255, 255))
@@ -94,14 +98,30 @@ def render(rig, anim, out_dir, columns=10):
     for c, t in enumerate(times):
         comp = fp.solve(rig, fp.sample(anim["keys"], t))
         red = abs(t - anim["contact"]) < 1e-6 and anim["contact"] > 0
-        d.text((c * CELL + 4, 14), "%.2f" % t, fill=(200, 0, 0) if red else (0, 0, 0))
+        label = labels[c] if labels else "%.2f" % t
+        d.text((c * CELL + 4, 14), label, fill=(200, 0, 0) if red else (0, 0, 0))
         for v in range(3):
             draw_pose(d, c * CELL, 18 + v * CELL, v, comp, skel, enemy, red)
         if red:
             reach = [(b, round(comp[b][0][1], 1), round(-comp[b][0][0], 1), round(comp[b][0][2], 1)) for b in HIT_BONES]
-    path = os.path.join(out_dir, anim["name"] + ".png")
+    path = os.path.join(out_dir, anim["name"] + suffix + ".png")
     img.save(path)
     return path, reach
+
+
+def render_charge(rig, out_dir):
+    """Maqueta del puñetazo cargado: la pose al 0, 25, 50, 75 y 100 % de carga y la descarga fotograma a fotograma."""
+    pose = fist_anims.charge_pose()
+    fracs = [0.0, 0.25, 0.5, 0.75, 1.0]
+    a, _ = render(rig, pose, out_dir, times=fracs, labels=["carga %d %%" % (f * 100) for f in fracs], suffix="_maqueta")
+    hit = fist_anims.charged_punch()
+    c = hit["contact"]
+    times = [0.0, 0.025, 0.05, 0.075, 0.095, c, c + 0.035, c + 0.12, fist_anims.T(0.30), fist_anims.T(0.40), hit["length"]]
+    labels = ["%.3f s" % t for t in times]
+    labels[0] = "suelta 0.000 s"
+    labels[5] = "IMPACTO %.3f s" % c
+    b, reach = render(rig, hit, out_dir, times=times, labels=labels, suffix="_maqueta")
+    return [a, b], reach
 
 
 def main():
@@ -110,6 +130,9 @@ def main():
     out_dir = sys.argv[2]
     os.makedirs(out_dir, exist_ok=True)
     only = sys.argv[3] if len(sys.argv) > 3 else None
+    if only == "maqueta_carga":
+        print(render_charge(rig, out_dir))
+        return
     for anim in fist_anims.all_anims():
         if only and only not in anim["name"]:
             continue
