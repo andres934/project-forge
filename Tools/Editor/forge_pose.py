@@ -253,6 +253,9 @@ DEFAULTS = {
     "palm_l": V(0, 1, 0), "palm_r": V(0, -1, 0),                # Hacia dónde mira la palma
     "knuckle_l": None, "knuckle_r": None,                        # Hacia dónde apuntan los nudillos (None: recto con el antebrazo)
     "fist_l": 1.0, "fist_r": 1.0,                                # Cierre de la mano: 0 abierta, 1 puño
+    # Estirar el brazo hacia el punto pedido: 0 = la mano va donde se pide, 1 = la mano se aleja del hombro en esa
+    # dirección hasta dejar el codo recto (golpes rectos); valores intermedios lo estiran a medias (gancho).
+    "extend_l": 0.0, "extend_r": 0.0,
     # Pies: posición del tobillo; marco 0 = suelo (personaje), 1 = pelvis (pierna en el aire).
     "foot_l": V(12, -13, 8.2), "foot_r": V(-14, 15, 8.2),
     "foot_l_frame": 0.0, "foot_r_frame": 0.0,
@@ -333,6 +336,14 @@ def solve(rig, prm):
             palm = map_frame(p["palm_" + side], "spine_05", w, True)
             kn = p["knuckle_" + side]
             kn = map_frame(kn, "spine_05", w, True) if kn is not None else None
+            ext = p["extend_" + side]
+            if ext > 0.0:
+                limb = rig.limbs["arm_" + side]
+                full = limb["lu"] + limb["ll"]
+                to = sub(target, pos[n])
+                d = length(to)
+                if d < full:
+                    target = add(pos[n], mul(norm(to), d + (full - d) * min(1.0, ext)))
             _solve_arm(rig, side, pos[n], target, pole, palm, kn, fixed)
             C.pop(n)
             pos.pop(n)
@@ -381,7 +392,7 @@ def _two_bone(limb, root, target, pole):
     """Codo o rodilla: direcciones del primer y segundo hueso y bisagra deseada."""
     a, b = limb["lu"], limb["ll"]
     to = sub(target, root)
-    d = min(length(to), (a + b) * 0.995)
+    d = min(length(to), (a + b) * 0.9992)  # Casi recto del todo: los golpes estirados llegan con el codo recto
     d = max(d, abs(a - b) + 1.0)
     dirv = norm(to)
     n = norm(sub(pole, mul(dirv, dot(pole, dirv))), fallback=norm(cross(dirv, (1, 0, 0))))
@@ -460,28 +471,41 @@ def _lerp_value(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def _catmull(p0, p1, p2, p3, t):
+def _hermite(p0, p1, p2, p3, t, stop_start=False, snap_end=False):
+    """Tramo p1→p2 con tangentes de Catmull-Rom (velocidad continua).
+
+    stop_start: el tramo sale de p1 parado (golpe que se frena en seco al contactar).
+    snap_end: el tramo llega a p2 a toda velocidad (acelera hacia el impacto en vez de frenar antes)."""
     if p1 is None or p2 is None:
         return p2 if t >= 0.5 else p1
     p0 = p1 if p0 is None else p0
     p3 = p2 if p3 is None else p3
-    if isinstance(p1, (int, float)):
-        t2, t3 = t * t, t * t * t
-        return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-    return tuple(_catmull(a, b, c, d, t) for a, b, c, d in zip(p0, p1, p2, p3))
+    if not isinstance(p1, (int, float)):
+        return tuple(_hermite(a, b, c, d, t, stop_start, snap_end) for a, b, c, d in zip(p0, p1, p2, p3))
+    m1 = 0.0 if stop_start else 0.5 * (p2 - p0)
+    m2 = 1.8 * (p2 - p1) if snap_end else 0.5 * (p3 - p1)
+    t2, t3 = t * t, t * t * t
+    return ((2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2)
+
+
+def _catmull(p0, p1, p2, p3, t):
+    return _hermite(p0, p1, p2, p3, t)
 
 
 def sample(keys, time):
     """keys: lista de (tiempo, {parámetro: valor}); cada clave hereda lo no indicado de la anterior.
 
-    Interpola con Catmull-Rom (velocidad continua). Una clave con «_hold» la mantiene sin suavizar hacia la
-    siguiente (golpes secos)."""
+    Interpola con Catmull-Rom (velocidad continua). Marcas de una clave (no se heredan):
+      «_snap»: clave de impacto; se llega a ella acelerando y se sale frenada en seco (sensación de golpe).
+      «_linear»: el tramo que sale de ella es lineal."""
     full = []
+    flags = []
     cur = dict(DEFAULTS)
     for t, k in keys:
         cur = dict(cur)
-        cur.update(k)
+        cur.update({n: v for n, v in k.items() if not n.startswith("_")})
         full.append((t, cur))
+        flags.append({n: v for n, v in k.items() if n.startswith("_")})
     if time <= full[0][0]:
         return dict(full[0][1])
     if time >= full[-1][0]:
@@ -492,17 +516,19 @@ def sample(keys, time):
     u = (time - t0) / max(1e-6, t1 - t0)
     k0 = full[i - 1][1] if i > 0 else k1
     k3 = full[i + 2][1] if i + 2 < len(full) else k2
+    linear = flags[i].get("_linear", False)
+    stop = flags[i].get("_snap", False)
+    snap = flags[i + 1].get("_snap", False)
     out = {}
-    linear = k1.get("_linear", False)
     for name in DEFAULTS:
         if linear:
             out[name] = _lerp_value(k1[name], k2[name], u)
         else:
-            out[name] = _catmull(k0[name], k1[name], k2[name], k3[name], u)
+            out[name] = _hermite(k0[name], k1[name], k2[name], k3[name], u, stop, snap)
     return out
 
 
-def bake(rig, anim, fps=30):
+def bake(rig, anim, fps=60):
     """Devuelve (número de fotogramas, {hueso: [(pos, rot) por fotograma]}) en espacio local."""
     frames = max(1, int(round(anim["length"] * fps)))
     tracks = {n: [] for n in rig.s.names}

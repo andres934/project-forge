@@ -68,6 +68,9 @@ public:
 	forge::WeightClass GetWeightClass() const;
 	FString GetMoveStateName() const;
 	float GetChargeFraction() const;
+	// Pose de carga (puñetazo cargado): animación y tiempo en ella (= fracción de carga) mientras se mantiene el botón.
+	// Devuelve false si ahora no toca mostrarla. La aplica UForgeAnimInstance encima de la locomoción.
+	bool GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const;
 	bool IsPanelVisible() const { return bPanelVisible; }
 	AActor* GetLastHitTarget() const { return LastHitTarget.Get(); }
 	const forge::MetricsLog& GetMetrics() const { return Metrics; }
@@ -198,6 +201,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
+	// Pose mientras se carga (guanteletes): su tiempo, de 0 a 1 s, es la fracción de carga.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargePoseAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath CounterAnimPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float GapCloseStopDistance = 110.f;
 	// Distancia a la que se planta el personaje al golpear, como fracción del alcance del golpe: con la espada
@@ -210,6 +215,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") bool bWeaponHitboxes = true;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float HitboxLeadSeconds = 0.12f;   // Antes del impacto
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float HitboxTrailSeconds = 0.10f;  // Después del impacto
+	// Si el puño toca al enemigo antes del fotograma de impacto, el golpe (micro-pausa, sacudida y daño) se aplica
+	// al llegar a ese fotograma, con el brazo estirado: si no, la pausa cae a mitad del recorrido y no se siente.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") bool bHitOnContactFrame = true;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") TArray<FName> GauntletHitBones = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 18.f;  // cm alrededor de cada puño o pie
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja
@@ -263,6 +271,9 @@ public:
 	// Malla del maniquí (rutas que deja Tools/ImportEngineContent.ps1). Vacías: se ve un cilindro gris.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath AnimClassPath;
+	// Copia del Animation Blueprint con UForgeAnimInstance de padre (Tools/Editor/create_forge_abp.py): permite poses
+	// sobre la locomoción (la de carga). Si no existe en este PC se usa AnimClassPath.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath ForgeAnimClassPath;
 
 protected:
 	virtual void BeginPlay() override;
@@ -308,6 +319,7 @@ private:
 	bool UsesWeaponHitbox() const;
 	void GatherHitboxPoints(TArray<FVector>& Out, float& Radius) const;
 	void UpdateWeaponHitbox();
+	void ApplyHitboxVictims(const TArray<AActor*>& Victims);
 	void StartHitstop(float Seconds, AActor* Other);
 	void UpdateHitstop();
 	void UpdateCameraShake(float DeltaSeconds);
@@ -401,6 +413,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> MenuResetAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
+	UPROPERTY() TObjectPtr<UAnimSequence> ChargePoseAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> CounterAnim;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SwordComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> SwordChargedAnim;
@@ -458,6 +471,7 @@ private:
 	int32 HitboxIndex = -1;
 	TArray<FVector> HitboxPrevPoints;
 	TArray<TWeakObjectPtr<AActor>> HitboxVictims;
+	TArray<TWeakObjectPtr<AActor>> HitboxPending;  // Tocados antes del fotograma de impacto (bHitOnContactFrame)
 	bool bHitboxCounter = false;
 	bool bDrawHitboxes = false;
 	bool bAttackHeld = false;
