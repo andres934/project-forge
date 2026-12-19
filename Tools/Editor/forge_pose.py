@@ -253,6 +253,9 @@ DEFAULTS = {
     "palm_l": V(0, 1, 0), "palm_r": V(0, -1, 0),                # Hacia dónde mira la palma
     "knuckle_l": None, "knuckle_r": None,                        # Hacia dónde apuntan los nudillos (None: recto con el antebrazo)
     "fist_l": 1.0, "fist_r": 1.0,                                # Cierre de la mano: 0 abierta, 1 puño
+    # Estirar el brazo hacia el punto pedido: 0 = la mano va donde se pide, 1 = la mano se aleja del hombro en esa
+    # dirección hasta dejar el codo recto (golpes rectos); valores intermedios lo estiran a medias (gancho).
+    "extend_l": 0.0, "extend_r": 0.0,
     # Pies: posición del tobillo; marco 0 = suelo (personaje), 1 = pelvis (pierna en el aire).
     "foot_l": V(12, -13, 8.2), "foot_r": V(-14, 15, 8.2),
     "foot_l_frame": 0.0, "foot_r_frame": 0.0,
@@ -333,6 +336,14 @@ def solve(rig, prm):
             palm = map_frame(p["palm_" + side], "spine_05", w, True)
             kn = p["knuckle_" + side]
             kn = map_frame(kn, "spine_05", w, True) if kn is not None else None
+            ext = p["extend_" + side]
+            if ext > 0.0:
+                limb = rig.limbs["arm_" + side]
+                full = limb["lu"] + limb["ll"]
+                to = sub(target, pos[n])
+                d = length(to)
+                if d < full:
+                    target = add(pos[n], mul(norm(to), d + (full - d) * min(1.0, ext)))
             _solve_arm(rig, side, pos[n], target, pole, palm, kn, fixed)
             C.pop(n)
             pos.pop(n)

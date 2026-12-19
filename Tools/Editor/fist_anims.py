@@ -64,11 +64,11 @@ def jab():
         (0.08, {"pelvis_pos": V(5, 0, -8), "pelvis_rot": (25, 1, 0), "spine_rot": (-2, 12, 0), "head_rot": (-24, -10, 0),
                 "clav_l": (8, 1), "hand_l": V(46, -7, 150), "hand_l_frame": 0.5, "elbow_l": V(-0.05, -0.8, -0.8),
                 "palm_l": V(0, 0.6, -0.7), "foot_l": V(20, -12, 11)}),
-        (hit, {"_snap": True, "pelvis_pos": V(10, 0, -8), "pelvis_rot": (30, 3, 0), "spine_rot": (4, 10, 0),
+        (hit, {"_snap": True, "extend_l": 1.0, "pelvis_pos": V(10, 0, -8), "pelvis_rot": (30, 3, 0), "spine_rot": (4, 10, 0),
                "head_rot": (-34, -8, 0), "clav_l": (16, 2), "hand_l": V(68, -3, 146), "hand_l_frame": 1.0,
                "elbow_l": V(0, -1, -0.4), "palm_l": V(0, 0, -1), "foot_l": V(24, -12, 8.2), "foot_r": V(-13, 14, 8.2)}),
         (hit + 0.033, {"hand_l": V(70, -3, 145.5), "pelvis_pos": V(11, 0, -8.5), "spine_rot": (5, 11, 0)}),
-        (hit + 0.075, {"hand_l": V(60, -4, 147), "clav_l": (12, 1), "pelvis_pos": V(9, 0, -8)}),
+        (hit + 0.075, {"extend_l": 0.0, "hand_l": V(60, -4, 147), "clav_l": (12, 1), "pelvis_pos": V(9, 0, -8)}),
         (T(0.17), {"pelvis_pos": V(6, 0, -7.5), "pelvis_rot": (26, 1, 0), "spine_rot": (-2, 9, 0), "head_rot": (-24, -7, 0),
                    "clav_l": (8, 0), "hand_l": V(46, -7, 149), "hand_l_frame": 0.5, "elbow_l": V(-0.05, -0.7, -0.8),
                    "palm_l": V(0, 0.6, -0.7), "foot_l": V(20, -12, 8.2), "foot_r": V(-14, 14, 8.2)}),
@@ -88,12 +88,12 @@ def cross_punch():
         (0.075, {"pelvis_pos": V(4, 0, -8), "pelvis_rot": (8, 2, 0), "spine_rot": (-16, 11, 0), "head_rot": (10, -10, 0),
                  "clav_r": (8, 1), "hand_r": V(44, 9, 150), "hand_r_frame": 0.5, "elbow_r": V(-0.05, 0.8, -0.8),
                  "palm_r": V(0, -0.6, -0.7), "foot_r": V(-14, 14, 10), "foot_r_rot": (22, -12, 0)}),
-        (hit, {"_snap": True, "pelvis_pos": V(9, 0, -9), "pelvis_rot": (-14, 4, 0), "spine_rot": (-26, 12, 0),
+        (hit, {"_snap": True, "extend_r": 1.0, "pelvis_pos": V(9, 0, -9), "pelvis_rot": (-14, 4, 0), "spine_rot": (-26, 12, 0),
                "head_rot": (36, -10, 0), "clav_r": (18, 2), "hand_r": V(74, 3, 147), "hand_r_frame": 1.0,
                "elbow_r": V(0, 1, -0.4), "palm_r": V(0, 0, -1), "hand_l": V(26, -6, 152),
                "foot_r": V(-12, 13, 13), "foot_r_rot": (5, -28, 0), "foot_l": V(16, -12, 8.2)}),
         (hit + 0.033, {"hand_r": V(76, 3, 146.5), "pelvis_pos": V(10, 0, -9.5), "pelvis_rot": (-16, 4, 0)}),
-        (hit + 0.08, {"hand_r": V(66, 4, 148), "clav_r": (14, 1), "pelvis_rot": (-10, 3, 0)}),
+        (hit + 0.08, {"extend_r": 0.0, "hand_r": V(66, 4, 148), "clav_r": (14, 1), "pelvis_rot": (-10, 3, 0)}),
         (T(0.18), {"pelvis_pos": V(6, 0, -8), "pelvis_rot": (2, 2, 0), "spine_rot": (-18, 10, 0), "head_rot": (14, -8, 0),
                    "clav_r": (9, 1), "hand_r": V(46, 8, 150), "hand_r_frame": 0.5, "elbow_r": V(-0.05, 0.7, -0.8),
                    "palm_r": V(0, -0.6, -0.7), "foot_r": V(-14, 14, 11), "foot_r_rot": (20, -15, 0)}),
@@ -118,12 +118,13 @@ def hook():
         (0.15, {"pelvis_pos": V(8, 0, -9), "pelvis_rot": (20, 4, 0), "spine_rot": (4, 12, 0), "head_rot": (-22, -10, 0),
                 "clav_l": (10, 6), "hand_l": V(56, -22, 150), "hand_l_frame": 0.6, "elbow_l": V(-0.1, -1, 0.6),
                 "palm_l": V(0, 0.1, -1), "foot_l_rot": (15, 0, 0), "foot_r": V(-15, 14, 9), "foot_r_rot": (45, -6, 0)}),
-        (hit, {"_snap": True, "pelvis_pos": V(15, 0, -10), "pelvis_rot": (34, 5, 0), "spine_rot": (22, 14, 4),
+        # Gancho: por su estilo no queda recto; el brazo solo se estira a medias para que el puño llegue más lejos.
+        (hit, {"_snap": True, "extend_l": 0.5, "pelvis_pos": V(15, 0, -10), "pelvis_rot": (34, 5, 0), "spine_rot": (22, 14, 4),
                "head_rot": (-50, -14, 0), "clav_l": (16, 8), "hand_l": V(71, 2, 150), "hand_l_frame": 1.0,
                "elbow_l": V(0.1, -1, 0.6), "palm_l": V(0, 0, -1), "foot_l_rot": (30, 0, 0), "foot_r": V(-14, 14, 10),
                "foot_r_rot": (50, -12, 0)}),
         (hit + 0.035, {"hand_l": V(68, 8, 150), "pelvis_rot": (37, 4, 0), "spine_rot": (24, 12, 4)}),
-        (hit + 0.08, {"hand_l": V(58, 14, 150), "pelvis_rot": (40, 3, 0), "spine_rot": (26, 8, 4), "head_rot": (-56, -8, 0)}),
+        (hit + 0.08, {"extend_l": 0.0, "hand_l": V(58, 14, 150), "pelvis_rot": (40, 3, 0), "spine_rot": (26, 8, 4), "head_rot": (-56, -8, 0)}),
         (T(0.24), {"pelvis_pos": V(8, 0, -8), "pelvis_rot": (32, 2, 0), "spine_rot": (12, 8, 2), "head_rot": (-36, -7, 0),
                    "clav_l": (8, 3), "hand_l": V(44, -2, 152), "hand_l_frame": 0.5, "elbow_l": V(-0.1, -0.8, -0.2)}),
         (T(0.30), {"pelvis_pos": V(3, 0, -7), "pelvis_rot": (22, 1, 0), "spine_rot": (-4, 8, 0), "head_rot": (-16, -6, 0),
@@ -210,12 +211,12 @@ def uppercut():
         (0.21, {"pelvis_pos": V(20, 1, -15), "pelvis_rot": (10, 8, 2), "spine_rot": (-16, 16, 2), "head_rot": (8, -11, -3),
                 "clav_r": (10, 5), "hand_r": V(64, 8, 130), "hand_r_frame": 0.6, "elbow_r": V(-0.4, 0.3, -1),
                 "palm_r": V(-0.6, -0.3, 0.6), "foot_l": V(26, -12, 8.2), "foot_r": V(-6, 14, 11), "foot_r_rot": (22, -15, 0)}),
-        (hit, {"_snap": True, "pelvis_pos": V(32, 0, -8), "pelvis_rot": (-12, 6, -4), "spine_rot": (-26, 16, -6),
+        (hit, {"_snap": True, "extend_r": 1.0, "pelvis_pos": V(32, 0, -8), "pelvis_rot": (-12, 6, -4), "spine_rot": (-26, 16, -6),
                "head_rot": (38, -8, 0), "clav_r": (20, 10), "hand_r": V(84, 3, 158), "hand_r_frame": 1.0,
                "elbow_r": V(-0.2, 0.3, -1), "palm_r": V(-1, 0, 0.3), "knuckle_r": V(0.3, 0, 1),
                "foot_l": V(36, -12, 8.2), "foot_r": V(2, 14, 14), "foot_r_rot": (10, -30, 0)}),
         (hit + 0.035, {"hand_r": V(83, 3, 163), "spine_rot": (-27, 13, -6), "pelvis_pos": V(33, 0, -7)}),
-        (hit + 0.08, {"hand_r": V(78, 4, 168), "spine_rot": (-26, 8, -6), "head_rot": (38, -2, 0)}),
+        (hit + 0.08, {"extend_r": 0.0, "hand_r": V(78, 4, 168), "spine_rot": (-26, 8, -6), "head_rot": (38, -2, 0)}),
         (T(0.33), {"pelvis_pos": V(18, 0, -8), "pelvis_rot": (2, 3, -2), "spine_rot": (-18, 8, -3), "head_rot": (16, -4, 0),
                    "clav_r": (10, 4), "hand_r": V(52, 8, 160), "hand_r_frame": 0.5, "elbow_r": V(-0.3, 0.6, -1),
                    "knuckle_r": None, "palm_r": V(-0.4, -0.6, 0.2), "foot_l": V(26, -12, 8.2)}),
@@ -325,14 +326,14 @@ def palm_strike():
         (0.24, {"pelvis_pos": V(12, 0, -16), "pelvis_rot": (12, 3, 0), "spine_rot": (-10, 9, 0), "head_rot": (0, -5, 0),
                 "clav_r": (10, 0), "hand_r": V(40, 8, 122), "hand_r_frame": 0.5, "elbow_r": V(-0.5, 0.6, -0.4),
                 "palm_r": V(0.6, -0.6, 0.3), "fist_r": 0.1, "hand_l": V(20, -12, 124), "foot_l": V(28, -15, 9)}),
-        (hit, {"_snap": True, "pelvis_pos": V(26, 0, -15), "pelvis_rot": (-15, 6, 0), "spine_rot": (-22, 14, 0),
+        (hit, {"_snap": True, "extend_r": 1.0, "pelvis_pos": V(26, 0, -15), "pelvis_rot": (-15, 6, 0), "spine_rot": (-22, 14, 0),
                "head_rot": (35, -6, 0), "clav_r": (20, 0), "hand_r": V(82, 0, 134), "hand_r_frame": 1.0,
                "elbow_r": V(0, 1, -0.5), "palm_r": V(1, 0, 0), "knuckle_r": V(0, 0, 1), "fist_r": 0.0,
                "hand_l": V(0, -16, 108), "elbow_l": V(-1, -0.3, -0.3), "palm_l": V(0, 1, 0.6),
                "foot_l": V(36, -16, 8.2), "foot_r": V(-4, 16, 8.2), "foot_r_rot": (20, 0, 0)}),
         (hit + 0.035, {"hand_r": V(85, 0, 134), "pelvis_pos": V(28, 0, -15.5)}),
         (hit + 0.12, {"hand_r": V(76, 0, 134)}),
-        (T(0.38), {"pelvis_pos": V(16, 0, -12), "pelvis_rot": (0, 3, 0), "spine_rot": (-15, 11, 0), "head_rot": (14, -6, 0),
+        (T(0.38), {"extend_r": 0.0, "pelvis_pos": V(16, 0, -12), "pelvis_rot": (0, 3, 0), "spine_rot": (-15, 11, 0), "head_rot": (14, -6, 0),
                    "clav_r": (10, 0), "hand_r": V(52, 6, 142), "hand_r_frame": 0.5, "elbow_r": V(-0.3, 0.8, -0.6),
                    "palm_r": V(0.4, -0.7, 0), "knuckle_r": None, "fist_r": 0.6, "hand_l": V(20, -12, 132),
                    "foot_l": V(26, -14, 8.2)}),
@@ -361,14 +362,14 @@ def ki_wave():
                      hand_l=V(34, -2, 124), hand_r=V(30, 12, 122), hand_l_frame=0.5, hand_r_frame=0.5,
                      elbow_l=V(-0.3, -0.8, -0.8), elbow_r=V(-0.5, 0.8, -0.6), palm_l=V(0.6, 0.6, 0), palm_r=V(0.6, -0.6, 0),
                      clav_l=(13, 0), clav_r=(8, 0), foot_l=V(25, -14, 8.2))),
-        (hit, dict(both, _snap=True, pelvis_pos=V(16, 0, -14), pelvis_rot=(0, 4, 0), spine_rot=(0, 8, 0),
+        (hit, dict(both, _snap=True, extend_l=1.0, extend_r=1.0, pelvis_pos=V(16, 0, -14), pelvis_rot=(0, 4, 0), spine_rot=(0, 8, 0),
                    head_rot=(0, -6, 0), hand_l=V(64, -5, 134), hand_r=V(64, 5, 134), hand_l_frame=1.0, hand_r_frame=1.0,
                    elbow_l=V(0, -1, -0.6), elbow_r=V(0, 1, -0.6),
                    palm_l=V(1, 0, 0), palm_r=V(1, 0, 0), knuckle_l=V(0, -0.4, 1), knuckle_r=V(0, 0.4, 1),
                    clav_l=(16, 0), clav_r=(16, 0), foot_l=V(30, -14, 8.2), foot_r=V(-12, 16, 8.2))),
         (hit + 0.035, dict(both, hand_l=V(66, -5, 134), hand_r=V(66, 5, 134), pelvis_pos=V(17, 0, -14.5))),
         (hit + 0.12, dict(both, hand_l=V(62, -6, 136), hand_r=V(62, 6, 136))),
-        (T(0.32), {"pelvis_pos": V(12, 0, -11), "pelvis_rot": (8, 2, 0), "spine_rot": (-4, 8, 0), "head_rot": (-4, -6, 0),
+        (T(0.32), {"extend_l": 0.0, "extend_r": 0.0, "pelvis_pos": V(12, 0, -11), "pelvis_rot": (8, 2, 0), "spine_rot": (-4, 8, 0), "head_rot": (-4, -6, 0),
                    "hand_l": V(44, -8, 144), "hand_r": V(42, 9, 144), "hand_l_frame": 0.5, "hand_r_frame": 0.5,
                    "fist_l": 0.5, "fist_r": 0.5, "knuckle_l": None, "knuckle_r": None,
                    "palm_l": V(0.4, 0.7, 0), "palm_r": V(0.4, -0.7, 0), "clav_l": (8, 0), "clav_r": (8, 0)}),
@@ -398,7 +399,7 @@ def _flurry(name, windup, hits, interval, recovery, spin=0.0, reach=80.0):
         twist = 10 if left else -10
         h, o = ("l", "r") if left else ("r", "l")
         side = -1 if left else 1
-        k = {"_snap": True, "pelvis_pos": V(18, 0, -12), "pelvis_rot": (yaw + twist, 6, 0), "spine_rot": (twist - 8, 16, 0),
+        k = {"_snap": True, "extend_" + h: 1.0, "extend_" + o: 0.0, "pelvis_pos": V(18, 0, -12), "pelvis_rot": (yaw + twist, 6, 0), "spine_rot": (twist - 8, 16, 0),
              "head_rot": (-twist - 12, -8, 0),
              "hand_" + h: V(reach, side * 3, 144 + (i % 3) * 3), "hand_%s_frame" % h: 0.0 if spin else 1.0,
              "palm_" + h: V(0, 0, -1), "elbow_" + h: V(0, side, -0.4), "clav_" + h: (14, 2),
@@ -417,6 +418,7 @@ def _flurry(name, windup, hits, interval, recovery, spin=0.0, reach=80.0):
             mid_turn = spin * ((i + 0.5) / max(1, hits - 1))
             nh, nside = o, -side
             keys.append((t + step * 0.5, {
+                "extend_l": 0.0, "extend_r": 0.0,
                 "pelvis_rot": (20 + mid_turn, 6, 0), "spine_rot": (-8, 16, 0), "head_rot": (-12, -8, 0),
                 "hand_" + h: V(reach * 0.55, side * 8, 148), "hand_%s_frame" % h: 0.0 if spin else 0.5,
                 "palm_" + h: V(0, -side * 0.6, -0.7), "clav_" + h: (6, 1),
@@ -427,7 +429,7 @@ def _flurry(name, windup, hits, interval, recovery, spin=0.0, reach=80.0):
     last = first + (hits - 1) * step
     keys.append((last + 0.035, {}))  # Rebote: el último golpe se mantiene un instante
     keys.append((last + T(recovery) * 0.6,
-                 {"pelvis_pos": V(4, 0, -8), "pelvis_rot": (end_yaw, 0, 0), "spine_rot": (-8, 8, 0), "head_rot": (-12, -6, 0),
+                 {"extend_l": 0.0, "extend_r": 0.0, "pelvis_pos": V(4, 0, -8), "pelvis_rot": (end_yaw, 0, 0), "spine_rot": (-8, 8, 0), "head_rot": (-12, -6, 0),
                   "hand_l": GUARD["hand_l"], "hand_r": GUARD["hand_r"], "hand_l_frame": 0.0, "hand_r_frame": 0.0,
                   "palm_l": GUARD["palm_l"], "palm_r": GUARD["palm_r"], "elbow_l": GUARD["elbow_l"],
                   "elbow_r": GUARD["elbow_r"], "clav_l": (0, 0), "clav_r": (0, 0),
@@ -531,5 +533,22 @@ ALL = [jab, cross_punch, hook, spin_kick, uppercut, charge_pose, charged_punch, 
        dash_forward, dash_back, dash_left, dash_right]
 
 
+FPS = 60
+
+
+def _snap_to_frames(anim):
+    """Las claves de impacto que caen entre dos fotogramas pasan al fotograma anterior: así, cuando el motor mezcla
+    los dos fotogramas en el instante del golpe, el brazo ya está en la pose de impacto (estirado)."""
+    keys = []
+    for t, k in anim["keys"]:
+        if k.get("_snap"):
+            f = t * FPS
+            if abs(f - round(f)) > 1e-4:
+                t = int(f) / FPS
+        keys.append((t, k))
+    anim["keys"] = keys
+    return anim
+
+
 def all_anims():
-    return [f() for f in ALL]
+    return [_snap_to_frames(f()) for f in ALL]
