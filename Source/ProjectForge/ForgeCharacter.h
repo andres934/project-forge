@@ -250,7 +250,7 @@ public:
 	// Pasos del combo (movimiento raíz): las piernas de la animación encima del ajuste de pies, y cuánto más cerca
 	// (cm) que la distancia del arma pueden llevar los pasos antes de cortar el avance.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") bool bAttackStepLegs = true;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackStepOverlap = 35.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackStepOverlap = 0.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float ChannelLoopFirstContact = 0.1f;
 
 	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.

@@ -368,6 +368,15 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
 	SetAnimRootMotionTranslationScale(1.f);
+	if (bAttackRootMotion && Faced)
+	{
+		// Los pasos solo avanzan lo que falta hasta la distancia del arma: si ya está cerca, el paso se acorta
+		// (o se queda en el sitio) en vez de meterse encima del enemigo.
+		const float Room = FVector::Dist2D(Faced->GetActorLocation(), GetActorLocation()) - StopDistance;
+		const float Steps = static_cast<float>(Anim->ExtractRootMotionFromRange(0.0, Anim->GetPlayLength(),
+			FAnimExtractContext()).GetTranslation().Size2D());
+		SetAnimRootMotionTranslationScale(Steps > 1.f ? FMath::Clamp(Room / Steps, 0.f, 1.f) : 1.f);
+	}
 	HoldAttackSpacing();
 
 	if (Anim)
