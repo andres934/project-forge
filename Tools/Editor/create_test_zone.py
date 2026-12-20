@@ -308,7 +308,7 @@ def label(text, x, y, z=6.0):
     return actor
 
 
-def mountain(name, x, y, size):
+def mountain(name, x, y, size, foot_rocks=True):
     """Montaña de roca: pisos de rocas enormes que se estrechan hacia la cima (Megascans).
 
     Un cono invisible da la colisión de la ladera (para andar y escalar); las rocas, con su propia colisión,
@@ -338,8 +338,8 @@ def mountain(name, x, y, size):
                   base_z=base, keep_ratio=False)
     model("mountain", f"{name}_Cima", x, y, (radius * 0.3, radius * 0.3, height * 0.22), base_z=height * 0.82,
           keep_ratio=False)
-    # Rocas sueltas al pie.
-    for i in range(14):
+    # Rocas sueltas al pie (no en las montañas del cerco, que quedan detrás del muro).
+    for i in range(14 if foot_rocks else 0):
         angle = pick_rng.uniform(0, 2 * math.pi)
         dist = radius * pick_rng.uniform(1.0, 1.25)
         if has_model("rock"):
@@ -621,110 +621,92 @@ shape("cube", "Grieta_Anomalia", *RIFT, (1, 6, 9), yaw=20)
 label("Grieta de anomalia (mazmorra)", *RIFT, 12)
 
 
-# ---- Colinas que cierran la zona (20 dic, Paola): sin fronteras infinitas ----
-def hill_mesh():
-    """Malla de colina propia: una cúpula suave generada con Geometry Script (Content/Local, no se sube).
+# ---- Cerco de montañas que cierra la zona (20 dic, Paola): sin fronteras infinitas ----
+# Primera fila: acantilados de Megascans con la cara hacia el pueblo, uno junto a otro y solapados.
+# Detrás, montañas de roca como las de dentro (mountain()), que tapan la espalda abierta de los acantilados
+# y dan siluetas de picos desde lejos. Sin acantilados importados, solo quedan las montañas de roca.
+def cliff_face_yaw(mesh):
+    """Hacia dónde mira la cara del acantilado, en grados en el espacio de la malla.
 
-    Perfil z = (1 - r²)^0,7 girado alrededor del eje vertical (1 m de ancho; se escala al colocarla), convexa, así que su
-    colisión simple (envolvente convexa) coincide con la superficie. Si Geometry Script falla, se usa una
-    copia de la esfera básica del motor con la misma hierba (se ve más redonda, pero cierra igual).
+    Primero zone_assets.CLIFF_FACE_YAW (si se apuntó a mano). Si no, se calcula: los acantilados son fachadas
+    abiertas por detrás, así que la suma de las normales de sus triángulos (por área) apunta hacia fuera de la cara.
     """
-    path = "/Game/Local/Zona/SM_Colina"
-    if unreal.EditorAssetLibrary.does_asset_exist(path):
-        return unreal.load_asset(path)
-    hill_mat = procedural_ground("M_Colina_Cesped", (0.15, 0.28, 0.07), (0.22, 0.33, 0.09), 9.0, 0.6, two_sided=True)
-    static = None
+    name = mesh.get_name()
+    if name in zone_assets.CLIFF_FACE_YAW:
+        return zone_assets.CLIFF_FACE_YAW[name]
     try:
         dyn = unreal.DynamicMesh()
-        profile = [unreal.Vector2D(50.0 * (1 - k / 16), 50.0 * (1 - (1 - k / 16) ** 2) ** 0.7) for k in range(17)]
-        unreal.GeometryScript_Primitives.append_revolve_path(
-            dyn, unreal.GeometryScriptPrimitiveOptions(), unreal.Transform(), profile,
-            unreal.GeometryScriptRevolveOptions(), 48, False)
-        opts = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
-        opts.set_editor_property("enable_collision", True)
-        static, ok = unreal.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn, path, opts)
-        if ok != unreal.GeometryScriptOutcomePins.SUCCESS:
-            static = None
-        else:
-            collision = unreal.GeometryScriptCollisionFromMeshOptions()
-            collision.set_editor_property("method", unreal.GeometryScriptCollisionGenerationMethod.CONVEX_HULLS)
-            collision.set_editor_property("max_convex_hulls_per_mesh", 1)
-            unreal.GeometryScript_Collision.set_static_mesh_collision_from_mesh(dyn, static, collision)
-    except Exception as error:  # noqa: BLE001  API de Geometry Script ausente o distinta
-        unreal.log_warning(f"[zona] No puedo generar la colina con Geometry Script: {error}")
-        static = None
-    if not static:
-        if unreal.EditorAssetLibrary.does_asset_exist(path):
-            unreal.EditorAssetLibrary.delete_asset(path)
-        static = unreal.EditorAssetLibrary.duplicate_asset("/Engine/BasicShapes/Sphere", path)
-    static.set_material(0, hill_mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(static, False)
-    unreal.log(f"[zona] Colina creada: {path}")
-    return static
+        unreal.GeometryScript_AssetUtils.copy_mesh_from_static_mesh(
+            mesh, dyn, unreal.GeometryScriptCopyMeshFromAssetOptions(), unreal.GeometryScriptMeshReadLOD())
+        total = unreal.GeometryScript_MeshQueries.get_num_triangle_ids(dyn)
+        nx = ny = 0.0
+        for tid in range(0, total, max(1, total // 4000)):  # Unos 4 000 triángulos de muestra bastan
+            result = unreal.GeometryScript_MeshQueries.get_triangle_positions(dyn, tid)
+            vertices = [v for v in result if isinstance(v, unreal.Vector)]  # El orden de salida varía
+            if len(vertices) != 3:
+                continue
+            a, b, c = vertices
+            ux, uy, uz = b.x - a.x, b.y - a.y, b.z - a.z
+            vx, vy, vz = c.x - a.x, c.y - a.y, c.z - a.z
+            nx += uy * vz - uz * vy
+            ny += uz * vx - ux * vz
+        yaw = math.degrees(math.atan2(ny, nx))
+        unreal.log(f"[zona] Cara del acantilado {name}: {yaw:.0f}° (apúntalo en CLIFF_FACE_YAW si no acierta)")
+        return yaw
+    except Exception as error:  # noqa: BLE001  API de Geometry Script distinta
+        unreal.log_warning(f"[zona] No puedo calcular la cara de {name} ({error}); uso 0°")
+        return 0.0
 
 
-HILLS = _group("Colinas")
-HILL = hill_mesh()
+def place_cliff(name, mesh, face_yaw, px, py, inward, height):
+    """Acantilado con la cara hacia `inward` (radianes) y el centro de su caja en (px, py). Devuelve su ancho (m)."""
+    bounds = mesh.get_bounds()
+    k = height * M / max(1.0, bounds.box_extent.z * 2)
+    yaw = math.degrees(inward) - face_yaw
+    a = math.radians(yaw)
+    # El pivote de la malla no está en el centro de su caja: se corrige para que el centro caiga en (px, py).
+    ox, oy = bounds.origin.x * k, bounds.origin.y * k
+    cx, cy = px * M - (ox * math.cos(a) - oy * math.sin(a)), py * M - (ox * math.sin(a) + oy * math.cos(a))
+    z = -3.0 * M - (bounds.origin.z - bounds.box_extent.z) * k  # Hundido 3 m: sin huecos con el suelo
+    INSTANCES.add_mesh_instance(mesh, unreal.Transform(unreal.Vector(cx, cy, z), unreal.Rotator(0, 0, yaw),
+                                                       unreal.Vector(k, k, k)), True, True)
+    f = math.radians(face_yaw + 90)  # Dirección a lo largo de la cara, en el espacio de la malla
+    return 2 * (abs(bounds.box_extent.x * math.cos(f)) + abs(bounds.box_extent.y * math.sin(f))) * k / M
 
 
-def hill(name, x, y, radius, height, dressed):
-    """Una colina con su base hundida 1 m; dressed: rocas y árboles en la ladera que mira a la zona."""
-    stretch = pick_rng.uniform(0.75, 1.0)  # Algo alargada a lo largo del borde
-    yaw = math.degrees(math.atan2(y, x)) + 90 + pick_rng.uniform(-20, 20)
-    instance(HILLS, HILL, x, y, _fit(HILL, (radius * 2, radius * 2 * stretch, height + 1), False), -1.0, yaw, True)
-    if not dressed:
-        return
-
-    def surface_z(px, py):
-        """Altura de la colina en (px, py), para apoyar rocas y árboles en la ladera."""
-        a = math.radians(yaw)
-        lx, ly = (px - x) * math.cos(a) + (py - y) * math.sin(a), -(px - x) * math.sin(a) + (py - y) * math.cos(a)
-        d2 = (lx / radius) ** 2 + (ly / (radius * stretch)) ** 2
-        return -1.0 + (height + 1) * max(0.0, 1 - d2) ** 0.7
-
-    inward = math.atan2(-y, -x)  # Hacia el pueblo
-    for i in range(pick_rng.randint(1, 2)):
-        if not has_model("rock"):
-            break
-        ang = inward + pick_rng.uniform(-0.9, 0.9)
-        dist = radius * pick_rng.uniform(0.35, 0.7)
-        px, py = x + math.cos(ang) * dist, y + math.sin(ang) * dist
-        size = pick_rng.uniform(4, 8)
-        model("rock", f"{name}_Roca_{i + 1}", px, py, (size, size * 0.8, size * 0.6),
-              base_z=surface_z(px, py) - size * 0.2, keep_ratio=False)
-    roles = [(r, w) for r, w in [("ash", 2), ("pine", 2), ("oak", 1)] if has_model(r)]
-    if roles:
-        for i in range(pick_rng.randint(2, 5)):
-            ang = inward + pick_rng.uniform(-1.3, 1.3)
-            dist = radius * pick_rng.uniform(0.15, 0.75)
-            px, py = x + math.cos(ang) * dist, y + math.sin(ang) * dist
-            model(_pick_role(roles), f"{name}_Arbol_{i + 1}", px, py, (4, 4, pick_rng.uniform(11, 18)),
-                  base_z=surface_z(px, py) - 0.3)
-
-
-def border_hills():
-    """Dos filas de colinas por los cuatro lados: una baja y vestida que cierra la zona, y otra alta detrás
-    que tapa el horizonte desde las montañas. Las esquinas quedan cubiertas porque cada lado se alarga."""
+def border_ring():
+    """Acantilados en los cuatro lados (y alargados para cerrar las esquinas) y montañas de roca detrás."""
+    cliffs = [(m, cliff_face_yaw(m)) for m in REAL_MESHES.get("cliff", [])]
     count = 0
     for side in range(4):
-        for row, (offset, radius, height, step) in enumerate([
-                (HALF_M + 4, (18, 28), (9, 20), 24),        # Primera fila: el pie entra ~20 m en la zona
-                (HALF_M + 55, (40, 55), (32, 58), 45)]):     # Segunda fila: más alta, de fondo
-            t = -HALF_M - 40
-            while t <= HALF_M + 40:
-                along = t + pick_rng.uniform(-4, 4)
-                across = offset + pick_rng.uniform(-3, 8)
-                x, y = [(along, across), (across, -along), (-along, -across), (-across, along)][side]
-                hill(f"Colina_{side + 1}_{row + 1}_{count + 1}", x, y, pick_rng.uniform(*radius),
-                     pick_rng.uniform(*height), dressed=(row == 0))
-                count += 1
-                t += step
+        # Ejes del lado: «along» recorre el borde y «across» sale hacia fuera.
+        def at(along, across, side=side):
+            return [(along, across), (across, -along), (-along, -across), (-across, along)][side]
+
+        inward = math.atan2(-at(0, 1)[1], -at(0, 1)[0])
+        t = -HALF_M - 50
+        while cliffs and t <= HALF_M + 50:
+            mesh, face_yaw = pick_rng.choice(cliffs)
+            height = pick_rng.uniform(32, 55)
+            # La cara queda en el borde; el centro de la caja, un poco más afuera según el fondo de la malla.
+            px, py = at(t, HALF_M + 6 + pick_rng.uniform(-3, 4))
+            width = place_cliff(f"Acantilado_{side + 1}_{count + 1}", mesh, face_yaw, px, py,
+                                inward + math.radians(pick_rng.uniform(-10, 10)), height)
+            t += max(12.0, width * 0.6)  # Se solapan: nada de rendijas entre uno y otro
+            count += 1
+        t = -HALF_M - 40
+        while t <= HALF_M + 40:
+            px, py = at(t + pick_rng.uniform(-6, 6), HALF_M + 50 + pick_rng.uniform(-5, 10))
+            w = pick_rng.uniform(65, 90)
+            mountain(f"Cerco_{side + 1}_{count + 1}", px, py, (w, w, pick_rng.uniform(60, 100)), foot_rocks=False)
+            t += 55
+            count += 1
     return count
 
 
-unreal.log(f"Colinas del borde: {border_hills()}")
-# Muro invisible justo detrás de la primera fila: se puede subir a las colinas, pero no salir de la zona.
-WALL_M = HALF_M + 14
+unreal.log(f"Cerco de montañas: {border_ring()} piezas")
+# Muro invisible justo detrás de la cara de los acantilados: no se sale de la zona aunque se escale.
+WALL_M = HALF_M + 8
 for i, (wx, wy, sx, sy) in enumerate([(0, WALL_M, 2 * WALL_M + 4, 2), (0, -WALL_M, 2 * WALL_M + 4, 2),
                                       (WALL_M, 0, 2, 2 * WALL_M + 4), (-WALL_M, 0, 2, 2 * WALL_M + 4)]):
     wall = shape("cube", f"Muro_Invisible_{i + 1}", wx, wy, (sx, sy, 150), base_z=-2)
@@ -732,7 +714,7 @@ for i, (wx, wy, sx, sy) in enumerate([(0, WALL_M, 2 * WALL_M + 4, 2), (0, -WALL_
     wall.static_mesh_component.set_visibility(False)
     wall.static_mesh_component.set_cast_shadow(False)
 
-# Niebla de altura suave: funde las colinas de fondo y el suelo lejano con el cielo (desde la montaña alta
+# Niebla de altura suave: funde las montañas del fondo y el suelo lejano con el cielo (desde la montaña alta
 # se veía el borde del suelo exterior, 20 dic).
 # Solo si el mapa no tiene ya una niebla puesta a mano.
 if not any(isinstance(a, unreal.ExponentialHeightFog) for a in actors.get_all_level_actors()):

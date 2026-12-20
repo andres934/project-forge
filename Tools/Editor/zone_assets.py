@@ -28,7 +28,7 @@ MESHES = {
     "mountain": [       # Rocas redondeadas de Megascans, escaladas a decenas de metros, que forman cada montaña
         "tbiwO_tier_0", "SM_wfcpbds_tier_0", "pkjsG_tier_0",
     ],
-    "cliff": [          # Acantilados de Megascans (de momento sin uso: son fachadas abiertas por detrás)
+    "cliff": [          # Acantilados de Megascans: cerco de la zona, con la cara hacia dentro (abiertos por detrás)
         "veqnci0db_tier_0", "vefkehbva_tier_0", "uchoab3fa_tier_0", "uchwaffda_tier_0",
     ],
     "rock": [           # Rocas sueltas y vetas de mineral (Megascans)
@@ -37,6 +37,10 @@ MESHES = {
     "path_tile": ["vbhsfesga_tier_0"],  # Losas del camino de piedra (Megascans Rocky Forest Path)
     "grass": ["SM_rbojr_VarA", "SM_rbojr_VarB", "SM_rbojr_VarC", "SM_Grass_1"],  # Matas de hierba
 }
+
+# Hacia dónde mira la cara de cada acantilado, en grados en el espacio de la malla (0 = +X). Si falta, el script
+# lo calcula solo; apuntarlo aquí solo si el cálculo no acierta.
+CLIFF_FACE_YAW = {}
 
 # Materiales de superficie (Megascans). TILE_M = metros que cubre una repetición de la textura.
 MATERIALS = {
