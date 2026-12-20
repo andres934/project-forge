@@ -52,7 +52,7 @@ TEST_CASE("Solo se equipan activas y nucleo desbloqueadas, y sin repetir") {
     CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("versatilidad"), level));  // Pasiva
     CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("juicio_del_filo"), level));  // Definitiva: tecla R
     CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("corte_en_cruz"), level));  // Nivel 35
-    CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("avance_relampago"), level));  // Otra arma
+    CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("embestida"), level));  // Otra arma
     CHECK(!book.equip(WeaponFamily::Sword, 4, *findAbility("remolino"), level));  // Solo 4 ranuras
     CHECK(book.equip(WeaponFamily::Sword, 0, *findAbility("remolino"), level));
     CHECK(book.equip(WeaponFamily::Sword, 2, *findAbility("remolino"), level));
@@ -139,16 +139,60 @@ TEST_CASE("El impetu se llena, permite la definitiva y se vacia fuera de combate
 }
 
 TEST_CASE("Las habilidades tienen el comportamiento que piden en 1.6.1") {
-    CHECK(findAbility("onda_de_ki")->behavior == AbilityBehavior::Projectile);
+    CHECK(findAbility("golpe_al_aire")->behavior == AbilityBehavior::Projectile);
     CHECK(findAbility("onda_de_filo")->projectile.pierce);
-    CHECK(findAbility("patada_giratoria")->action.arcDegrees == 360);
+    CHECK(findAbility("rueda_de_torsion")->action.arcDegrees == 360);
     CHECK(findAbility("tajo_amplio")->action.arcDegrees > 0);
-    CHECK(findAbility("lluvia_de_punos")->action.hits > 1);
-    CHECK(findAbility("postura_de_flujo")->stance.autoCounter);
+    CHECK(findAbility("rafaga")->behavior == AbilityBehavior::Channel);
+    CHECK(findAbility("lectura")->stance.autoCounter);
     CHECK(!findAbility("hoja_vigilante")->stance.autoCounter);
     CHECK(findAbility("tajo_ascendente")->action.launch > 0);
-    CHECK(findAbility("golpe_de_palma")->action.knockback > 0);
+    CHECK(findAbility("doble_palma")->action.knockback > 0);
+    CHECK(findAbility("hacha_invertida")->action.launch > 0);
+    CHECK(findAbility("mil_direcciones")->kind == AbilityKind::Ultimate);
     CHECK(findAbility("juicio_del_filo")->projectile.count > 1);
     // Ruptura: el golpe de pomo tiene mucho más impacto que daño
     CHECK(findAbility("golpe_de_pomo")->action.impact > findAbility("estocada")->action.impact * 2);
+}
+
+TEST_CASE("La rafaga se acelera golpe a golpe y solo remata si se mantiene hasta el final") {
+    const ChannelSpec& spec = findAbility("rafaga")->channel;
+    CHECK(isSlottable(*findAbility("rafaga")));
+    const std::vector<double> times = channelHitTimes(spec);
+    // Unos 29 golpes en 4 s (maqueta del 20 dic: 25 hasta la velocidad máxima), el primero a 0,28 s.
+    CHECK(times.size() >= 22);
+    CHECK(times.size() <= 32);
+    CHECK(times.front() > 0.27);
+    CHECK(times.front() < 0.29);
+    CHECK(times.back() < spec.maxDuration);
+    // Cada intervalo es igual o más corto que el anterior y nunca baja del mínimo.
+    for (std::size_t i = 2; i < times.size(); ++i) {
+        const double a = times[i - 1] - times[i - 2];
+        const double b = times[i] - times[i - 1];
+        CHECK(b <= a + 1e-9);
+        CHECK(b >= spec.minInterval - 1e-9);
+    }
+
+    ChannelRun run(spec);
+    int hits = 0;
+    double cost = 0;
+    double firstCost = run.staminaPerSecond();
+    for (int i = 0; i < 4 * 60 + 5; ++i) {
+        cost += run.staminaPerSecond() / 60.0;
+        hits += run.tick(1.0 / 60.0);
+    }
+    CHECK(hits == static_cast<int>(times.size()));
+    CHECK(run.reachedEnd());
+    // Resistencia progresiva: al final cuesta mucho más por segundo que al empezar.
+    CHECK(run.staminaPerSecond() > firstCost * 3);
+    CHECK(cost > channelStaminaTotal(spec) * 0.9);
+    CHECK(cost < channelStaminaTotal(spec) * 1.1);
+
+    // Soltar antes: se acaba sin remate y no hay más golpes.
+    ChannelRun early(spec);
+    early.tick(1.0);
+    early.release();
+    CHECK(!early.active());
+    CHECK(!early.reachedEnd());
+    CHECK(early.tick(1.0) == 0);
 }

@@ -62,6 +62,29 @@ bool AForgeCharacter::GetChargePose(UAnimSequence*& OutAnim, float& OutTime) con
 {
 	OutAnim = nullptr;
 	OutTime = 0.f;
+	if (ActiveFamily == forge::WeaponFamily::Gauntlets)
+	{
+		// Postura de una habilidad (Lectura: «id_postura») encima de la locomoción.
+		if (MoveState == EForgeMoveState::Stance)
+		{
+			OutAnim = AbilityExtraAnim(StanceAbility, TEXT("_postura"));
+			return OutAnim != nullptr;
+		}
+		// Bloqueo con guanteletes: antebrazos delante de la cara; con Cuerpo endurecido, en X.
+		if (MoveState == EForgeMoveState::Blocking)
+		{
+			OutAnim = Passives.blockStability > 0.0 ? NamedAnim(TEXT("bloqueo_endurecido")) : nullptr;
+			if (!OutAnim)
+			{
+				OutAnim = NamedAnim(TEXT("bloqueo"));
+			}
+			if (OutAnim && GetWorld())
+			{
+				OutTime = FMath::Fmod(static_cast<float>(GetWorld()->GetTimeSeconds()), OutAnim->GetPlayLength());
+			}
+			return OutAnim != nullptr;
+		}
+	}
 	// Solo con guanteletes (la espada no tiene pose propia todavía) y mientras se puede cargar: andando o quieto.
 	if (!ChargePoseAnim || ActiveFamily != forge::WeaponFamily::Gauntlets || !bAttackHeld ||
 		AttackHeldTime < Moveset.charge.minHold)
@@ -112,7 +135,7 @@ void AForgeCharacter::AttackReleased()
 		// Puñetazo cargado es una núcleo de guanteletes: sus rangos suben el golpe cargado.
 		if (ActiveFamily == forge::WeaponFamily::Gauntlets)
 		{
-			if (const forge::AbilityDef* Def = forge::findAbility("punetazo_cargado"))
+			if (const forge::AbilityDef* Def = forge::findAbility("puno_plantado"))
 			{
 				Charged = forge::rankedAction(Charged, Abilities.rank(*Def, GetAffinityLevel()), Abilities.config());
 			}
@@ -227,6 +250,16 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 	DodgeTimeLeft = Duration;
 	MoveState = EForgeMoveState::Dodging;
 	bDashStrikePending = true;
+	// Acercamiento con animación propia de la habilidad («id_avance», p. ej. la Embestida).
+	if (UAnimSequence* DashAnim = AbilityExtraAnim(Ability, TEXT("_avance")))
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			const float Rate = FMath::Clamp(DashAnim->GetPlayLength() / Duration, 0.5f, 4.f);
+			SetAnimRootMotionTranslationScale(0.f);
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(DashAnim, ForgeSlot, 0.04f, 0.06f, Rate);
+		}
+	}
 	PendingDashStrike = Strike;
 	PendingDashAnim = Anim;
 	PendingDashAbility = Ability;
@@ -352,6 +385,10 @@ void AForgeCharacter::CancelAttack()
 	}
 	SetDashBraking(false);
 	bQueuedLight = false;
+	bChanneling = false;
+	ChannelAbility = nullptr;
+	ChannelMontage.Reset();
+	bGroundFinisherPending = false;
 	CurrentAbility = nullptr;
 	UltimateLeft = 0.f;
 	AttackTarget.Reset();
@@ -373,6 +410,11 @@ void AForgeCharacter::HoldAttackSpacing()
 
 void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 {
+	if (bChanneling)
+	{
+		UpdateChannel(DeltaSeconds);
+		return;
+	}
 	AttackElapsed += DeltaSeconds;
 	HoldAttackSpacing();
 	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
@@ -412,6 +454,18 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	// Golpe ya pulsado: sale tras una parte de la recuperación, al ritmo de los clics (las habilidades acaban enteras).
 	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits &&
 		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	// Remate marcial: el Puño plantado que remató encadena el puño al suelo tras parte de la recuperación.
+	if (bGroundFinisherPending && HitsDone >= Hits &&
+		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f))
+	{
+		bGroundFinisherPending = false;
+		if (const forge::AbilityDef* Def = forge::findAbility("remate_marcial"))
+		{
+			const int32 Rank = FMath::Max(1, Abilities.rank(*Def, GetAffinityLevel()));
+			StartAttack(forge::rankedAction(Def->action, Rank, Abilities.config()), NamedAnim(TEXT("remate_marcial")), Def);
+			return;
+		}
+	}
 	if (AttackElapsed >= Total || bCancel)
 	{
 		const bool bChain = bQueuedLight;
@@ -728,6 +782,12 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	forge::HitOutcome Outcome = forge::resolvePlayerHit(Hit, Context, Rng, AttributeSettings);
 
 	const bool bWasVulnerable = Context.targetVulnerable;
+	// Remate marcial (pasiva de guanteletes): un Puño plantado que remata deja pendiente el puño al suelo.
+	if (Outcome.finisher && !bFromProjectile && !CurrentAbility && ActiveFamily == forge::WeaponFamily::Gauntlets &&
+		Passives.finisherBonus > 0.0 && Hit.id == Moveset.charged.id)
+	{
+		bGroundFinisherPending = true;
+	}
 	LastHitTarget = Victim;
 	SinceCombat = 0.f;
 	const FVector NumberAt = Victim->GetActorLocation() + FVector(0.f, 0.f, 120.f);

@@ -243,6 +243,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") bool bUltimateInvulnerable = true;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashDuration = 0.18f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashNoTarget = 350.f;  // cm si no hay objetivo
+	// Ráfaga (habilidad de mantener): el bucle de la animación tiene un puño cada tanto, el primero en este instante.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float ChannelLoopPunchInterval = 0.2f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float ChannelLoopFirstContact = 0.1f;
 
 	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float BlockStability = 0.6f;
@@ -341,6 +344,18 @@ private:
 	void Slot2Pressed() { SlotPressed(1); }
 	void Slot3Pressed() { SlotPressed(2); }
 	void Slot4Pressed() { SlotPressed(3); }
+	void SlotReleased(int32 Slot);
+	void Slot1Released() { SlotReleased(0); }
+	void Slot2Released() { SlotReleased(1); }
+	void Slot3Released() { SlotReleased(2); }
+	void Slot4Released() { SlotReleased(3); }
+	// Ráfaga y demás habilidades de mantener (forge::ChannelRun).
+	void StartChannel(const forge::AbilityDef& Def, int32 Rank);
+	void UpdateChannel(float DeltaSeconds);
+	void EndChannel();
+	// Animación extra de una habilidad («id_sufijo» en AbilityAnims: _avance, _contra, _remate…) o de una clave suelta.
+	UAnimSequence* AbilityExtraAnim(const forge::AbilityDef* Def, const TCHAR* Suffix) const;
+	UAnimSequence* NamedAnim(const TCHAR* Key) const;
 	void UltimatePressed();
 	void SwapPressed();
 	void SkillMenuPressed();
@@ -506,6 +521,18 @@ private:
 	int32 SkillMenuIndex = 0;
 	int32 LastHitKind = -1;  // -1 ninguno, 0 corte, 1 estocada (Versatilidad)
 	bool bNoCooldowns = false;
+	// Habilidad de mantener en curso: postura fija, inamovible, con menos daño recibido.
+	bool bChanneling = false;
+	forge::ChannelRun ChannelRunState;
+	const forge::AbilityDef* ChannelAbility = nullptr;
+	int32 ChannelRank = 1;
+	int32 ChannelSlot = -1;        // Ranura que la mantiene (soltarla la acaba); -1 = consola, llega al final
+	int32 LastPressedSlot = -1;
+	float ChannelAnimTime = 0.f;   // Tiempo del bucle sin dar la vuelta (para casar cada puño con su golpe)
+	float ChannelAnimRate = 1.f;
+	TWeakObjectPtr<UAnimMontage> ChannelMontage;
+	// Remate marcial: el Puño plantado que remata encadena el puño al suelo.
+	bool bGroundFinisherPending = false;
 
 	// Defensa
 	forge::DefenseState Defense;

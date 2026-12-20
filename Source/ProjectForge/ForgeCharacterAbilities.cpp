@@ -4,6 +4,8 @@
 // Las reglas viven en el núcleo (forge::AbilityBook, forge::Weapon…); aquí solo entrada, estados y efectos.
 #include "ForgeCharacter.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -255,7 +257,18 @@ void AForgeCharacter::SlotPressed(int32 Slot)
 		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Ranura vacia (K: habilidades)"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
 		return;
 	}
+	LastPressedSlot = Slot;
 	TryCastAbility(*Def, false);
+	LastPressedSlot = -1;
+}
+
+void AForgeCharacter::SlotReleased(int32 Slot)
+{
+	// Soltar la tecla que mantiene la Ráfaga la interrumpe sin remate.
+	if (bChanneling && ChannelSlot == Slot)
+	{
+		ChannelRunState.release();
+	}
 }
 
 void AForgeCharacter::UltimatePressed()
@@ -426,6 +439,9 @@ void AForgeCharacter::ExecuteAbility(const forge::AbilityDef& Def, int32 Rank)
 	case forge::AbilityBehavior::Stance:
 		StartStance(Def, Rank);
 		break;
+	case forge::AbilityBehavior::Channel:
+		StartChannel(Def, Rank);
+		break;
 	default:
 		break;
 	}
@@ -443,6 +459,121 @@ void AForgeCharacter::StartStance(const forge::AbilityDef& Def, int32 Rank)
 	StanceAbility = &Def;
 	Defense.startParryStance(StanceLeft);
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Utf8(Def.name), FLinearColor(0.3f, 1.f, 1.f), 1.3f);
+}
+
+UAnimSequence* AForgeCharacter::NamedAnim(const TCHAR* Key) const
+{
+	const TObjectPtr<UAnimSequence>* Found = LoadedAbilityAnims.Find(FString(Key));
+	return Found ? Found->Get() : nullptr;
+}
+
+UAnimSequence* AForgeCharacter::AbilityExtraAnim(const forge::AbilityDef* Def, const TCHAR* Suffix) const
+{
+	return Def ? NamedAnim(*(Utf8(Def->id) + Suffix)) : nullptr;
+}
+
+// ---------------------------------------------------------------- Habilidades de mantener (Ráfaga)
+
+void AForgeCharacter::StartChannel(const forge::AbilityDef& Def, int32 Rank)
+{
+	// Postura fija: no se mueve, no la empujan y recibe menos daño; cada puño es un golpe pequeño (Def.action)
+	// y el ritmo lo lleva el núcleo (forge::ChannelRun), que acelera golpe a golpe y dice cuándo toca el remate.
+	CurrentAttack = forge::applyWeapon(forge::rankedAction(Def.action, Rank, Abilities.config()), ActiveWeapon);
+	CurrentAbility = &Def;
+	AttackElapsed = 0.f;
+	HitsDone = 0;
+	HitboxIndex = -1;
+	HitboxPending.Reset();
+	bQueuedLight = false;
+	bGroundFinisherPending = false;
+	MoveState = EForgeMoveState::Attacking;
+	bSprinting = false;
+	AttackTarget = FaceAttackTarget();
+	GetCharacterMovement()->StopMovementImmediately();
+	SetAnimRootMotionTranslationScale(0.f);
+
+	bChanneling = true;
+	ChannelRunState = forge::ChannelRun(Def.channel, Rank);
+	ChannelAbility = &Def;
+	ChannelRank = Rank;
+	ChannelSlot = LastPressedSlot;  // Desde la consola (ForgeUsar) no hay tecla: llega al final
+	ChannelAnimTime = 0.f;
+	ChannelAnimRate = ChannelLoopFirstContact / FMath::Max(0.05f, static_cast<float>(Def.channel.firstInterval));
+	ChannelMontage.Reset();
+	if (UAnimSequence* Loop = AbilityAnimFor(Def))
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			ChannelMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Loop, FName(TEXT("DefaultSlot")), 0.08f, 0.12f, ChannelAnimRate, 1000);
+		}
+	}
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Utf8(Def.name), FLinearColor(1.f, 0.75f, 0.3f), 1.2f);
+}
+
+void AForgeCharacter::UpdateChannel(float DeltaSeconds)
+{
+	if (!ChannelAbility || !ChannelRunState.active())
+	{
+		EndChannel();  // Soltó la tecla
+		return;
+	}
+	// Resistencia progresiva: cuanto más se mantiene, más estamina por segundo.
+	if (!StaminaModel.drain(ChannelRunState.staminaPerSecond(), DeltaSeconds))
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Sin estamina"), FLinearColor(1.f, 0.6f, 0.3f), 1.2f);
+		EndChannel();
+		return;
+	}
+	// Inamovible: plantado en el sitio (solo la gravedad).
+	GetCharacterMovement()->Velocity = FVector(0.f, 0.f, GetCharacterMovement()->Velocity.Z);
+	AttackElapsed += DeltaSeconds;
+
+	const int32 Due = ChannelRunState.tick(DeltaSeconds);
+	for (int32 i = 0; i < Due; ++i)
+	{
+		++HitsDone;
+		PerformHitCheck();
+		if (!bChanneling || MoveState != EForgeMoveState::Attacking)
+		{
+			return;  // El golpe acabó la acción (p. ej. el jugador murió)
+		}
+	}
+
+	if (ChannelRunState.reachedEnd())
+	{
+		// Mantenida hasta el final: remate.
+		const forge::AbilityDef* Def = ChannelAbility;
+		const forge::AttackAction Finisher = forge::rankedAction(Def->channel.finisher, ChannelRank, Abilities.config());
+		Metrics.add(SessionTime(), "rafaga").values = {{"segundos", ChannelRunState.elapsed()}, {"golpes", static_cast<double>(ChannelRunState.hitsDone())}, {"remate", 1.0}};
+		bChanneling = false;
+		ChannelAbility = nullptr;
+		ChannelMontage.Reset();
+		StartAttack(Finisher, AbilityExtraAnim(Def, TEXT("_remate")), Def);
+		return;
+	}
+
+	// La animación del bucle se acelera con los golpes: cada puño del bucle cae justo en su golpe.
+	ChannelAnimTime += ChannelAnimRate * DeltaSeconds;
+	const float Target = ChannelLoopFirstContact + ChannelLoopPunchInterval * ChannelRunState.hitsDone();
+	const float Remaining = FMath::Max(0.02f, static_cast<float>(ChannelRunState.timeToNextHit()));
+	ChannelAnimRate = FMath::Clamp((Target - ChannelAnimTime) / Remaining, 0.2f, 4.f);
+	if (UAnimMontage* Montage = ChannelMontage.Get())
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			AnimInstance->Montage_SetPlayRate(Montage, ChannelAnimRate);
+		}
+	}
+}
+
+void AForgeCharacter::EndChannel()
+{
+	// Soltar o quedarse sin estamina: se acaba sin remate.
+	if (bChanneling)
+	{
+		Metrics.add(SessionTime(), "rafaga").values = {{"segundos", ChannelRunState.elapsed()}, {"golpes", static_cast<double>(ChannelRunState.hitsDone())}, {"remate", 0.0}};
+	}
+	CancelAttack();
 }
 
 void AForgeCharacter::EndStance()
@@ -611,5 +742,9 @@ void AForgeCharacter::ForgeUsar(int32 Ranura)
 	else
 	{
 		SlotPressed(Ranura - 1);
+		if (bChanneling)
+		{
+			ChannelSlot = -1;  // Sin tecla que soltar: la Ráfaga de consola llega al remate
+		}
 	}
 }

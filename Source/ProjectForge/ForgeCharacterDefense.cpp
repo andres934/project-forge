@@ -179,19 +179,21 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 
 	const FVector Away = (GetActorLocation() - From->GetActorLocation()).GetSafeNormal2D();
 	const FVector TextAt = GetActorLocation() + FVector(0.f, 0.f, 110.f);
-	Health = FMath::Max(0.0, Health - Out.hit.taken);
+	// Ráfaga (habilidad de mantener): postura fija con menos daño recibido.
+	const double Taken = Out.hit.taken * (bChanneling && ChannelAbility ? 1.0 - FMath::Clamp(ChannelAbility->channel.damageReduction, 0.0, 1.0) : 1.0);
+	Health = FMath::Max(0.0, Health - Taken);
 
 	switch (Out.result)
 	{
 	case forge::DefenseResult::Hit:
-		ShowFloatingText(TextAt, FString::Printf(TEXT("-%.0f"), Out.hit.taken), FLinearColor(1.f, 0.2f, 0.2f), 1.8f);
+		ShowFloatingText(TextAt, FString::Printf(TEXT("-%.0f"), Taken), FLinearColor(1.f, 0.2f, 0.2f), 1.8f);
 		if (Health > 0.0)
 		{
 			PlayHitReact(From->GetActorLocation());
 		}
 		break;
 	case forge::DefenseResult::Blocked:
-		ShowFloatingText(TextAt, FString::Printf(TEXT("BLOQUEO  -%.0f"), Out.hit.taken), FLinearColor(0.8f, 0.85f, 1.f), 1.6f);
+		ShowFloatingText(TextAt, FString::Printf(TEXT("BLOQUEO  -%.0f"), Taken), FLinearColor(0.8f, 0.85f, 1.f), 1.6f);
 		break;
 	case forge::DefenseResult::PerfectBlock:
 		ShowFloatingText(TextAt, TEXT("BLOQUEO PERFECTO"), FLinearColor(1.f, 0.85f, 0.2f), 2.f);
@@ -215,7 +217,8 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 			const forge::AbilityDef* Ability = StanceAbility;
 			EndStance();
 			SetActorRotation((From->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
-			StartAttack(Strike, CounterAnimFor(), Ability);
+			UAnimSequence* CounterLook = AbilityExtraAnim(Ability, TEXT("_contra"));
+			StartAttack(Strike, CounterLook ? CounterLook : CounterAnimFor(), Ability);
 		}
 		break;
 	case forge::DefenseResult::Dodged:
@@ -230,7 +233,12 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		break;
 	}
 
-	if (Out.guardBroken)
+	if (bChanneling && (Out.guardBroken || Out.staggered))
+	{
+		// Inamovible mientras mantiene la Ráfaga: ni tambaleo ni guardia rota.
+		ShowFloatingText(TextAt + FVector(0.f, 0.f, 45.f), TEXT("Inamovible"), FLinearColor(1.f, 0.8f, 0.4f), 1.2f);
+	}
+	else if (Out.guardBroken)
 	{
 		ShowFloatingText(TextAt + FVector(0.f, 0.f, 45.f), TEXT("GUARDIA ROTA"), FLinearColor(1.f, 0.45f, 0.1f), 2.f);
 		StartStagger(GuardBreakSeconds, Away);
@@ -240,7 +248,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		ShowFloatingText(TextAt + FVector(0.f, 0.f, 45.f), TEXT("Tambaleo"), FLinearColor(1.f, 0.6f, 0.3f), 1.4f);
 		StartStagger(StaggerSeconds, Away);
 	}
-	if (Out.hit.taken > 0.0)
+	if (Taken > 0.0)
 	{
 		ShakeStrength = FMath::Max(ShakeStrength, FMath::Clamp(static_cast<float>(Attack.impact) / 100.f, 0.15f, 0.6f) * CameraShakeScale);
 	}
@@ -255,7 +263,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		}
 		Event.tags.push_back({"ataque", Attack.unblockable ? "imparable" : "normal"});
 		Event.values.push_back({"dano", Attack.damage});
-		Event.values.push_back({"recibido", Out.hit.taken});
+		Event.values.push_back({"recibido", Taken});
 		Event.values.push_back({"armadura", Out.hit.byArmour});
 		Event.values.push_back({"bloqueado", Out.hit.byBlock});
 		Event.values.push_back({"estamina", Out.hit.staminaCost});

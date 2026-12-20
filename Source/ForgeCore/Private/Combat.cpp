@@ -16,7 +16,7 @@ WeaponMoveset gauntletMoveset() {
     // Mismo daño que un golpe del combo (el crítico por ejecución lo pone el contraataque) y coeficientes
     // de «contraataque perfecto» (1.3.1). Se lanza hasta 7 m hacia el objetivo.
     m.counter = {"uppercut_contraataque", "Uppercut (contraataque)", 1.0, 30, 1.5, 0.4, 0.20, 0.35, 190, 70, 0.070, 0.5, 700};
-    m.charged = {"punetazo_cargado", "Punetazo cargado", 1.0, 45, 0.45, 1.5, 0.08, 0.45, 190, 70, 0.100, 1.0};
+    m.charged = {"punetazo_cargado", "Puno plantado", 1.0, 45, 0.45, 1.5, 0.08, 0.45, 190, 70, 0.100, 1.0};
     return m;
 }
 
