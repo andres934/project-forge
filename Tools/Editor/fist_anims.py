@@ -566,4 +566,4 @@ def all_anims():
     import importlib
     import flow_anims
     importlib.reload(flow_anims)  # En el editor el módulo queda cargado entre ejecuciones
-    return [_snap_to_frames(f()) for f in ALL + flow_anims.ALL]
+    return [_snap_to_frames(flow_anims.apply_steps(f())) for f in ALL + flow_anims.ALL]

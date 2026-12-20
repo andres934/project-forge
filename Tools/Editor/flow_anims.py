@@ -481,3 +481,104 @@ def directo_diagonal():
 ALL = [embestida_avance, embestida, golpe_al_aire, lectura_postura, lectura_contra, rafaga_bucle, rafaga_remate,
        hacha_invertida, doble_palma, mil_direcciones, remate_marcial, bloqueo, bloqueo_endurecido,
        directo_cuerpo, directo_diagonal]
+
+
+# ------------------------------------------------------------------ Juego de pies del combo (20 dic, v2)
+# Pasos de verdad con movimiento raíz: el pie que se mueve despega entero (talón y punta a la vez) 6–8 cm, viaja y
+# apoya; el pie apoyado se queda clavado en el suelo del mundo; la raíz (el personaje) avanza con los pasos.
+# Cada animación acaba en guardia desplazada lo que avanzó, para enlazar con la siguiente.
+# Maquetas: animaciones/golpeador/15_juego_de_pies_combo.png y 16_juego_de_pies_huellas.png.
+FOOT_KEYS = ("foot_l", "foot_r", "foot_l_rot", "foot_r_rot", "root_pos")
+GL, GR = GUARD["foot_l"], GUARD["foot_r"]
+L_ROT, R_ROT = GUARD["foot_l_rot"], GUARD["foot_r_rot"]
+
+
+def _f(v, fwd=0.0, right=0.0, up=0.0):
+    """Pie de la guardia desplazado (adelante, derecha) y con el tobillo a la altura up (0 = la de la guardia)."""
+    return (v[0] - right, v[1] + fwd, v[2] + up)
+
+
+def _r(d):
+    return V(d, 0, 0)
+
+
+def _plan(*keys):
+    out = []
+    for t, k in keys:
+        out.append((t, k))
+    return out
+
+
+STEP_PLANS = {
+    # Jab: paso y arrastre. Sale el delantero (+14 cm) y apoya con el puño; luego el de atrás despega y llega.
+    "FA_Jab": (14, _plan(
+        (0.0, {"foot_l": GL, "foot_r": GR, "foot_l_rot": L_ROT, "foot_r_rot": R_ROT, "root_pos": _r(0)}),
+        (0.03, {"foot_l": _f(GL, 2, 0, 5), "foot_l_rot": (10, 3, 0), "foot_r": _f(GR, 0, 0, 2.5),
+                "foot_r_rot": (40, -14, 0), "root_pos": _r(2)}),
+        (0.085, {"foot_l": _f(GL, 9, 0, 7), "foot_l_rot": (10, 2, 0), "root_pos": _r(8)}),
+        (T(0.10), {"foot_l": _f(GL, 14), "foot_l_rot": L_ROT, "root_pos": _r(14)}),
+        (T(0.10) + 0.025, {"foot_r": _f(GR, 5, 0, 6), "foot_r_rot": (40, -3, 0)}),
+        (T(0.10) + 0.065, {"foot_r": _f(GR, 14, 0, 1.2), "foot_r_rot": (40, -10, 0)}),
+        (T(0.28), {"foot_r": _f(GR, 14), "foot_r_rot": R_ROT}),
+    )),
+    # Directo al cuerpo: paso de entrada largo y algo abierto; el de atrás gira sobre la bola (talón afuera) y, tras
+    # el golpe, se arrastra para recuperar la base.
+    "FA_DirectoCuerpo": (12, _plan(
+        (0.0, {"foot_l": GL, "foot_r": GR, "foot_l_rot": L_ROT, "foot_r_rot": R_ROT, "root_pos": _r(0)}),
+        (0.035, {"foot_l": _f(GL, 3, -1, 6), "foot_l_rot": (5, 5, 0), "foot_r": _f(GR, 0, 0, 3),
+                 "foot_r_rot": (40, -18, 0), "root_pos": _r(2)}),
+        (0.09, {"foot_l": _f(GL, 9, -3, 7), "root_pos": _r(7)}),
+        (T(0.10), {"foot_l": _f(GL, 12, -3), "foot_l_rot": (0, 0, 0), "foot_r": _f(GR, 0, 0, 5),
+                   "foot_r_rot": (10, -32, 0), "root_pos": _r(11)}),
+        (T(0.10) + 0.03, {"foot_r": _f(GR, 5, 0, 6), "foot_r_rot": (30, -4, 0), "root_pos": _r(12)}),
+        (T(0.10) + 0.07, {"foot_r": _f(GR, 12, 0, 1.2), "foot_r_rot": (40, -10, 0)}),
+        (T(0.30), {"foot_l": _f(GL, 12), "foot_l_rot": L_ROT, "foot_r": _f(GR, 12), "foot_r_rot": R_ROT}),
+    )),
+    # Gancho: sin paso. El delantero gira sobre la punta (talón afuera 45°) y el de atrás apoya plano: el peso pasa
+    # atrás.
+    "FA_Gancho": (0, _plan(
+        (0.0, {"foot_l": GL, "foot_r": GR, "foot_l_rot": L_ROT, "foot_r_rot": R_ROT, "root_pos": _r(0)}),
+        (0.09, {"foot_l": GL, "foot_l_rot": L_ROT, "foot_r": GR, "foot_r_rot": R_ROT}),
+        (T(0.14), {"foot_l": _f(GL, 0, 0, 2), "foot_l_rot": (55, -14, 0), "foot_r": _f(GR, -1), "foot_r_rot": (36, 0, 0)}),
+        (T(0.14) + 0.08, {"foot_l": _f(GL, 0, 0, 1.5), "foot_l_rot": (50, -10, 0)}),
+        (T(0.30), {"foot_l": GL, "foot_l_rot": L_ROT, "foot_r": GR, "foot_r_rot": R_ROT}),
+    )),
+    # Directo diagonal: carga en la pierna de atrás (plana) mientras el delantero da un paso corto; al soltar, la de
+    # atrás empuja de puntillas girando sobre la bola y luego despega entera para recolocar la guardia.
+    "FA_DirectoDiagonal": (11, _plan(
+        (0.0, {"foot_l": GL, "foot_r": GR, "foot_l_rot": L_ROT, "foot_r_rot": R_ROT, "root_pos": _r(0)}),
+        (T(0.06), {"foot_l": _f(GL, 2, 0, 5), "foot_l_rot": (10, 4, 0), "foot_r": GR, "foot_r_rot": (40, 0, 0),
+                   "root_pos": _r(0)}),
+        (T(0.13), {"foot_l": _f(GL, 8, 0, 7), "root_pos": _r(4)}),
+        (T(0.16), {"foot_l": _f(GL, 11), "foot_l_rot": L_ROT, "root_pos": _r(8)}),
+        (T(0.19), {"foot_r": _f(GR, 0, 0, 7), "foot_r_rot": (10, -45, 0), "root_pos": _r(11)}),
+        (T(0.19) + 0.06, {"foot_r": _f(GR, 5, 0, 6), "foot_r_rot": (30, -5, 0)}),
+        (T(0.19) + 0.12, {"foot_r": _f(GR, 11, 0, 1.2), "foot_r_rot": (40, -8, 0)}),
+        (T(0.50), {"foot_r": _f(GR, 11), "foot_r_rot": R_ROT}),
+    )),
+}
+
+
+def apply_steps(anim):
+    """Sustituye los pies y la raíz de una animación por su plan de pasos (STEP_PLANS) y activa el movimiento raíz."""
+    entry = STEP_PLANS.get(anim["name"])
+    if not entry:
+        return anim
+    from forge_pose import sample
+    _, plan = entry
+    base = [(t, {n: v for n, v in k.items() if n not in FOOT_KEYS}) for t, k in anim["keys"]]
+    times = sorted(set(t for t, _ in base) | set(t for t, _ in plan if t <= anim["length"]))
+    by_time = dict(base)
+    keys = []
+    for t in times:
+        if t in by_time:
+            k = dict(by_time[t])
+        else:
+            k = {n: v for n, v in sample(base, t).items() if n not in FOOT_KEYS}
+        feet = sample(plan, t)
+        k.update({n: feet[n] for n in FOOT_KEYS})
+        keys.append((t, k))
+    out = dict(anim)
+    out["keys"] = keys
+    out["root_motion"] = True
+    return out

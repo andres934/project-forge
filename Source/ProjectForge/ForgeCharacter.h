@@ -100,6 +100,8 @@ public:
 	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
 	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
 	const forge::AbilityBook& GetAbilityBook() const { return Abilities; }
+	// Golpe con pasos propios: sus piernas mandan sobre el ajuste de pies al suelo del Animation Blueprint.
+	bool WantsAttackLegs() const { return bAttackStepLegs && MoveState == EForgeMoveState::Attacking; }
 	const forge::Cooldowns& GetCooldowns() const { return AbilityCooldowns; }
 	const forge::Momentum& GetMomentum() const { return MomentumMeter; }
 	int32 GetAffinityLevel() const { return ProgressionModel.level(forge::affinityOf(ActiveFamily)); }
@@ -245,6 +247,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float AbilityDashNoTarget = 350.f;  // cm si no hay objetivo
 	// Ráfaga (habilidad de mantener): el bucle de la animación tiene un puño cada tanto, el primero en este instante.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float ChannelLoopPunchInterval = 0.2f;
+	// Pasos del combo (movimiento raíz): las piernas de la animación encima del ajuste de pies, y cuánto más cerca
+	// (cm) que la distancia del arma pueden llevar los pasos antes de cortar el avance.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") bool bAttackStepLegs = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackStepOverlap = 35.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Habilidades") float ChannelLoopFirstContact = 0.1f;
 
 	// Defensa (hito 4, GDD 1.5.3 y 2.3). Arma de prueba: guanteletes, estabilidad 0,6 = bloquea el 60 %.
@@ -475,6 +481,7 @@ private:
 	// (las del maniquí traen movimiento raíz) para no acabar encima del enemigo con un arma larga.
 	TWeakObjectPtr<AActor> AttackTarget;
 	float AttackStopDistance = 0.f;
+	bool bAttackRootMotion = false;  // La animación del golpe trae sus pasos (el avance sale de ella)
 	void HoldAttackSpacing();
 	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe
 	forge::AttackAction PendingDashStrike;

@@ -336,9 +336,15 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	AActor* Faced = FaceAttackTarget();
 	AttackTarget = Faced;
 	CurrentLungeSpeed = CurrentAttack.arcDegrees >= 360.0 ? 0.f : LungeSpeed;  // Los giros no avanzan
+	// Golpe con pasos propios (movimiento raíz): avanza lo que dan los pies, sin el empuje del código.
+	bAttackRootMotion = Anim && Anim->HasRootMotion();
+	if (bAttackRootMotion)
+	{
+		CurrentLungeSpeed = 0.f;
+	}
 	const float StopDistance = StopDistanceFor(CurrentAttack.reach);
 	AttackStopDistance = StopDistance;
-	if (Faced && CurrentLungeSpeed > 0.f)
+	if (Faced && CurrentLungeSpeed > 0.f && !bAttackRootMotion)
 	{
 		// El avance no mete al personaje encima del enemigo: se para a la distancia de su arma.
 		const float Room = FVector::Dist2D(Faced->GetActorLocation(), GetActorLocation()) - StopDistance;
@@ -401,7 +407,8 @@ void AForgeCharacter::HoldAttackSpacing()
 {
 	// Ya a la distancia del arma: ni el avance del golpe ni el de la animación acercan más.
 	const AActor* Target = AttackTarget.Get();
-	if (Target && FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) <= AttackStopDistance)
+	const float Stop = bAttackRootMotion ? FMath::Max(0.f, AttackStopDistance - AttackStepOverlap) : AttackStopDistance;
+	if (Target && FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) <= Stop)
 	{
 		SetAnimRootMotionTranslationScale(0.f);
 		CurrentLungeSpeed = 0.f;

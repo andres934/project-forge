@@ -83,8 +83,9 @@ def write_anim(skel, rig, anim):
         if not ctrl.set_bone_track_keys(bone, pos, rot, scl, False):
             log(f"{name}: no pude escribir {bone}")
     ctrl.close_bracket(False)
-    # Sin movimiento de raíz: la cápsula la mueve el código del golpe.
-    seq.set_editor_property("enable_root_motion", False)
+    # Movimiento raíz solo en las que lo piden (pasos del combo, 20 dic): el avance sale de los pasos y el pie
+    # apoyado no patina. El resto no lo lleva: la cápsula la mueve el código del golpe.
+    seq.set_editor_property("enable_root_motion", bool(anim.get("root_motion", False)))
     lib.save_loaded_asset(seq)
     return seq, frames, fps
 

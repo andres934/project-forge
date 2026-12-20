@@ -28,6 +28,11 @@ private:
 	float OverlayTime = 0.f;
 	float UpperWeight = 0.f;   // Torso, brazos y cabeza
 	float LowerWeight = 0.f;   // Pelvis y piernas (solo quieto)
+	// Piernas del golpe en curso (pasos con movimiento raíz): se copian encima del ajuste de pies al suelo del
+	// maniquí, que si no vuelve a pegar al suelo cada pie que la animación levanta.
+	const UAnimSequence* LegAnim = nullptr;
+	float LegTime = 0.f;
+	float LegWeight = 0.f;
 };
 
 UCLASS(Transient, Blueprintable, Config = Game)
@@ -50,6 +55,9 @@ public:
 	float GetOverlayTime() const { return OverlayTime; }
 	float GetOverlayWeight() const { return OverlayWeight; }
 	float GetLowerBodyFactor() const { return LowerFactor; }
+	const UAnimSequence* GetLegAnim() const { return LegAnim; }
+	float GetLegTime() const { return LegTime; }
+	float GetLegWeight() const { return LegWeight; }
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
@@ -60,4 +68,7 @@ private:
 	float OverlayTime = 0.f;
 	float OverlayWeight = 0.f;
 	float LowerFactor = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> LegAnim;
+	float LegTime = 0.f;
+	float LegWeight = 0.f;
 };
