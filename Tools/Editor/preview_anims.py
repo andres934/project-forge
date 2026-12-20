@@ -28,7 +28,7 @@ ENEMY = {"FA_Jab": 120, "FA_Directo": 127.5, "FA_Gancho": 127.5, "FA_PatadaGirat
          "FA_HachaInvertida": 135, "FA_DoblePalma": 135, "FA_MilDirecciones": 0, "FA_RemateMarcial": 0,
          "FA_DirectoCuerpo": 127.5, "FA_DirectoDiagonal": 131}
 HIT_BONES = ("hand_l", "hand_r", "foot_l", "foot_r")
-HIT_RADIUS = 21.0
+HIT_RADIUS = 23.0
 ENEMY_RADIUS = 40.0
 
 CELL = 230
