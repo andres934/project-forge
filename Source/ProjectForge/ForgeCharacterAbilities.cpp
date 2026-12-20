@@ -504,7 +504,7 @@ void AForgeCharacter::StartChannel(const forge::AbilityDef& Def, int32 Rank)
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
-			ChannelMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Loop, ForgeSlot, 0.08f, 0.12f, ChannelAnimRate, 1000);
+			ChannelMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Loop, FName(TEXT("DefaultSlot")), 0.08f, 0.12f, ChannelAnimRate, 1000);
 		}
 	}
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Utf8(Def.name), FLinearColor(1.f, 0.75f, 0.3f), 1.2f);
