@@ -222,7 +222,11 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True, instan
         if role in TRUNK_ROLES:
             # Árbol quieto: sin tick ni colisión propia (la da el tronco invisible), para que salga barato.
             component.set_collision_profile_name("NoCollision")
-            component.set_editor_property("no_skeleton_update", True)  # Pose de referencia fija: sin huesos que mover
+            # Con no_skeleton_update desde el principio los huesos no llegan a calcularse y el árbol sale
+            # emborronado en Play. Se deja en False y el modo de juego lo congela tras el primer fotograma
+            # (AForgeGameMode::BeginPlay busca esta etiqueta).
+            component.set_editor_property("no_skeleton_update", False)
+            actor.tags = list(actor.tags) + ["ArbolQuieto"]
             component.set_editor_property("visibility_based_anim_tick_option",
                                           unreal.VisibilityBasedAnimTickOption.ONLY_TICK_POSE_WHEN_RENDERED)
             component.set_component_tick_enabled(False)
@@ -638,7 +642,7 @@ def cliff_face_yaw(mesh):
         dyn = unreal.DynamicMesh()
         unreal.GeometryScript_AssetUtils.copy_mesh_from_static_mesh(
             mesh, dyn, unreal.GeometryScriptCopyMeshFromAssetOptions(), unreal.GeometryScriptMeshReadLOD())
-        total = unreal.GeometryScript_MeshQueries.get_num_triangle_ids(dyn)
+        total = unreal.GeometryScript_MeshQueries.get_num_triangle_i_ds(dyn)
         nx = ny = 0.0
         for tid in range(0, total, max(1, total // 4000)):  # Unos 4 000 triángulos de muestra bastan
             result = unreal.GeometryScript_MeshQueries.get_triangle_positions(dyn, tid)
@@ -650,7 +654,9 @@ def cliff_face_yaw(mesh):
             vx, vy, vz = c.x - a.x, c.y - a.y, c.z - a.z
             nx += uy * vz - uz * vy
             ny += uz * vx - ux * vz
-        yaw = math.degrees(math.atan2(ny, nx))
+        # Unreal usa ejes de mano izquierda: con este orden de vértices el producto vectorial sale hacia la
+        # espalda de la cara, así que se invierte (sin esto los acantilados se veían de espaldas, 20 dic).
+        yaw = math.degrees(math.atan2(-ny, -nx))
         unreal.log(f"[zona] Cara del acantilado {name}: {yaw:.0f}° (apúntalo en CLIFF_FACE_YAW si no acierta)")
         return yaw
     except Exception as error:  # noqa: BLE001  API de Geometry Script distinta
