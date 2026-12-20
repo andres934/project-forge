@@ -24,7 +24,8 @@ enum class AbilityBehavior {
     Projectile,  // Ondas o proyecciones a distancia
     Stance,      // Postura breve de parry; con autoCounter contraataca sola
     Passive,     // Sin ejecución: modifica cifras
-    Held         // La ejecuta otro control (Puñetazo cargado = mantener clic izquierdo)
+    Held,        // La ejecuta otro control (Puño plantado = mantener clic izquierdo)
+    Channel      // Se mantiene pulsada: postura fija con golpes que se aceleran y remate al final (Ráfaga)
 };
 
 // Efecto de las pasivas (1.6.1): cada rango suma `perRank`.
@@ -57,6 +58,20 @@ struct StanceSpec {
     bool autoCounter = false; // Si te golpean, contraataca sola (Postura de flujo)
 };
 
+// Habilidad de mantener (Ráfaga, 20 dic): postura fija, inamovible y con menos daño recibido; golpes alternos
+// que se aceleran con cada golpe; gasta estamina de forma progresiva; remate solo si se mantiene hasta el final.
+struct ChannelSpec {
+    double maxDuration = 4.0;      // s de mantener como máximo (duración inicial; puede subir con los rangos)
+    double durationPerRank = 0.0;  // s extra por rango por encima del 1
+    double firstInterval = 0.28;   // s hasta el primer golpe y entre el primero y el segundo
+    double acceleration = 0.94;    // Cada intervalo es el anterior por esto (6 % más rápido por golpe)
+    double minInterval = 0.07;     // s entre golpes a la velocidad máxima
+    double staminaPerSecond = 5;   // Gasto de estamina al empezar…
+    double staminaGrowth = 5;      // …que crece esto por cada segundo mantenido (resistencia progresiva)
+    double damageReduction = 0.30; // Fracción del daño recibido que se quita mientras se mantiene
+    AttackAction finisher;         // Remate al llegar al final
+};
+
 struct AbilityDef {
     std::string id;
     std::string name;
@@ -72,6 +87,7 @@ struct AbilityDef {
     ProjectileSpec projectile;
     StanceSpec stance;
     AttackAction counterStrike;  // Golpe automático de la postura con autoCounter
+    ChannelSpec channel;         // Habilidades de mantener (AbilityBehavior::Channel)
     PassiveEffect passive = PassiveEffect::None;
     double passivePerRank = 0;
 };
@@ -165,6 +181,45 @@ public:
 private:
     std::map<std::string, double> left_;
 };
+
+// Ejecución de una habilidad de mantener: cuándo toca cada golpe, cuánto cuesta seguir y si llega al remate.
+class FORGECORE_API ChannelRun {
+public:
+    explicit ChannelRun(ChannelSpec spec = {}, int rank = 1);
+
+    // Avanza dt mientras se mantiene; devuelve cuántos golpes tocan en este tramo.
+    int tick(double dt);
+    // Soltar: se acaba sin remate.
+    void release() { active_ = false; }
+
+    bool active() const { return active_; }
+    // Se ha mantenido la duración completa: toca el remate (se consulta una vez y se acaba).
+    bool reachedEnd() const { return elapsed_ >= duration_; }
+    double elapsed() const { return elapsed_; }
+    double duration() const { return duration_; }
+    int hitsDone() const { return hits_; }
+    // s entre el golpe actual y el siguiente.
+    double currentInterval() const { return interval_; }
+    // s hasta el siguiente golpe (para sincronizar la animación del bucle).
+    double timeToNextHit() const { return nextHit_ - elapsed_; }
+    // Gasto de estamina por segundo en este momento.
+    double staminaPerSecond() const { return spec_.staminaPerSecond + spec_.staminaGrowth * elapsed_; }
+    const ChannelSpec& spec() const { return spec_; }
+
+private:
+    ChannelSpec spec_;
+    double duration_;
+    double elapsed_ = 0;
+    double nextHit_;
+    double interval_;
+    int hits_ = 0;
+    bool active_ = true;
+};
+
+// Instantes de todos los golpes si se mantiene hasta el final (para revisar el ritmo y para las animaciones).
+FORGECORE_API std::vector<double> channelHitTimes(const ChannelSpec& spec, int rank = 1);
+// Estamina total que cuesta mantener hasta el final.
+FORGECORE_API double channelStaminaTotal(const ChannelSpec& spec, int rank = 1);
 
 // Medidor de ímpetu para la definitiva (1.6).
 class FORGECORE_API Momentum {

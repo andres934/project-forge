@@ -64,68 +64,80 @@ std::vector<AbilityDef> buildCatalog() {
     const WeaponFamily S = WeaponFamily::Sword;
     std::vector<AbilityDef> c;
 
-    // ---- Guanteletes (artes marciales; combos móviles) ----
+    // ---- Guanteletes: Estilo del Flujo Roto (20 dic; inspiración Akaza y Suiryu). Golpe a golpe, sin el
+    // medidor de flujo todavía: llega en la siguiente entrega y modulará ondas, remates y pasivas. ----
     {
-        AbilityDef d = def("avance_relampago", "Avance relampago", "Acercamiento rapido que termina en golpe", G, K::Core, B::DashStrike, 1, 6);
-        d.action = act("avance_relampago", "Avance relampago", 1.3, 28, 1.0, 0.5, 0.10, 0.30, 170, 65, 0.06, 0.4);
+        AbilityDef d = def("embestida", "Embestida", "Avance explosivo con los brazos pegados a los costados que acaba en un directo", G, K::Core, B::DashStrike, 1, 6);
+        d.action = act("embestida", "Embestida", 1.3, 30, 1.0, 0.5, 0.10, 0.34, 175, 65, 0.07, 0.45);
         d.dashRange = 800;
         c.push_back(d);
     }
     {
-        AbilityDef d = def("punetazo_cargado", "Punetazo cargado", "Mantener clic izquierdo para cargar; gran impacto", G, K::Core, B::Held, 1, 0);
+        AbilityDef d = def("puno_plantado", "Puno plantado", "Mantener clic izquierdo; al soltar, pisóton y directo con todo el cuerpo", G, K::Core, B::Held, 1, 0);
         c.push_back(d);
     }
     {
-        AbilityDef d = def("onda_de_ki", "Onda de ki", "Proyeccion de energia a distancia", G, K::Core, B::Projectile, 10, 8);
-        d.action = act("onda_de_ki", "Onda de ki", 1.1, 18, 0.8, 0.5, 0.18, 0.30, 0, 0, 0.04, 0.25);
-        d.projectile.speed = 2400;
-        d.projectile.range = 1800;
-        d.projectile.radius = 60;
+        AbilityDef d = def("golpe_al_aire", "Golpe al aire", "Directos al aire que lanzan hasta 3 ondas de choque", G, K::Core, B::Projectile, 10, 8);
+        d.action = act("golpe_al_aire", "Golpe al aire", 0.7, 14, 0.9, 0.4, 0.10, 0.17, 0, 0, 0.04, 0.2);
+        d.projectile.speed = 1800;
+        d.projectile.range = 600;
+        d.projectile.radius = 55;
         d.projectile.pierce = false;
+        d.projectile.volleys = 3;           // Provisional: con el flujo, 1 + nivel de flujo
+        d.projectile.volleyInterval = 0.115;
         c.push_back(d);
     }
     {
-        AbilityDef d = def("patada_giratoria", "Patada giratoria", "Golpe en area alrededor", G, K::Core, B::Strike, 20, 10);
-        d.action = act("patada_giratoria_hab", "Patada giratoria", 1.6, 40, 0.8, 0.8, 0.20, 0.40, 260, 0, 0.07, 0.5);
+        AbilityDef d = def("rueda_de_torsion", "Rueda de torsion", "Patada giratoria de talon con una vuelta completa: golpea alrededor", G, K::Core, B::Strike, 20, 10);
+        d.action = act("rueda_de_torsion", "Rueda de torsion", 1.6, 40, 0.8, 0.8, 0.20, 0.40, 230, 0, 0.07, 0.5);
         d.action.arcDegrees = 360;
         c.push_back(d);
     }
     {
-        AbilityDef d = def("postura_de_flujo", "Postura de flujo", "Postura breve; si te golpean, contraataca", G, K::Active, B::Stance, 5, 12);
-        d.stance.duration = 1.0;
+        AbilityDef d = def("lectura", "Lectura", "Postura breve: si te atacan, te apartas solo y devuelves un golpe leido", G, K::Active, B::Stance, 5, 12);
+        d.stance.duration = 0.8;
         d.stance.autoCounter = true;
-        d.counterStrike = act("contragolpe_flujo", "Contragolpe de flujo", 1.4, 35, 1.5, 0.4, 0.06, 0.30, 190, 70, 0.07, 0.5);
+        // Golpe leído: +50 % de impacto sobre un directo fuerte (crítico por ejecución como contraataque).
+        d.counterStrike = act("golpe_leido", "Golpe leido", 1.4, 52, 1.5, 0.4, 0.10, 0.30, 190, 70, 0.08, 0.55);
         c.push_back(d);
     }
     {
-        AbilityDef d = def("lluvia_de_punos", "Lluvia de punos", "Rafaga de golpes rapidos", G, K::Active, B::Strike, 15, 14);
-        d.action = act("lluvia_de_punos", "Lluvia de punos", 0.45, 6, 1.0, 0.3, 0.12, 0.35, 180, 70, 0.02, 0.15);
-        d.action.hits = 8;
-        d.action.hitInterval = 0.08;
+        AbilityDef d = def("rafaga", "Rafaga", "Mantener: postura fija con punos que se aceleran; remate si llegas al final", G, K::Active, B::Channel, 15, 14);
+        // Cada puño de la ráfaga: poco daño y poco impacto; el remate es el que rompe.
+        d.action = act("rafaga", "Rafaga", 0.35, 4, 1.0, 0.3, 0.0, 0.0, 180, 70, 0.015, 0.12);
+        d.channel.finisher = act("rafaga_remate", "Remate de rafaga", 2.2, 60, 0.8, 1.0, 0.10, 0.32, 200, 80, 0.10, 0.8);
         c.push_back(d);
     }
     {
-        AbilityDef d = def("patada_ascendente", "Patada ascendente", "Lanza al enemigo al aire para seguir el combo", G, K::Active, B::Strike, 25, 10);
-        d.action = act("patada_ascendente", "Patada ascendente", 1.2, 30, 0.8, 0.7, 0.16, 0.30, 180, 70, 0.06, 0.4);
+        AbilityDef d = def("hacha_invertida", "Hacha invertida", "Patada que sube, lanza al aire y sigue por encima de la cabeza hasta golpear detras", G, K::Active, B::Strike, 25, 10);
+        d.action = act("hacha_invertida", "Hacha invertida", 1.2, 30, 0.8, 0.7, 0.20, 0.34, 180, 0, 0.06, 0.4);
         d.action.launch = 750;
+        d.action.arcDegrees = 360;  // Provisional: delante y detrás a la vez (el golpe trasero aún no va aparte)
         c.push_back(d);
     }
     {
-        AbilityDef d = def("golpe_de_palma", "Golpe de palma", "Empuja y aturde", G, K::Active, B::Strike, 35, 12);
-        d.action = act("golpe_de_palma", "Golpe de palma", 1.4, 70, 0.6, 1.3, 0.22, 0.35, 180, 75, 0.09, 0.6);
+        AbilityDef d = def("doble_palma", "Doble palma", "Paso al frente y empujon con las dos palmas: empuja, aturde y rompe la guardia", G, K::Active, B::Strike, 35, 12);
+        d.action = act("doble_palma", "Doble palma", 1.4, 70, 0.6, 1.3, 0.23, 0.31, 185, 80, 0.09, 0.6);
         d.action.knockback = 900;
         c.push_back(d);
     }
     c.push_back(passive("ritmo", "Ritmo", "Combos sin interrupcion suben la velocidad de ataque", G, 10, PassiveEffect::ComboSpeed, 0.05));
     c.push_back(passive("puno_de_hierro", "Puno de hierro", "Mas impacto tras esquiva perfecta", G, 20, PassiveEffect::DodgeCounterImpact, 0.25));
-    c.push_back(passive("antebrazos_firmes", "Antebrazos firmes", "Mas estabilidad al bloquear", G, 30, PassiveEffect::BlockStability, 0.05));
+    c.push_back(passive("cuerpo_endurecido", "Cuerpo endurecido", "Bloqueo con los antebrazos en X: mas estabilidad", G, 30, PassiveEffect::BlockStability, 0.05));
     c.push_back(passive("respiracion", "Respiracion", "El impetu se llena mas rapido", G, 40, PassiveEffect::MomentumGain, 0.15));
-    c.push_back(passive("remate_marcial", "Remate marcial", "Mas dano en remates tras ruptura", G, 50, PassiveEffect::FinisherDamage, 0.15));
     {
-        AbilityDef d = def("tormenta_de_mil_golpes", "Tormenta de mil golpes", "Secuencia espectacular de golpes con impacto muy alto", G, K::Ultimate, B::Strike, 30, 1);
-        d.action = act("tormenta_de_mil_golpes", "Tormenta de mil golpes", 0.5, 12, 1.0, 1.0, 0.25, 0.60, 280, 0, 0.03, 0.3);
-        d.action.hits = 16;
-        d.action.hitInterval = 0.07;
+        AbilityDef d = passive("remate_marcial", "Remate marcial", "Mas dano en remates; el Puno plantado sobre un enemigo roto encadena un puno al suelo", G, 50, PassiveEffect::FinisherDamage, 0.15);
+        // Puño al suelo que encadena el Puño plantado cuando remata: onda alrededor.
+        d.action = act("remate_marcial_suelo", "Remate marcial", 1.2, 40, 0.6, 1.2, 0.27, 0.44, 170, 0, 0.09, 0.8);
+        d.action.arcDegrees = 360;
+        d.action.launch = 300;
+        c.push_back(d);
+    }
+    {
+        AbilityDef d = def("mil_direcciones", "Mil direcciones", "Golpes hacia todos los lados y un estallido de ondas finas alrededor", G, K::Ultimate, B::Strike, 30, 1);
+        d.action = act("mil_direcciones", "Mil direcciones", 1.1, 25, 1.0, 1.0, 0.39, 0.54, 220, 0, 0.05, 0.5);
+        d.action.hits = 5;
+        d.action.hitInterval = 0.143;
         d.action.arcDegrees = 360;
         c.push_back(d);
     }
@@ -398,5 +410,47 @@ bool Momentum::consume() {
 }
 
 void Momentum::set(double v) { value_ = std::clamp(v, 0.0, config_.momentumMax); }
+
+// ---------------------------------------------------------------- Habilidades de mantener
+
+ChannelRun::ChannelRun(ChannelSpec spec, int rank)
+    : spec_(spec),
+      duration_(spec.maxDuration + spec.durationPerRank * std::max(0, rank - 1)),
+      nextHit_(spec.firstInterval),
+      interval_(spec.firstInterval) {}
+
+int ChannelRun::tick(double dt) {
+    if (!active_) return 0;
+    elapsed_ = std::min(duration_, elapsed_ + std::max(0.0, dt));
+    int due = 0;
+    // El último golpe tiene que caer antes del final: el remate ocupa el instante final.
+    while (nextHit_ <= elapsed_ && nextHit_ < duration_) {
+        ++due;
+        ++hits_;
+        interval_ = std::max(spec_.minInterval, interval_ * spec_.acceleration);
+        nextHit_ += interval_;
+    }
+    return due;
+}
+
+std::vector<double> channelHitTimes(const ChannelSpec& spec, int rank) {
+    // La misma cuenta que ChannelRun::tick, sin pasos de tiempo.
+    std::vector<double> out;
+    const double duration = spec.maxDuration + spec.durationPerRank * std::max(0, rank - 1);
+    double next = spec.firstInterval;
+    double interval = spec.firstInterval;
+    while (next < duration && out.size() < 1000) {
+        out.push_back(next);
+        interval = std::max(spec.minInterval, interval * spec.acceleration);
+        next += interval;
+    }
+    return out;
+}
+
+double channelStaminaTotal(const ChannelSpec& spec, int rank) {
+    ChannelRun run(spec, rank);
+    const double d = run.duration();
+    return spec.staminaPerSecond * d + 0.5 * spec.staminaGrowth * d * d;
+}
 
 } // namespace forge

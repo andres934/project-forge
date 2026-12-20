@@ -328,6 +328,11 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(SlotActions[1], ETriggerEvent::Started, this, &AForgeCharacter::Slot2Pressed);
 		Input->BindAction(SlotActions[2], ETriggerEvent::Started, this, &AForgeCharacter::Slot3Pressed);
 		Input->BindAction(SlotActions[3], ETriggerEvent::Started, this, &AForgeCharacter::Slot4Pressed);
+		// Soltar la ranura acaba las habilidades de mantener (Ráfaga).
+		Input->BindAction(SlotActions[0], ETriggerEvent::Completed, this, &AForgeCharacter::Slot1Released);
+		Input->BindAction(SlotActions[1], ETriggerEvent::Completed, this, &AForgeCharacter::Slot2Released);
+		Input->BindAction(SlotActions[2], ETriggerEvent::Completed, this, &AForgeCharacter::Slot3Released);
+		Input->BindAction(SlotActions[3], ETriggerEvent::Completed, this, &AForgeCharacter::Slot4Released);
 		Input->BindAction(UltimateAction, ETriggerEvent::Started, this, &AForgeCharacter::UltimatePressed);
 		Input->BindAction(SwapAction, ETriggerEvent::Started, this, &AForgeCharacter::SwapPressed);
 		Input->BindAction(SkillMenuAction, ETriggerEvent::Started, this, &AForgeCharacter::SkillMenuPressed);

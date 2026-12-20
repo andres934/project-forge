@@ -243,6 +243,8 @@ _AIM_L = {"hand_l": V(56, -7, 147), "hand_l_frame": 1.0, "elbow_l": V(-0.2, -1, 
 def _charge_key(f):
     """Pose de carga para la fracción f (0 = recién empezada, 1 = completa)."""
     e = f * f * (3 - 2 * f)  # El codo arranca y llega suave al tope
+    u = max(0.0, (f - 0.7) / 0.3)
+    lift = u * u * (3 - 2 * u)  # Pie delantero: solo en el último 30 % de la carga
     k = dict(_AIM_L)
     k.update({
         "pelvis_pos": V(-2 - 5 * e, 0, -9 - 4 * e),
@@ -258,8 +260,10 @@ def _charge_key(f):
         "palm_r": V(0, -1 + 0.7 * e, 1.0 * e),
         "fist_r": 1.0,  # Puño cerrado durante toda la carga
         "clav_r": (-10 * e, -2 * e),
-        "foot_l": V(18, -12, 8.2), "foot_r": V(-18, 15, 8.2), "foot_r_rot": (42, 0, 0),
-        "knee_l": V(1, 0, 0), "knee_r": V(1, 0.4, 0),
+        # Puño plantado (20 dic): al final de la carga el pie delantero se levanta para el pisotón.
+        "foot_l": V(18 - 4 * lift, -12, 8.2 + 14 * lift), "foot_r": V(-18, 15, 8.2), "foot_r_rot": (42, 0, 0),
+        "foot_l_rot": (-5, 10 * lift, 0),
+        "knee_l": V(1, 0, 0.5 * lift), "knee_r": V(1, 0.4, 0),
     })
     return k
 
@@ -279,7 +283,9 @@ def charged_punch():
         (0.045, {"pelvis_pos": V(6, 0, -12), "pelvis_rot": (14, 3, 0), "spine_rot": (-10, 10, 2), "head_rot": (-10, -10, 0),
                  "clav_r": (2, 1), "hand_r": V(16, 16, 124), "hand_r_frame": 0.0, "elbow_r": V(-0.8, 0.4, -0.6),
                  "palm_r": V(0, -0.6, 0.6), "hand_l": V(44, -10, 144), "hand_l_frame": 0.6, "fist_l": 0.5,
-                 "palm_l": V(0.4, 0.6, 0), "knuckle_l": V(0.5, 0, 0.6), "foot_l": V(24, -12, 10)}),
+                 "palm_l": V(0.4, 0.6, 0), "knuckle_l": V(0.5, 0, 0.6),
+                 # Pisotón: el pie delantero cae de golpe y se clava (Puño plantado).
+                 "foot_l": V(26, -12, 8.2), "foot_l_rot": (-5, 0, 0), "knee_l": V(1, 0, 0)}),
         (0.08, {"pelvis_pos": V(10, 0, -12), "pelvis_rot": (-4, 6, 0), "spine_rot": (-20, 14, 0), "head_rot": (24, -14, 0),
                 "clav_r": (14, 2), "hand_r": V(56, 6, 138), "hand_r_frame": 0.6, "elbow_r": V(-0.3, 0.6, -0.8),
                 "palm_r": V(0, -0.9, -0.3), "hand_l": V(22, -16, 136), "hand_l_frame": 0.0, "fist_l": 0.9,
@@ -552,4 +558,8 @@ def _snap_to_frames(anim):
 
 
 def all_anims():
-    return [_snap_to_frames(f()) for f in ALL]
+    # Las animaciones del Estilo del Flujo Roto viven en flow_anims.py (importación tardía: flow_anims importa este módulo).
+    import importlib
+    import flow_anims
+    importlib.reload(flow_anims)  # En el editor el módulo queda cargado entre ejecuciones
+    return [_snap_to_frames(f()) for f in ALL + flow_anims.ALL]
