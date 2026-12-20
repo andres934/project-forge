@@ -11,7 +11,7 @@ TEST_CASE("El combo de guanteletes avanza y se reinicia tras una pausa") {
     const WeaponMoveset m = gauntletMoveset();
     ComboTracker combo(&m);
     CHECK(combo.nextLight().id == "punetazo_rapido");
-    CHECK(combo.nextLight().id == "directo");
+    CHECK(combo.nextLight().id == "directo_al_cuerpo");
     combo.tick(0.5);
     CHECK(combo.nextLight().id == "gancho");
     combo.tick(m.comboResetTime + 0.01);
