@@ -8,6 +8,10 @@
 #include "ForgeGameMode.h"
 #include "ForgeLootBag.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/GameViewportClient.h"
+#include "ForgeMenu.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/SWeakWidget.h"
 
 #include "forge/Abilities.h"
 #include "forge/Experience.h"
@@ -27,6 +31,31 @@ void AForgeHUD::DrawBar(float X, float Y, float Width, float Fraction, const FLi
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X - 2.f, Y - 2.f, Width + 4.f, Height + 4.f);
 	DrawRect(Color, X, Y, Width * FMath::Clamp(Fraction, 0.f, 1.f), Height);
 	DrawText(Label, FLinearColor::White, X + Width + 10.f, Y - 2.f, GEngine->GetSmallFont());
+}
+
+void AForgeHUD::BeginPlay()
+{
+	Super::BeginPlay();
+	if (GEngine && GEngine->GameViewport && PlayerOwner)
+	{
+		const TWeakObjectPtr<APlayerController> OwnerPC(PlayerOwner);
+		UiRoot = SNew(SOverlay)
+			.Visibility(EVisibility::SelfHitTestInvisible)
+			// Menú anclado a la izquierda; deja libre abajo la vida y la estamina.
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(20.f, 20.f, 0.f, 200.f)[ForgeUi::MakeMenu(OwnerPC)]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 18.f)[ForgeUi::MakeAbilityBar(OwnerPC)];
+		GEngine->GameViewport->AddViewportWidgetContent(SNew(SWeakWidget).PossiblyNullContent(UiRoot), 10);
+	}
+}
+
+void AForgeHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (UiRoot.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(UiRoot.ToSharedRef());
+	}
+	UiRoot.Reset();
+	Super::EndPlay(Reason);
 }
 
 void AForgeHUD::DrawHUD()
@@ -99,17 +128,14 @@ void AForgeHUD::DrawHUD()
 		DrawCentered(TEXT("E: recoger tu bolsa"), FLinearColor(1.f, 0.8f, 0.3f), Canvas->ClipY * 0.58f, 1.4f);
 	}
 	DrawDamageNumbers();
-	if (Hero->IsSkillMenuOpen())
-	{
-		DrawSkillMenu(Hero);
-	}
-	else if (Hero->IsPanelVisible())
+	DrawProgressNotices(Hero);
+	if (Hero->IsPanelVisible())
 	{
 		DrawPanel(Hero);
 	}
 	else
 	{
-		DrawText(TEXT("F10: panel de pruebas   |   K: habilidades"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 270.f, 20.f, GEngine->GetSmallFont());
+		DrawText(TEXT("Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 270.f, 20.f, GEngine->GetSmallFont());
 	}
 
 	if (Hero->IsClimbableAhead())
@@ -197,6 +223,25 @@ void AForgeHUD::DrawEnemyWarnings()
 		// Barra que se llena hasta el golpe.
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - 42.f, Screen.Y - 12.f, 84.f, 8.f);
 		DrawRect(Color, Screen.X - 40.f, Screen.Y - 10.f, 80.f * T, 4.f);
+	}
+}
+
+void AForgeHUD::DrawProgressNotices(const AForgeCharacter* Hero)
+{
+	// Subidas de nivel (hito 7): arriba en el centro, la más nueva abajo; se desvanecen al final.
+	float Y = Canvas->ClipY * 0.12f;
+	for (const AForgeCharacter::FLevelBanner& Banner : Hero->GetLevelBanners())
+	{
+		FLinearColor Color(1.f, 0.85f, 0.25f, FMath::Clamp(Banner.TimeLeft / 0.6f, 0.f, 1.f));
+		DrawCentered(Banner.Text, Color, Y, 1.6f);
+		Y += 34.f;
+	}
+	// Aviso discreto de autoguardado, abajo a la derecha.
+	float Alpha = 0.f;
+	const FString& Notice = Hero->GetSaveNotice(Alpha);
+	if (Alpha > 0.f && !Notice.IsEmpty())
+	{
+		DrawText(Notice, FLinearColor(0.6f, 1.f, 0.7f, Alpha), Canvas->ClipX - 260.f, Canvas->ClipY - 40.f, GEngine->GetSmallFont());
 	}
 }
 
@@ -370,13 +415,15 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 880.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 930.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
 		Y += 16.f;
 	};
 	Line(TEXT("PANEL DE PRUEBAS (F10)"), FLinearColor(1.f, 0.85f, 0.2f));
+	Line(FString::Printf(TEXT("Partida: ranura %s, %d guardados, ultimo hace %.0f s, %.2f h jugadas"), *Hero->GetSaveSlot(),
+		static_cast<int32>(Hero->GetSaveCount()), Hero->GetSecondsSinceSave(), Hero->GetPlayedSeconds() / 3600.0), FLinearColor(0.6f, 1.f, 0.7f));
 	Line(FString::Printf(TEXT("Perfil de XP: %s   |   Nivel de combate: %.1f"),
 		UTF8_TO_TCHAR(forge::profileName(P.config().profile)), forge::combatLevel(P)));
 	Line(FString::Printf(TEXT("Dano por golpe base: %.1f   |   Nivel total: %d"), Hero->GetMeleeDamage(), P.totalLevel()));
@@ -472,70 +519,14 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeEspada hierro dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVerHitboxes 1/0 (dibuja el arma al golpear)"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgePartida | ForgeRanura Personaje1 | ForgeBuild tanque 10"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeNivel, ForgeAfinidad, ForgePerfil y ForgeBuild pasan a la ranura Pruebas."), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("Las metricas se guardan solas en Saved/Metricas al salir."), FLinearColor(0.7f, 0.9f, 1.f));
 }
 
 void AForgeHUD::DrawAbilityBar(const AForgeCharacter* Hero)
 {
-	// Barra de habilidades (1.6): 4 ranuras (1–4) y la definitiva (R) con el ímpetu; arma activa encima.
-	const forge::WeaponFamily Family = Hero->GetActiveFamily();
-	const forge::AbilityBook& Book = Hero->GetAbilityBook();
-	const forge::Cooldowns& Cooldowns = Hero->GetCooldowns();
-	const int32 Level = Hero->GetAffinityLevel();
-	const float BoxW = 118.f, BoxH = 46.f, Gap = 8.f;
-	const float TotalW = 5.f * BoxW + 4.f * Gap;
-	const float X0 = (Canvas->ClipX - TotalW) * 0.5f;
-	const float Y0 = Canvas->ClipY - BoxH - 24.f;
-
-	const forge::Weapon& Weapon = Hero->GetActiveWeapon();
-	FString WeaponLine = FString::Printf(TEXT("%s   |   Afinidad %d   |   X: cambiar de arma"), *Utf8(Weapon.name), Level);
-	if (Hero->GetSwapFraction() > 0.f)
-	{
-		WeaponLine = FString::Printf(TEXT("Cambiando a %s..."), *Hero->GetSwapTargetName());
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X0, Y0 - 30.f, TotalW, 6.f);
-		DrawRect(FLinearColor(1.f, 0.85f, 0.4f), X0, Y0 - 30.f, TotalW * Hero->GetSwapFraction(), 6.f);
-	}
-	DrawText(WeaponLine, FLinearColor(1.f, 0.92f, 0.7f), X0, Y0 - 22.f, GEngine->GetSmallFont());
-
-	for (int32 i = 0; i < 4; ++i)
-	{
-		const float X = X0 + i * (BoxW + Gap);
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X, Y0, BoxW, BoxH);
-		const forge::AbilityDef* Def = Book.slot(Family, i);
-		if (!Def)
-		{
-			DrawText(FString::Printf(TEXT("%d  (vacia)"), i + 1), FLinearColor(0.5f, 0.5f, 0.5f), X + 6.f, Y0 + 4.f, GEngine->GetSmallFont());
-			continue;
-		}
-		const double Left = Cooldowns.remaining(Def->id);
-		const bool bReady = Left <= 0.0;
-		const int32 Rank = Book.rank(*Def, Level);
-		const double Full = forge::rankedCooldown(*Def, FMath::Max(1, Rank), Book.config());
-		if (!bReady && Full > 0.0)
-		{
-			DrawRect(FLinearColor(0.25f, 0.25f, 0.3f, 0.8f), X, Y0, BoxW * static_cast<float>(Left / Full), BoxH);
-		}
-		const FLinearColor Color = bReady ? FLinearColor(0.95f, 0.95f, 0.95f) : FLinearColor(0.55f, 0.55f, 0.55f);
-		DrawText(FString::Printf(TEXT("%d  %s"), i + 1, *Utf8(Def->name)), Color, X + 6.f, Y0 + 4.f, GEngine->GetSmallFont());
-		DrawText(bReady ? FString::Printf(TEXT("rango %d"), Rank) : FString::Printf(TEXT("%.1f s"), Left),
-			bReady ? FLinearColor(0.6f, 0.9f, 0.6f) : FLinearColor(0.8f, 0.8f, 0.8f), X + 6.f, Y0 + 24.f, GEngine->GetSmallFont());
-	}
-
-	// Definitiva e ímpetu.
-	const float RX = X0 + 4.f * (BoxW + Gap);
-	const forge::Momentum& Momentum = Hero->GetMomentum();
-	const forge::AbilityDef* Ultimate = forge::ultimateOf(Family);
-	const bool bUnlocked = Ultimate && forge::AbilityBook::unlocked(*Ultimate, Level);
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), RX, Y0, BoxW, BoxH);
-	const FLinearColor Fill = Momentum.full() ? FLinearColor(1.f, 0.55f, 0.1f, 0.85f) : FLinearColor(0.7f, 0.45f, 0.15f, 0.6f);
-	DrawRect(Fill, RX, Y0 + BoxH - 8.f, BoxW * static_cast<float>(Momentum.fraction()), 8.f);
-	const FString UltName = Ultimate ? Utf8(Ultimate->name) : FString(TEXT("Definitiva"));
-	DrawText(FString::Printf(TEXT("R  %s"), *UltName), bUnlocked ? FLinearColor(1.f, 0.8f, 0.4f) : FLinearColor(0.5f, 0.5f, 0.5f),
-		RX + 6.f, Y0 + 4.f, GEngine->GetSmallFont());
-	DrawText(bUnlocked ? (Momentum.full() ? FString(TEXT("LISTA")) : FString::Printf(TEXT("impetu %.0f %%"), Momentum.fraction() * 100.0))
-					   : FString::Printf(TEXT("afinidad %d"), Ultimate ? Ultimate->unlockLevel : 30),
-		Momentum.full() && bUnlocked ? FLinearColor(1.f, 0.6f, 0.1f) : FLinearColor(0.75f, 0.75f, 0.75f), RX + 6.f, Y0 + 22.f, GEngine->GetSmallFont());
-
+	// La barra 1–4 y R es de Slate (ForgeMenu.cpp, se arrastran habilidades); aquí quedan los avisos grandes.
 	if (Hero->GetStanceLeft() > 0.f)
 	{
 		DrawCentered(FString::Printf(TEXT("POSTURA (%.1f s)"), Hero->GetStanceLeft()), FLinearColor(0.3f, 1.f, 1.f), Canvas->ClipY * 0.78f, 1.2f);
@@ -546,61 +537,3 @@ void AForgeHUD::DrawAbilityBar(const AForgeCharacter* Hero)
 	}
 }
 
-void AForgeHUD::DrawSkillMenu(const AForgeCharacter* Hero)
-{
-	// Menú de habilidades (K): lista de la familia del arma activa, rangos, puntos y ranuras.
-	const forge::WeaponFamily Family = Hero->GetActiveFamily();
-	const forge::AbilityBook& Book = Hero->GetAbilityBook();
-	const int32 Level = Hero->GetAffinityLevel();
-	const std::vector<const forge::AbilityDef*> List = forge::abilitiesOf(Family);
-	const float W = 560.f;
-	float X = Canvas->ClipX - W - 20.f;
-	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.78f), X - 10.f, Y - 10.f, W, 120.f + 34.f * List.size());
-	DrawText(FString::Printf(TEXT("HABILIDADES: %s   (afinidad %d, %d puntos libres)"), UTF8_TO_TCHAR(forge::familyTitle(Family)), Level,
-				 Book.pointsAvailable(Family, Level)),
-		FLinearColor(1.f, 0.85f, 0.2f), X, Y, GEngine->GetSmallFont());
-	Y += 18.f;
-	DrawText(TEXT("Flechas: elegir  |  1-4: poner en ranura  |  Intro: subir rango  |  Retroceso: devolver puntos  |  K: cerrar"),
-		FLinearColor(0.7f, 0.9f, 1.f), X, Y, GEngine->GetSmallFont());
-	Y += 16.f;
-	DrawText(Hero->CanEditAbilities() ? TEXT("Fuera de combate: puedes reasignar") : TEXT("En combate: solo subir rangos"),
-		Hero->CanEditAbilities() ? FLinearColor(0.5f, 1.f, 0.5f) : FLinearColor(1.f, 0.6f, 0.3f), X, Y, GEngine->GetSmallFont());
-	Y += 22.f;
-	for (int32 i = 0; i < static_cast<int32>(List.size()); ++i)
-	{
-		const forge::AbilityDef& Def = *List[static_cast<std::size_t>(i)];
-		const int32 Rank = Book.rank(Def, Level);
-		const bool bSelected = i == Hero->GetSkillMenuIndex();
-		if (bSelected)
-		{
-			DrawRect(FLinearColor(0.3f, 0.3f, 0.1f, 0.8f), X - 6.f, Y - 2.f, W - 8.f, 32.f);
-		}
-		int32 InSlot = -1;
-		for (int32 s = 0; s < 4; ++s)
-		{
-			if (Book.slot(Family, s) == &Def)
-			{
-				InSlot = s;
-			}
-		}
-		FString Tag = UTF8_TO_TCHAR(forge::abilityKindName(Def.kind));
-		if (Def.behavior == forge::AbilityBehavior::Held)
-		{
-			Tag += TEXT(", clic izq.");
-		}
-		else if (Def.kind == forge::AbilityKind::Ultimate)
-		{
-			Tag += TEXT(", R");
-		}
-		else if (InSlot >= 0)
-		{
-			Tag += FString::Printf(TEXT(", ranura %d"), InSlot + 1);
-		}
-		const FString Status = Rank > 0 ? FString::Printf(TEXT("rango %d/%d"), Rank, Def.maxRank) : FString::Printf(TEXT("nivel %d"), Def.unlockLevel);
-		const FLinearColor Color = Rank > 0 ? (bSelected ? FLinearColor(1.f, 1.f, 0.6f) : FLinearColor::White) : FLinearColor(0.5f, 0.5f, 0.5f);
-		DrawText(FString::Printf(TEXT("%s  (%s)  -  %s"), *Utf8(Def.name), *Tag, *Status), Color, X, Y, GEngine->GetSmallFont());
-		DrawText(Utf8(Def.description), FLinearColor(0.7f, 0.7f, 0.7f, Rank > 0 ? 1.f : 0.6f), X + 14.f, Y + 14.f, GEngine->GetSmallFont());
-		Y += 34.f;
-	}
-}

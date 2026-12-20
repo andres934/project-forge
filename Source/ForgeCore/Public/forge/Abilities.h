@@ -156,12 +156,23 @@ public:
     // Ranuras 0..slots-1. equip() quita la habilidad de otra ranura si ya estaba puesta.
     bool equip(WeaponFamily family, int slot, const AbilityDef& def, int affinityLevel);
     void unequip(WeaponFamily family, int slot);
+    // Intercambia dos ranuras (si la de destino está vacía, la habilidad se mueve). false si alguna no existe.
+    bool swapSlots(WeaponFamily family, int a, int b);
     const AbilityDef* slot(WeaponFamily family, int slot) const;
     // Rellena las ranuras vacías con lo desbloqueado, en el orden del catálogo (al subir de nivel).
-    // Devuelve cuántas habilidades nuevas ha equipado.
-    int autoEquip(WeaponFamily family, int affinityLevel);
+    // Con fromLevel solo entran las que se desbloquean por encima de ese nivel (las recién llegadas), para no
+    // volver a poner lo que el jugador quitó a propósito. Devuelve cuántas habilidades nuevas ha equipado.
+    int autoEquip(WeaponFamily family, int affinityLevel, int fromLevel = 0);
 
     PassiveModifiers passives(WeaponFamily family, int affinityLevel) const;
+
+    // Guardado (hito 7): rangos comprados e ids de las ranuras, tal cual.
+    const std::map<std::string, int>& boughtRanks() const { return bought_; }
+    const std::string& slotId(WeaponFamily family, int slotIndex) const;
+    // Restaura lo guardado. Los ids que ya no existen en el catálogo se descartan y se devuelven
+    // para avisar (nunca se pierden en silencio, 14.5).
+    std::vector<std::string> restore(const std::map<std::string, int>& bought,
+                                     const std::array<std::array<std::string, 8>, 2>& slots);
 
 private:
     AbilityConfig config_;

@@ -31,8 +31,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 6c | Estilo del golpeador «Flujo Roto» (Akaza + Suiryu): 14 habilidades de guanteletes con animaciones propias, Ráfaga de mantener (estamina progresiva, soltar la corta, −30 % daño, inamovible, remate a los 4 s), combo básico Aguja de brújula (jab, directo al cuerpo, gancho, directo diagonal; sin patadas) con juego de pies y movimiento raíz | Hecho (aprobado por Paola el 20 dic; hitbox de puño 23 cm; los pasos se paran a la distancia del arma) |
 | 6d | Reglas del Flujo Roto: Flujo (0–3 por golpes seguidos), aviso de Lectura (ataque enemigo → contraataque leído) y Onda (golpes fuertes con onda corta en flujo 2–3; Plantar gasta el flujo). Perfil: https://claude.ai/artifact/9EszHJesxQRDMyhpoScRvK | Pendiente (Paola, 20 dic: en un hito posterior) |
 | 6e | Ajustes del mundo de la zona de pruebas: 7 × 7 casillas (312 m), fresnos europeos nuevos, bosques en arboledas con senderos entre medias, dos filas de colinas que cierran el borde (con muro invisible), nubes sencillas y niebla suave | En prueba (20 dic) |
-| 7 | Progresión por uso en juego, guardado, builds para balance (revisar ritmo: en un combate de hito 5 con 2 muertes, Vitalidad 4, guanteletes 3 y Resistencia 3; Paola lo nota quizá rápido) | |
-| 8 | Plantel de enemigos | |
+>>>>>>> origin/main
 | 9–11 | Recolección, fabricación, inventario y comercio | |
 | 13–14 | Mazmorra y jefe | |
 | 12 | Región completa (después del 14) | |
@@ -73,4 +72,5 @@ en el PC de Paola queda como cambio local.
 - Habilidades (hito 6): todas reutilizan animaciones del combo; las ondas son una esfera (ki) y una lámina plana (filo); faltan efectos y animaciones propias (Lluvia de puños, Remolino, Tormenta de mil golpes, Juicio del filo, posturas).
 - Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.
 - Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
+- Interfaz (hito 7): iconos de disciplinas, armas, habilidades y objetos (ahora son iniciales sobre un color) y estilo final del menú lateral y la barra.
 - Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.

@@ -39,3 +39,17 @@ TEST_CASE("El perfil x5 es unas cinco veces mas rapido") {
     const double x5 = simulateGathering(woodcutter(), fast).hoursFor(Skill::Woodcutting);
     CHECK(within(normal / x5, 4.5, 5.5));
 }
+
+TEST_CASE("Builds de prueba: más horas dan más nivel y el tanque sube más la Defensa") {
+    CombatArchetype tank;
+    CHECK(combatArchetypeByName("tanque", tank));
+    CombatArchetype none;
+    CHECK(!combatArchetypeByName("inventado", none));
+    const Progression early = progressionAfterCombat(tank, 2);
+    const Progression later = progressionAfterCombat(tank, 20);
+    CHECK(later.level(Skill::Defence) > early.level(Skill::Defence));
+    CHECK(progressionAfterCombat(tank, 0).level(Skill::Defence) == 1);
+    const Progression dodger = progressionAfterCombat(dodgerGauntlets(), 20);
+    CHECK(later.level(Skill::Defence) > dodger.level(Skill::Defence));
+    CHECK(dodger.level(Skill::Agility) > later.level(Skill::Agility));
+}

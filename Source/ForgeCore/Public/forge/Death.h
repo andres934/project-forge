@@ -64,6 +64,15 @@ struct DungeonExitReport {
     int bagLostWithDungeon = 0;  // La bolsa que quedó dentro desaparece con la mazmorra
 };
 
+// Instantánea de una salida para el guardado (hito 7).
+struct ExpeditionState {
+    MaterialList carried, dungeonLoot, secured;
+    std::optional<RecoverableBag> bag;
+    bool inDungeon = false;
+    bool bossDoor = false;
+    int attemptsLeft = 0;
+};
+
 // Estado de la salida actual: lo recogido sin asegurar, lo asegurado, la bolsa y la mazmorra en curso.
 class FORGECORE_API Expedition {
 public:
@@ -98,6 +107,9 @@ public:
     const std::optional<RecoverableBag>& bag() const { return bag_; }
     void setBagTimeLeft(double seconds);
     const DeathConfig& config() const { return config_; }
+
+    ExpeditionState snapshot() const;
+    void restore(const ExpeditionState& state);
 
 private:
     DeathConfig config_;

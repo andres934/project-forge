@@ -18,7 +18,7 @@ class Tracker {
 public:
     Tracker(std::string name, std::vector<Skill> skills) {
         report_.archetype = std::move(name);
-        for (Skill s : skills) report_.skills.push_back({s, {-1, -1, -1, -1, -1}});
+        for (Skill s : skills) report_.skills.push_back(SkillTimeline{s});
     }
 
     // Devuelve true cuando todas las disciplinas seguidas llegan a 99.
@@ -26,10 +26,10 @@ public:
         bool allDone = true;
         for (SkillTimeline& t : report_.skills) {
             const int level = p.level(t.skill);
-            for (int m = 0; m < 5; ++m) {
+            for (int m = 0; m < kMilestoneCount; ++m) {
                 if (t.hoursTo[m] < 0 && level >= kMilestones[m]) t.hoursTo[m] = seconds / 3600.0;
             }
-            if (t.hoursTo[4] < 0) allDone = false;
+            if (t.hoursTo[kMilestone99] < 0) allDone = false;
         }
         report_.hours = seconds / 3600.0;
         return allDone;
@@ -54,7 +54,7 @@ double SimulationReport::hoursFor(Skill s, int milestone) const {
 
 int tierForLevel(int level) { return std::clamp(1 + level / 20, 1, 5); }
 
-SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig& cfg) {
+SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig& cfg, Progression* out) {
     Progression p(cfg.progression);
     const ExperienceConfig& xp = cfg.experience;
     const AttributeConfig& attr = cfg.attributes;
@@ -116,7 +116,23 @@ SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig
         seconds += fightSeconds + w.secondsBetweenFights;
         if (tracker.record(p, seconds)) break;
     }
+    if (out) *out = p;
     return tracker.take();
+}
+
+Progression progressionAfterCombat(const CombatArchetype& a, double hours, SimulationConfig cfg) {
+    cfg.maxHours = std::max(0.0, hours);
+    Progression p(cfg.progression);
+    if (hours > 0) simulateCombat(a, cfg, &p);
+    return p;
+}
+
+bool combatArchetypeByName(const std::string& name, CombatArchetype& out) {
+    if (name == "equilibrado") out = balancedGauntlets();
+    else if (name == "esquiva") out = dodgerGauntlets();
+    else if (name == "tanque") out = tankSword();
+    else return false;
+    return true;
 }
 
 SimulationReport simulateGathering(const GatheringArchetype& a, const SimulationConfig& cfg) {

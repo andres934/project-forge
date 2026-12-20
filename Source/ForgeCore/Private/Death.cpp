@@ -132,4 +132,18 @@ DungeonExitReport Expedition::exitDungeon() {
     return r;
 }
 
+ExpeditionState Expedition::snapshot() const {
+    return {carried_, dungeonLoot_, secured_, bag_, inDungeon_, bossDoor_, attemptsLeft_};
+}
+
+void Expedition::restore(const ExpeditionState& state) {
+    carried_ = state.carried;
+    dungeonLoot_ = state.dungeonLoot;
+    secured_ = state.secured;
+    bag_ = state.bag;
+    inDungeon_ = state.inDungeon;
+    bossDoor_ = state.bossDoor;
+    attemptsLeft_ = state.attemptsLeft;
+}
+
 } // namespace forge
