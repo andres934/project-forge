@@ -101,6 +101,13 @@ def as_static(mesh):
     """
     if not isinstance(mesh, unreal.SkeletalMesh):
         return mesh
+    if _is_nanite_assembly(mesh):
+        # Los Megaplants de UE 5.8 son ensamblajes Nanite: el follaje son miles de ramas aparte (SKM_*_Branch_*,
+        # unas 2 800 en un fresno, de ~75 000 triángulos cada una) colocadas sobre el tronco. Copiar solo el tronco
+        # deja el árbol pelado, y hornear todas las ramas en una malla daría ~200 millones de triángulos por
+        # árbol. Así que se usa la malla esquelética tal cual (actor con el tick apagado, ver model()).
+        unreal.log(f"[zona] {mesh.get_name()} es un ensamblaje Nanite: se coloca como malla esquelética")
+        return mesh
     path = f"{TREE_DIR}/SM_{mesh.get_name()}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return _with_nanite(unreal.load_asset(path))
@@ -131,6 +138,11 @@ def as_static(mesh):
     static.set_editor_property("static_materials", slots)
     unreal.log(f"[zona] Árbol estático creado: {path}")
     return _with_nanite(static, force_save=True)
+
+
+def _is_nanite_assembly(mesh):
+    """Si la malla monta piezas de un ensamblaje Nanite (la API de Python no expone los nodos: se mira el texto)."""
+    return "NaniteAssemblyData=(Parts=(" in mesh.get_editor_property("nanite_settings").export_text()
 
 
 def _with_nanite(static, force_save=False):
@@ -205,8 +217,19 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True, instan
     location = unreal.Vector(x * M, y * M, 0)
     if isinstance(mesh, unreal.SkeletalMesh):
         actor = actors.spawn_actor_from_class(unreal.SkeletalMeshActor, location)
-        actor.skeletal_mesh_component.set_skeletal_mesh_asset(mesh)
-        actor.skeletal_mesh_component.set_collision_profile_name("BlockAll")
+        component = actor.skeletal_mesh_component
+        component.set_skeletal_mesh_asset(mesh)
+        if role in TRUNK_ROLES:
+            # Árbol quieto: sin tick ni colisión propia (la da el tronco invisible), para que salga barato.
+            component.set_collision_profile_name("NoCollision")
+            component.set_editor_property("no_skeleton_update", True)  # Pose de referencia fija: sin huesos que mover
+            component.set_editor_property("visibility_based_anim_tick_option",
+                                          unreal.VisibilityBasedAnimTickOption.ONLY_TICK_POSE_WHEN_RENDERED)
+            component.set_component_tick_enabled(False)
+            actor.set_actor_tick_enabled(False)
+            collision = False
+        else:
+            component.set_collision_profile_name("BlockAll")
     else:
         actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, location)
         actor.static_mesh_component.set_static_mesh(mesh)
