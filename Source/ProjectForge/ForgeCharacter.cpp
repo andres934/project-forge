@@ -137,7 +137,7 @@ void AForgeCharacter::BeginPlay()
 	Autosave = forge::AutosaveScheduler(AutosaveSettings);
 	if (bLoadSaveOnStart)
 	{
-		LoadGame();
+		bLoadedSave = LoadGame();
 	}
 	StaminaModel = forge::Stamina(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
 		forge::staminaRegen(ProgressionModel, AttributeSettings).value());
@@ -257,10 +257,7 @@ void AForgeCharacter::BuildInput()
 	UltimateAction = MakeAction(TEXT("IA_Definitiva"), EInputActionValueType::Boolean);
 	SwapAction = MakeAction(TEXT("IA_CambiarArma"), EInputActionValueType::Boolean);
 	SkillMenuAction = MakeAction(TEXT("IA_MenuHabilidades"), EInputActionValueType::Boolean);
-	MenuUpAction = MakeAction(TEXT("IA_MenuArriba"), EInputActionValueType::Boolean);
-	MenuDownAction = MakeAction(TEXT("IA_MenuAbajo"), EInputActionValueType::Boolean);
-	MenuRankAction = MakeAction(TEXT("IA_MenuRango"), EInputActionValueType::Boolean);
-	MenuResetAction = MakeAction(TEXT("IA_MenuReasignar"), EInputActionValueType::Boolean);
+	InventoryMenuAction = MakeAction(TEXT("IA_MenuInventario"), EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Juego"));
 
@@ -286,7 +283,6 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(JumpAction, EKeys::SpaceBar);
 	MappingContext->MapKey(ShiftAction, EKeys::LeftShift);
 	MappingContext->MapKey(LockOnAction, EKeys::MiddleMouseButton);
-	MappingContext->MapKey(LockOnAction, EKeys::Tab);
 	MappingContext->MapKey(SwitchTargetAction, EKeys::MouseWheelAxis);
 	MappingContext->MapKey(AttackInputAction, EKeys::LeftMouseButton);
 	MappingContext->MapKey(PanelAction, EKeys::F10);
@@ -302,10 +298,8 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(UltimateAction, EKeys::R);
 	MappingContext->MapKey(SwapAction, EKeys::X);
 	MappingContext->MapKey(SkillMenuAction, EKeys::K);
-	MappingContext->MapKey(MenuUpAction, EKeys::Up);
-	MappingContext->MapKey(MenuDownAction, EKeys::Down);
-	MappingContext->MapKey(MenuRankAction, EKeys::Enter);
-	MappingContext->MapKey(MenuResetAction, EKeys::BackSpace);
+	// Tab abre el menú lateral (el fijado de objetivo queda en la rueda del ratón).
+	MappingContext->MapKey(InventoryMenuAction, EKeys::Tab);
 }
 
 void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -353,10 +347,7 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(UltimateAction, ETriggerEvent::Started, this, &AForgeCharacter::UltimatePressed);
 		Input->BindAction(SwapAction, ETriggerEvent::Started, this, &AForgeCharacter::SwapPressed);
 		Input->BindAction(SkillMenuAction, ETriggerEvent::Started, this, &AForgeCharacter::SkillMenuPressed);
-		Input->BindAction(MenuUpAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuUpPressed);
-		Input->BindAction(MenuDownAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuDownPressed);
-		Input->BindAction(MenuRankAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuRankPressed);
-		Input->BindAction(MenuResetAction, ETriggerEvent::Started, this, &AForgeCharacter::MenuResetPressed);
+		Input->BindAction(InventoryMenuAction, ETriggerEvent::Started, this, &AForgeCharacter::InventoryMenuPressed);
 	}
 }
 
@@ -379,6 +370,10 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 
 void AForgeCharacter::Look(const FInputActionValue& Value)
 {
+	if (IsMenuOpen())
+	{
+		return;  // Con el menú abierto el ratón maneja la interfaz
+	}
 	const FVector2D Axis = Value.Get<FVector2D>();
 	AddControllerYawInput(Axis.X);
 	if (!LockedTarget.IsValid())

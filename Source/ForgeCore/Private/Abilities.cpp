@@ -324,6 +324,14 @@ void AbilityBook::unequip(WeaponFamily family, int slotIndex) {
     slots_[familyIndex(family)][static_cast<std::size_t>(slotIndex)].clear();
 }
 
+bool AbilityBook::swapSlots(WeaponFamily family, int a, int b) {
+    const int count = std::min(config_.slots, 8);
+    if (a < 0 || b < 0 || a >= count || b >= count) return false;
+    auto& row = slots_[familyIndex(family)];
+    std::swap(row[static_cast<std::size_t>(a)], row[static_cast<std::size_t>(b)]);
+    return true;
+}
+
 const AbilityDef* AbilityBook::slot(WeaponFamily family, int slotIndex) const {
     if (slotIndex < 0 || slotIndex >= config_.slots || slotIndex >= 8) return nullptr;
     const std::string& id = slots_[familyIndex(family)][static_cast<std::size_t>(slotIndex)];
@@ -360,11 +368,11 @@ std::vector<std::string> AbilityBook::restore(const std::map<std::string, int>& 
     return dropped;
 }
 
-int AbilityBook::autoEquip(WeaponFamily family, int affinityLevel) {
+int AbilityBook::autoEquip(WeaponFamily family, int affinityLevel, int fromLevel) {
     int added = 0;
     auto& row = slots_[familyIndex(family)];
     for (const AbilityDef* d : abilitiesOf(family)) {
-        if (!isSlottable(*d) || !unlocked(*d, affinityLevel)) continue;
+        if (!isSlottable(*d) || !unlocked(*d, affinityLevel) || d->unlockLevel <= fromLevel) continue;
         bool already = false;
         for (const std::string& s : row) already = already || s == d->id;
         if (already) continue;

@@ -30,6 +30,15 @@ class ATargetDummy;
 class AForgeLootBag;
 class USceneComponent;
 
+// Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
+enum class EForgeMenuTab : uint8
+{
+	None,
+	Inventory,
+	Progress,
+	Skills
+};
+
 UENUM(BlueprintType)
 enum class EForgeMoveState : uint8
 {
@@ -106,8 +115,20 @@ public:
 	const forge::Cooldowns& GetCooldowns() const { return AbilityCooldowns; }
 	const forge::Momentum& GetMomentum() const { return MomentumMeter; }
 	int32 GetAffinityLevel() const { return ProgressionModel.level(forge::affinityOf(ActiveFamily)); }
-	bool IsSkillMenuOpen() const { return bSkillMenu; }
-	int32 GetSkillMenuIndex() const { return SkillMenuIndex; }
+	// ---- Menú lateral (ForgeMenu.cpp lo dibuja con Slate) ----
+	bool IsMenuOpen() const { return MenuTab != EForgeMenuTab::None; }
+	EForgeMenuTab GetMenuTab() const { return MenuTab; }
+	void SetMenuTab(EForgeMenuTab Tab);
+	const forge::Weapon& GetWeaponOf(forge::WeaponFamily Family) const { return Family == forge::WeaponFamily::Sword ? SwordWeapon : GauntletWeapon; }
+	// Daño por golpe sin multiplicadores con el arma de esa familia (para las descripciones de habilidades).
+	double GetBaseDamageFor(forge::WeaponFamily Family) const;
+	// Acciones de la interfaz: devuelven false y explican el motivo encima del personaje.
+	bool UiRaiseRank(const forge::AbilityDef& Def);
+	bool UiResetPoints(forge::WeaponFamily Family);
+	bool UiAssignSlot(const forge::AbilityDef& Def, int32 Slot);
+	bool UiSwapSlots(int32 From, int32 To);
+	bool UiClearSlot(int32 Slot);
+	const FString& GetMenuMessage(float& OutAlpha) const;
 	float GetSwapFraction() const { return SwapLeft > 0.f ? 1.f - SwapLeft / FMath::Max(0.01f, WeaponSwapSeconds) : 0.f; }
 	FString GetSwapTargetName() const { return UTF8_TO_TCHAR(forge::familyTitle(SwapTo)); }
 	float GetStanceLeft() const { return MoveState == EForgeMoveState::Stance ? StanceLeft : 0.f; }
@@ -395,10 +416,9 @@ private:
 	void UltimatePressed();
 	void SwapPressed();
 	void SkillMenuPressed();
-	void MenuUpPressed();
-	void MenuDownPressed();
-	void MenuRankPressed();
-	void MenuResetPressed();
+	void InventoryMenuPressed();
+	bool CheckSlotEdit();
+	void ShowMenuMessage(const FString& Text);
 	bool CanCastNow() const;
 	bool TryCastAbility(const forge::AbilityDef& Def, bool bUltimate);
 	void ExecuteAbility(const forge::AbilityDef& Def, int32 Rank);
@@ -428,7 +448,7 @@ private:
 	forge::SaveData CaptureSave() const;
 	void ApplySave(const forge::SaveData& Data);
 	void ResetToNewCharacter();
-	void RefreshAfterProgressChange();
+	void RefreshAfterProgressChange(bool bAutoEquip);
 	void UpdateAutosave(float DeltaSeconds);
 	void SyncWatchedLevels();
 	void RequestSave(forge::SaveTrigger Why) { Autosave.request(Why); }
@@ -473,10 +493,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> UltimateAction;
 	UPROPERTY() TObjectPtr<UInputAction> SwapAction;
 	UPROPERTY() TObjectPtr<UInputAction> SkillMenuAction;
-	UPROPERTY() TObjectPtr<UInputAction> MenuUpAction;
-	UPROPERTY() TObjectPtr<UInputAction> MenuDownAction;
-	UPROPERTY() TObjectPtr<UInputAction> MenuRankAction;
-	UPROPERTY() TObjectPtr<UInputAction> MenuResetAction;
+	UPROPERTY() TObjectPtr<UInputAction> InventoryMenuAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargePoseAnim;
@@ -569,8 +586,9 @@ private:
 	float UltimateLeft = 0.f;
 	float SwapLeft = 0.f;
 	forge::WeaponFamily SwapTo = forge::WeaponFamily::Sword;
-	bool bSkillMenu = false;
-	int32 SkillMenuIndex = 0;
+	EForgeMenuTab MenuTab = EForgeMenuTab::None;
+	FString MenuMessage;
+	float MenuMessageLeft = 0.f;
 	int32 LastHitKind = -1;  // -1 ninguno, 0 corte, 1 estocada (Versatilidad)
 	bool bNoCooldowns = false;
 	// Habilidad de mantener en curso: postura fija, inamovible, con menos daño recibido.
@@ -599,6 +617,7 @@ private:
 	int64 SaveCount = 0;
 	bool bSaveBlocked = false;   // La partida es de una versión posterior o no se pudo leer: no se sobrescribe
 	bool bSaveReady = false;     // Ya se cargó (no guardar antes de BeginPlay)
+	bool bLoadedSave = false;    // La sesión empezó con una partida cargada
 	FString SavedWeaponFamily;   // Arma con la que se guardó (SetupWeapons la equipa)
 	forge::PerSkill<int> WatchedLevels{};
 	TArray<FLevelBanner> LevelBanners;

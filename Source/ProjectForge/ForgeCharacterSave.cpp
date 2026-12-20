@@ -314,10 +314,13 @@ void AForgeCharacter::ResetToNewCharacter()
 	SetActorLocationAndRotation(SafePoint, SafeRotation, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
-void AForgeCharacter::RefreshAfterProgressChange()
+void AForgeCharacter::RefreshAfterProgressChange(bool bAutoEquip)
 {
-	Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
-	Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
+	if (bAutoEquip)
+	{
+		Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
+		Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
+	}
 	StaminaModel = forge::Stamina(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
 		forge::staminaRegen(ProgressionModel, AttributeSettings).value());
 	Health = GetMaxHealth();
@@ -340,6 +343,7 @@ void AForgeCharacter::UpdateAutosave(float DeltaSeconds)
 	// Tiempo de juego jugado (en pausa no corre).
 	PlayedSeconds += DeltaSeconds;
 	SaveNoticeLeft = FMath::Max(0.f, SaveNoticeLeft - DeltaSeconds);
+	MenuMessageLeft = FMath::Max(0.f, MenuMessageLeft - DeltaSeconds);
 	for (int32 i = LevelBanners.Num() - 1; i >= 0; --i)
 	{
 		LevelBanners[i].TimeLeft -= DeltaSeconds;
@@ -418,7 +422,7 @@ void AForgeCharacter::ForgeRanura(const FString& Nombre)
 	SaveGame(forge::SaveTrigger::ZoneChange);
 	SaveSlot = Wanted;
 	ResetToNewCharacter();
-	LoadGame();
+	const bool bLoaded = LoadGame();
 	// La espada guardada en esa ranura (hoja y empuñadura).
 	const std::vector<forge::BladePart> Blades = forge::testBlades();
 	const std::vector<forge::GripPart> Grips = forge::testGrips();
@@ -426,7 +430,7 @@ void AForgeCharacter::ForgeRanura(const FString& Nombre)
 	const forge::GripPart* Grip = forge::findGrip(Grips, TCHAR_TO_UTF8(*SwordGrip));
 	SwordWeapon = forge::combineSword(Blade ? *Blade : Blades[0], Grip ? *Grip : Grips[0]);
 	AttachSwordVisual();
-	RefreshAfterProgressChange();
+	RefreshAfterProgressChange(!bLoaded);
 	EquipFamily(SavedWeaponFamily.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 }
 
@@ -443,7 +447,7 @@ void AForgeCharacter::ForgePartidaNueva(const FString& Confirmar)
 		IFileManager::Get().Move(*(Path + TEXT(".reiniciada")), *Path, true, true);
 	}
 	ResetToNewCharacter();
-	RefreshAfterProgressChange();
+	RefreshAfterProgressChange(true);
 	EquipFamily(forge::WeaponFamily::Gauntlets);
 	bSaveBlocked = false;
 	SaveGame(forge::SaveTrigger::ZoneChange);
@@ -465,7 +469,7 @@ void AForgeCharacter::ForgeBuild(const FString& Perfil, float Horas)
 	Sim.attributes = AttributeSettings;
 	ProgressionModel = forge::progressionAfterCombat(Archetype, FMath::Clamp(Horas, 0.f, 300.f), Sim);
 	ProgressionModel.setProfile(Profile);
-	RefreshAfterProgressChange();
+	RefreshAfterProgressChange(true);
 	EquipFamily(Archetype.affinity == forge::Skill::AffinitySword ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 	SaveGame(forge::SaveTrigger::ZoneChange);
 	Notify(FString::Printf(TEXT("Build %s tras %.1f h: nivel de combate %.1f, Ataque %d, Fuerza %d, Defensa %d, Agilidad %d, Vitalidad %d"),

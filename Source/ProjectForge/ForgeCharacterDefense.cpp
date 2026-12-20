@@ -18,6 +18,10 @@
 
 void AForgeCharacter::BlockPressed()
 {
+	if (IsMenuOpen())
+	{
+		return;
+	}
 	bBlockHeld = true;
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying ||

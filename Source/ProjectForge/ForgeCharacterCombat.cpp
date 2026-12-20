@@ -105,12 +105,20 @@ bool AForgeCharacter::GetChargePose(UAnimSequence*& OutAnim, float& OutTime) con
 
 void AForgeCharacter::AttackPressed()
 {
+	if (IsMenuOpen())
+	{
+		return;  // El clic es para la interfaz (arrastrar habilidades), no para golpear
+	}
 	bAttackHeld = true;
 	AttackHeldTime = 0.f;
 }
 
 void AForgeCharacter::AttackReleased()
 {
+	if (!bAttackHeld)
+	{
+		return;  // Pulsado con el menú abierto
+	}
 	const float Held = AttackHeldTime;
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;

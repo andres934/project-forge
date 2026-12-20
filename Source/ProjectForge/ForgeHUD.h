@@ -17,6 +17,8 @@ class PROJECTFORGE_API AForgeHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	void AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter = false);
 	void AddFloatingText(const FVector& WorldLocation, const FString& Text, const FLinearColor& Color, float Scale);
@@ -42,7 +44,8 @@ private:
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 	void DrawProgressNotices(const AForgeCharacter* Hero);
 	void DrawAbilityBar(const AForgeCharacter* Hero);
-	void DrawSkillMenu(const AForgeCharacter* Hero);
 
 	TArray<FDamageNumber> DamageNumbers;
+	// Menú lateral y barra de habilidades (Slate, ForgeMenu.cpp), encima del lienzo del HUD.
+	TSharedPtr<SWidget> UiRoot;
 };

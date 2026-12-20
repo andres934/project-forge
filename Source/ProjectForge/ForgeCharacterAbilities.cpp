@@ -15,6 +15,7 @@
 #include "ForgeHandPose.h"
 #include "ForgeProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -58,9 +59,13 @@ void AForgeCharacter::SetupWeapons()
 		}
 	}
 
-	// Las núcleo de nivel 1 llegan solas a las ranuras (1.6).
-	Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
-	Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
+	// Las núcleo de nivel 1 llegan solas a las ranuras (1.6). Con partida cargada se respetan sus ranuras tal cual
+	// (también las que el jugador vació a propósito).
+	if (!bLoadedSave)
+	{
+		Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
+		Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
+	}
 
 	AttachSwordVisual();
 	// El arma con la que se guardó la partida; si no hay partida, la de DefaultGame.ini.
@@ -113,7 +118,7 @@ void AForgeCharacter::CheckAffinityUnlocks(int32 LevelBefore, forge::WeaponFamil
 				FString::Printf(TEXT("Nueva habilidad: %s"), *Utf8(Def->name)), FLinearColor(0.6f, 1.f, 0.6f), 1.6f);
 		}
 	}
-	Abilities.autoEquip(Family, Level);
+	Abilities.autoEquip(Family, Level, LevelBefore);
 	RefreshWeaponStats();
 }
 
@@ -224,35 +229,6 @@ bool AForgeCharacter::CanCastNow() const
 
 void AForgeCharacter::SlotPressed(int32 Slot)
 {
-	if (bSkillMenu)
-	{
-		// Con el menú abierto, 1–4 ponen la habilidad seleccionada en esa ranura.
-		const std::vector<const forge::AbilityDef*> List = forge::abilitiesOf(ActiveFamily);
-		if (!List.empty())
-		{
-			const forge::AbilityDef& Def = *List[static_cast<std::size_t>(FMath::Clamp(SkillMenuIndex, 0, static_cast<int32>(List.size()) - 1))];
-			const FVector At = GetActorLocation() + FVector(0.f, 0.f, 120.f);
-			if (!CanEditAbilities())
-			{
-				ShowFloatingText(At, TEXT("Solo fuera de combate"), FLinearColor(1.f, 0.6f, 0.3f), 1.3f);
-			}
-			else if (!forge::isSlottable(Def))
-			{
-				ShowFloatingText(At, Def.kind == forge::AbilityKind::Ultimate ? TEXT("La definitiva va siempre en R") :
-					(Def.kind == forge::AbilityKind::Passive ? TEXT("Las pasivas no ocupan ranura") : TEXT("Va con el clic izquierdo")),
-					FLinearColor(1.f, 0.8f, 0.4f), 1.3f);
-			}
-			else if (!Abilities.equip(ActiveFamily, Slot, Def, GetAffinityLevel()))
-			{
-				ShowFloatingText(At, FString::Printf(TEXT("Bloqueada hasta afinidad %d"), Def.unlockLevel), FLinearColor(1.f, 0.6f, 0.3f), 1.3f);
-			}
-			else
-			{
-				Metrics.add(SessionTime(), "ranura").tags = {{"habilidad", Def.id}, {"arma", forge::familyName(ActiveFamily)}, {"ranura", std::to_string(Slot + 1)}};
-			}
-		}
-		return;
-	}
 	const forge::AbilityDef* Def = Abilities.slot(ActiveFamily, Slot);
 	if (!Def)
 	{
@@ -297,7 +273,7 @@ void AForgeCharacter::UltimatePressed()
 void AForgeCharacter::SwapPressed()
 {
 	// Cambio de preset (2.4): deliberado, 1–1,5 s sin pausa; no se ataca mientras dura.
-	if (IsDead() || SwapLeft > 0.f || bSkillMenu)
+	if (IsDead() || SwapLeft > 0.f)
 	{
 		return;
 	}
@@ -312,64 +288,149 @@ void AForgeCharacter::SwapPressed()
 
 void AForgeCharacter::SkillMenuPressed()
 {
-	bSkillMenu = !bSkillMenu;
-	SkillMenuIndex = 0;
+	SetMenuTab(MenuTab == EForgeMenuTab::Skills ? EForgeMenuTab::None : EForgeMenuTab::Skills);
 }
 
-void AForgeCharacter::MenuUpPressed()
+void AForgeCharacter::InventoryMenuPressed()
 {
-	if (bSkillMenu)
-	{
-		const int32 Count = static_cast<int32>(forge::abilitiesOf(ActiveFamily).size());
-		SkillMenuIndex = (SkillMenuIndex + Count - 1) % FMath::Max(1, Count);
-	}
+	SetMenuTab(IsMenuOpen() ? EForgeMenuTab::None : EForgeMenuTab::Inventory);
 }
 
-void AForgeCharacter::MenuDownPressed()
+void AForgeCharacter::SetMenuTab(EForgeMenuTab Tab)
 {
-	if (bSkillMenu)
-	{
-		const int32 Count = static_cast<int32>(forge::abilitiesOf(ActiveFamily).size());
-		SkillMenuIndex = (SkillMenuIndex + 1) % FMath::Max(1, Count);
-	}
-}
-
-void AForgeCharacter::MenuRankPressed()
-{
-	if (!bSkillMenu)
+	const bool bWasOpen = IsMenuOpen();
+	MenuTab = Tab;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || bWasOpen == IsMenuOpen())
 	{
 		return;
 	}
-	const std::vector<const forge::AbilityDef*> List = forge::abilitiesOf(ActiveFamily);
-	if (SkillMenuIndex < 0 || SkillMenuIndex >= static_cast<int32>(List.size()))
+	// El menú no pausa (13.5): el teclado sigue moviendo al personaje y el ratón pasa a la interfaz.
+	if (IsMenuOpen())
 	{
-		return;
-	}
-	const forge::AbilityDef& Def = *List[static_cast<std::size_t>(SkillMenuIndex)];
-	if (Abilities.raiseRank(Def, GetAffinityLevel()))
-	{
-		RefreshWeaponStats();
-		Metrics.add(SessionTime(), "rango").tags = {{"habilidad", Def.id}, {"arma", forge::familyName(ActiveFamily)}};
+		bAttackHeld = false;
+		AttackHeldTime = 0.f;
+		PC->bShowMouseCursor = true;
+		FInputModeGameAndUI Mode;
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Mode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(Mode);
 	}
 	else
 	{
-		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Sin puntos o al maximo"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
+		PC->bShowMouseCursor = false;
+		PC->SetInputMode(FInputModeGameOnly());
 	}
 }
 
-void AForgeCharacter::MenuResetPressed()
+const FString& AForgeCharacter::GetMenuMessage(float& OutAlpha) const
 {
-	if (!bSkillMenu)
-	{
-		return;
-	}
+	OutAlpha = FMath::Clamp(MenuMessageLeft, 0.f, 1.f);
+	return MenuMessage;
+}
+
+void AForgeCharacter::ShowMenuMessage(const FString& Text)
+{
+	MenuMessage = Text;
+	MenuMessageLeft = 2.5f;
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Text, FLinearColor(1.f, 0.7f, 0.35f), 1.2f);
+}
+
+double AForgeCharacter::GetBaseDamageFor(forge::WeaponFamily Family) const
+{
+	return forge::meleeDamage(ProgressionModel, GetWeaponOf(Family).profile, AttributeSettings).value();
+}
+
+bool AForgeCharacter::CheckSlotEdit()
+{
+	// Cambiar las ranuras solo fuera de combate (1.6), como antes en el menú K.
 	if (!CanEditAbilities())
 	{
-		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Solo fuera de combate"), FLinearColor(1.f, 0.6f, 0.3f), 1.3f);
-		return;
+		ShowMenuMessage(TEXT("Solo fuera de combate"));
+		return false;
 	}
-	Abilities.resetPoints(ActiveFamily);
+	return true;
+}
+
+bool AForgeCharacter::UiRaiseRank(const forge::AbilityDef& Def)
+{
+	if (!Abilities.raiseRank(Def, ProgressionModel.level(forge::affinityOf(Def.family))))
+	{
+		ShowMenuMessage(TEXT("Sin puntos libres, bloqueada o al maximo"));
+		return false;
+	}
 	RefreshWeaponStats();
+	Metrics.add(SessionTime(), "rango").tags = {{"habilidad", Def.id}, {"arma", forge::familyName(Def.family)}};
+	return true;
+}
+
+bool AForgeCharacter::UiResetPoints(forge::WeaponFamily Family)
+{
+	if (!CheckSlotEdit())
+	{
+		return false;
+	}
+	Abilities.resetPoints(Family);
+	RefreshWeaponStats();
+	return true;
+}
+
+bool AForgeCharacter::UiAssignSlot(const forge::AbilityDef& Def, int32 Slot)
+{
+	if (Def.family != ActiveFamily)
+	{
+		ShowMenuMessage(FString::Printf(TEXT("Las ranuras son del arma equipada (%s)"), UTF8_TO_TCHAR(forge::familyTitle(ActiveFamily))));
+		return false;
+	}
+	if (!forge::isSlottable(Def))
+	{
+		ShowMenuMessage(Def.kind == forge::AbilityKind::Ultimate ? TEXT("La definitiva va siempre en R") :
+			(Def.kind == forge::AbilityKind::Passive ? TEXT("Las pasivas no ocupan ranura") : TEXT("Va con el clic izquierdo")));
+		return false;
+	}
+	if (!CheckSlotEdit())
+	{
+		return false;
+	}
+	// Si la ranura de destino ya tiene otra y la que llega estaba en otra ranura, se intercambian.
+	int32 From = -1;
+	for (int32 i = 0; i < Abilities.config().slots; ++i)
+	{
+		if (Abilities.slotId(ActiveFamily, i) == Def.id)
+		{
+			From = i;
+		}
+	}
+	if (From >= 0)
+	{
+		return UiSwapSlots(From, Slot);
+	}
+	if (!Abilities.equip(ActiveFamily, Slot, Def, GetAffinityLevel()))
+	{
+		ShowMenuMessage(FString::Printf(TEXT("Bloqueada hasta afinidad %d"), Def.unlockLevel));
+		return false;
+	}
+	Metrics.add(SessionTime(), "ranura").tags = {{"habilidad", Def.id}, {"arma", forge::familyName(ActiveFamily)}, {"ranura", std::to_string(Slot + 1)}};
+	return true;
+}
+
+bool AForgeCharacter::UiSwapSlots(int32 From, int32 To)
+{
+	if (From == To || !CheckSlotEdit())
+	{
+		return false;
+	}
+	return Abilities.swapSlots(ActiveFamily, From, To);
+}
+
+bool AForgeCharacter::UiClearSlot(int32 Slot)
+{
+	if (!CheckSlotEdit())
+	{
+		return false;
+	}
+	Abilities.unequip(ActiveFamily, Slot);
+	return true;
 }
 
 // ---------------------------------------------------------------- Ejecución
