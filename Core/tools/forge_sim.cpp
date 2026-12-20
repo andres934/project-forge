@@ -3,9 +3,12 @@
 //   forge_sim --perfil x5     informe con otro perfil (x5, x2, x1, x075)
 //   forge_sim --calibrar      busca las escalas de XP que cumplen las horas objetivo de 1.4.2
 //   forge_sim --csv           informe en CSV
+//   forge_sim --lineal 0.05   prueba otra parte lineal de la curva en todas las disciplinas (con --calibrar,
+//                             recalcula las escalas para que los tiempos hasta 99 sigan en su objetivo)
 #include "forge/Simulation.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -43,9 +46,17 @@ double referenceHours(const std::vector<SimulationReport>& r, Skill s) {
 }
 
 void printReport(const std::vector<SimulationReport>& reports, bool csv) {
-    if (csv) std::printf("perfil,disciplina,h20,h40,h60,h80,h99\n");
+    if (csv) {
+        std::printf("perfil,disciplina");
+        for (int m : kMilestones) std::printf(",h%d", m);
+        std::printf("\n");
+    }
     for (const SimulationReport& r : reports) {
-        if (!csv) std::printf("\n%s\n  %-22s %7s %7s %7s %7s %7s\n", r.archetype.c_str(), "Disciplina", "20", "40", "60", "80", "99");
+        if (!csv) {
+            std::printf("\n%s\n  %-22s", r.archetype.c_str(), "Disciplina");
+            for (int m : kMilestones) std::printf(" %7d", m);
+            std::printf("\n");
+        }
         for (const SkillTimeline& t : r.skills) {
             if (csv) {
                 std::printf("%s,%s", r.archetype.c_str(), skillName(t.skill));
@@ -56,6 +67,7 @@ void printReport(const std::vector<SimulationReport>& reports, bool csv) {
             std::printf("  %-22s", skillName(t.skill));
             for (double h : t.hoursTo) {
                 if (h < 0) std::printf(" %7s", "-");
+                else if (h < 1.0) std::printf(" %5.0fmin", h * 60.0);  // Los primeros niveles, en minutos
                 else std::printf(" %6.1fh", h);
             }
             std::printf("\n");
@@ -72,6 +84,10 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--calibrar") == 0) calibrate = true;
         else if (std::strcmp(argv[i], "--csv") == 0) csv = true;
+        else if (std::strcmp(argv[i], "--lineal") == 0 && i + 1 < argc) {
+            const double share = std::atof(argv[++i]);
+            for (CurveConfig& c : cfg.progression.curves) c.linearShare = share;
+        }
         else if (std::strcmp(argv[i], "--perfil") == 0 && i + 1 < argc) {
             const std::string v = argv[++i];
             if (v == "x5") cfg.progression.profile = BalanceProfile::Development;

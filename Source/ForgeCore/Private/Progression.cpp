@@ -36,18 +36,22 @@ const char* profileName(BalanceProfile profile) {
 }
 
 double xpForLevel(const CurveConfig& c, int level) {
-    return c.maxXp * std::pow(normalized(c, level), c.exponent);
+    const double t = normalized(c, level);
+    const double s = std::clamp(c.linearShare, 0.0, 1.0);
+    return c.maxXp * (s * t + (1.0 - s) * std::pow(t, c.exponent));
 }
 
 int levelForXp(const CurveConfig& c, double xp) {
     if (xp >= c.maxXp) return c.maxLevel;
     if (xp <= 0) return c.minLevel;
-    // Inversa de la curva; se corrige el redondeo comparando con los umbrales exactos.
-    const double t = std::pow(xp / c.maxXp, 1.0 / c.exponent);
-    int level = c.minLevel + static_cast<int>(std::floor(t * (c.maxLevel - c.minLevel)));
-    while (level < c.maxLevel && xpForLevel(c, level + 1) <= xp) ++level;
-    while (level > c.minLevel && xpForLevel(c, level) > xp) --level;
-    return level;
+    // Búsqueda binaria sobre los umbrales exactos (la curva es creciente): mayor nivel cuyo umbral no supera la XP.
+    int lo = c.minLevel, hi = c.maxLevel;
+    while (lo < hi) {
+        const int mid = lo + (hi - lo + 1) / 2;
+        if (xpForLevel(c, mid) <= xp) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo;
 }
 
 double levelMultiplier(const CurveConfig& c, int level) {
@@ -74,6 +78,13 @@ GrantResult Progression::grant(Skill s, double amount, XpSource source) {
     bySource_[index(s)][static_cast<std::size_t>(source)] += result.xpGranted;
     result.levelAfter = level(s);
     return result;
+}
+
+void Progression::restoreXp(Skill s, double xp,
+                            const std::array<double, static_cast<std::size_t>(XpSource::Count)>& bySource) {
+    xp_[index(s)] = std::clamp(xp, 0.0, config_.curves[index(s)].maxXp);
+    for (double& v : bySource_[index(s)]) v = 0;
+    for (std::size_t i = 0; i < bySource.size(); ++i) bySource_[index(s)][i] = std::max(0.0, bySource[i]);
 }
 
 void Progression::setLevel(Skill s, int level) { xp_[index(s)] = xpForLevel(config_.curves[index(s)], level); }

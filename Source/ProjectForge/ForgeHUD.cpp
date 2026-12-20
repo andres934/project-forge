@@ -99,6 +99,7 @@ void AForgeHUD::DrawHUD()
 		DrawCentered(TEXT("E: recoger tu bolsa"), FLinearColor(1.f, 0.8f, 0.3f), Canvas->ClipY * 0.58f, 1.4f);
 	}
 	DrawDamageNumbers();
+	DrawProgressNotices(Hero);
 	if (Hero->IsSkillMenuOpen())
 	{
 		DrawSkillMenu(Hero);
@@ -197,6 +198,25 @@ void AForgeHUD::DrawEnemyWarnings()
 		// Barra que se llena hasta el golpe.
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - 42.f, Screen.Y - 12.f, 84.f, 8.f);
 		DrawRect(Color, Screen.X - 40.f, Screen.Y - 10.f, 80.f * T, 4.f);
+	}
+}
+
+void AForgeHUD::DrawProgressNotices(const AForgeCharacter* Hero)
+{
+	// Subidas de nivel (hito 7): arriba en el centro, la más nueva abajo; se desvanecen al final.
+	float Y = Canvas->ClipY * 0.12f;
+	for (const AForgeCharacter::FLevelBanner& Banner : Hero->GetLevelBanners())
+	{
+		FLinearColor Color(1.f, 0.85f, 0.25f, FMath::Clamp(Banner.TimeLeft / 0.6f, 0.f, 1.f));
+		DrawCentered(Banner.Text, Color, Y, 1.6f);
+		Y += 34.f;
+	}
+	// Aviso discreto de autoguardado, abajo a la derecha.
+	float Alpha = 0.f;
+	const FString& Notice = Hero->GetSaveNotice(Alpha);
+	if (Alpha > 0.f && !Notice.IsEmpty())
+	{
+		DrawText(Notice, FLinearColor(0.6f, 1.f, 0.7f, Alpha), Canvas->ClipX - 260.f, Canvas->ClipY - 40.f, GEngine->GetSmallFont());
 	}
 }
 
@@ -370,13 +390,15 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 880.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 930.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
 		Y += 16.f;
 	};
 	Line(TEXT("PANEL DE PRUEBAS (F10)"), FLinearColor(1.f, 0.85f, 0.2f));
+	Line(FString::Printf(TEXT("Partida: ranura %s, %d guardados, ultimo hace %.0f s, %.2f h jugadas"), *Hero->GetSaveSlot(),
+		static_cast<int32>(Hero->GetSaveCount()), Hero->GetSecondsSinceSave(), Hero->GetPlayedSeconds() / 3600.0), FLinearColor(0.6f, 1.f, 0.7f));
 	Line(FString::Printf(TEXT("Perfil de XP: %s   |   Nivel de combate: %.1f"),
 		UTF8_TO_TCHAR(forge::profileName(P.config().profile)), forge::combatLevel(P)));
 	Line(FString::Printf(TEXT("Dano por golpe base: %.1f   |   Nivel total: %d"), Hero->GetMeleeDamage(), P.totalLevel()));
@@ -472,6 +494,8 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeEspada hierro dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVerHitboxes 1/0 (dibuja el arma al golpear)"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgePartida | ForgeRanura Personaje1 | ForgeBuild tanque 10"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeNivel, ForgeAfinidad, ForgePerfil y ForgeBuild pasan a la ranura Pruebas."), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("Las metricas se guardan solas en Saved/Metricas al salir."), FLinearColor(0.7f, 0.9f, 1.f));
 }
 

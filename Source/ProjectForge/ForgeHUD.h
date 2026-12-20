@@ -40,6 +40,7 @@ private:
 	void DrawDungeon(const AForgeCharacter* Hero);
 	void DrawDeathScreen(const AForgeCharacter* Hero);
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale);
+	void DrawProgressNotices(const AForgeCharacter* Hero);
 	void DrawAbilityBar(const AForgeCharacter* Hero);
 	void DrawSkillMenu(const AForgeCharacter* Hero);
 

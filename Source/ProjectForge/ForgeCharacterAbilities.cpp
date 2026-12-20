@@ -63,7 +63,9 @@ void AForgeCharacter::SetupWeapons()
 	Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
 
 	AttachSwordVisual();
-	EquipFamily(StartWeapon.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
+	// El arma con la que se guardó la partida; si no hay partida, la de DefaultGame.ini.
+	const FString Family = SavedWeaponFamily.IsEmpty() ? StartWeapon : SavedWeaponFamily;
+	EquipFamily(Family.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 }
 
 void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
@@ -691,12 +693,14 @@ void AForgeCharacter::ForgeEspada(const FString& Hoja, const FString& Empunadura
 
 void AForgeCharacter::ForgeAfinidad(int32 Nivel)
 {
+	EnsureTestSlot();
 	const int32 Level = FMath::Clamp(Nivel, 1, 99);
 	ProgressionModel.setLevel(forge::Skill::AffinityGauntlets, Level);
 	ProgressionModel.setLevel(forge::Skill::AffinitySword, Level);
 	Abilities.autoEquip(forge::WeaponFamily::Gauntlets, Level);
 	Abilities.autoEquip(forge::WeaponFamily::Sword, Level);
 	RefreshWeaponStats();
+	SyncWatchedLevels();
 }
 
 void AForgeCharacter::ForgeHabilidad(int32 Ranura, const FString& Id)

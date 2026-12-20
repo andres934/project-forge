@@ -107,6 +107,7 @@ void AForgeCharacter::UpdateDeathAndOuting(float DeltaSeconds)
 		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("A salvo en el pueblo: %d materiales"), Secured), SafeColor, 1.6f);
 		forge::MetricEvent& Event = Metrics.add(SessionTime(), "asegurado");
 		Event.values.push_back({"materiales", static_cast<double>(Secured)});
+		RequestSave(forge::SaveTrigger::Secured);
 	}
 
 	// Botón de salida de la mazmorra: mantener G para no salir por accidente.
@@ -133,6 +134,7 @@ void AForgeCharacter::InteractPressed()
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("Bolsa recuperada: %d materiales"), Recovered), LootColor, 1.8f);
 	forge::MetricEvent& Event = Metrics.add(SessionTime(), "bolsa_recuperada");
 	Event.values.push_back({"materiales", static_cast<double>(Recovered)});
+	RequestSave(forge::SaveTrigger::BagRecovered);
 }
 
 void AForgeCharacter::SpawnBag(const FVector& Location)
@@ -240,6 +242,7 @@ void AForgeCharacter::Die()
 	{
 		Metrics.add(SessionTime(), "mazmorra_expulsado");
 	}
+	RequestSave(forge::SaveTrigger::Death);
 }
 
 void AForgeCharacter::UpdateDeathPose(float DeltaSeconds)
@@ -316,6 +319,7 @@ void AForgeCharacter::ExitDungeon()
 	forge::MetricEvent& Event = Metrics.add(SessionTime(), "mazmorra_salida");
 	Event.values.push_back({"asegurado", static_cast<double>(Report.securedLoot)});
 	Event.values.push_back({"bolsa_perdida", static_cast<double>(Report.bagLostWithDungeon)});
+	RequestSave(forge::SaveTrigger::DungeonExit);
 }
 
 // ---------------------------------------------------------------- Panel de pruebas
@@ -350,6 +354,7 @@ void AForgeCharacter::ForgeMazmorra(int32 Dentro)
 		BossDoor = DungeonEntry;
 		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Mazmorra de prueba: entrada fijada aqui"), SafeColor, 1.5f);
 		Metrics.add(SessionTime(), "mazmorra_entrada");
+		RequestSave(forge::SaveTrigger::DungeonEnter);
 	}
 	else if (Dentro == 0 && Expedition.inDungeon())
 	{

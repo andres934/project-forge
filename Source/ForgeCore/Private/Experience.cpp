@@ -158,6 +158,9 @@ namespace forge {
 
 ProgressionConfig defaultProgressionConfig() {
     ProgressionConfig cfg;
+    // Hito 7 (20 dic 2026, PROVISIONAL): un 1,5 % lineal en la curva para que los primeros niveles no caigan de
+    // golpe (en la prueba del hito 5 se subía Vitalidad 1 → 4 en un combate). Los tiempos hasta 99 no cambian.
+    for (CurveConfig& curve : cfg.curves) curve.linearShare = 0.015;
     CurveConfig& endurance = cfg.curves[index(Skill::Endurance)];
     endurance.exponent = 1.6;
     endurance.multiplierMin = 1.0;
@@ -165,22 +168,22 @@ ProgressionConfig defaultProgressionConfig() {
 }
 
 PerSkill<double> ExperienceConfig::defaultRateScale() {
-    // Calibrado con «forge_sim --calibrar» (16 dic 2026) para los puntos medios de 1.4.2:
+    // Calibrado con «forge_sim --calibrar» (16 dic 2026; recalibrado el 20 dic con la parte lineal de la curva) para los puntos medios de 1.4.2:
     // combate 70 h, físicas 80 h, afinidad 50 h, recolección 27,5 h y fabricación 20 h hasta 99.
     PerSkill<double> scale{};
     scale.fill(1.0);
-    scale[index(Skill::Attack)] = 0.341;
-    scale[index(Skill::Strength)] = 0.499;
-    scale[index(Skill::Defence)] = 3.455;
-    scale[index(Skill::Agility)] = 2.202;
-    scale[index(Skill::Endurance)] = 2.426;
-    scale[index(Skill::Vitality)] = 1.741;
-    scale[index(Skill::AffinityGauntlets)] = 1.370;
-    scale[index(Skill::AffinitySword)] = 1.326;
-    scale[index(Skill::Woodcutting)] = 0.528;
-    scale[index(Skill::Mining)] = 0.616;
-    scale[index(Skill::Smithing)] = 0.787;
-    scale[index(Skill::Carpentry)] = 0.800;
+    scale[index(Skill::Attack)] = 0.345;
+    scale[index(Skill::Strength)] = 0.505;
+    scale[index(Skill::Defence)] = 3.493;
+    scale[index(Skill::Agility)] = 2.222;
+    scale[index(Skill::Endurance)] = 2.430;
+    scale[index(Skill::Vitality)] = 1.757;
+    scale[index(Skill::AffinityGauntlets)] = 1.397;
+    scale[index(Skill::AffinitySword)] = 1.346;
+    scale[index(Skill::Woodcutting)] = 0.535;
+    scale[index(Skill::Mining)] = 0.625;
+    scale[index(Skill::Smithing)] = 0.793;
+    scale[index(Skill::Carpentry)] = 0.806;
     return scale;
 }
 

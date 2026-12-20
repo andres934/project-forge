@@ -47,6 +47,10 @@ constexpr std::size_t index(Skill s) { return static_cast<std::size_t>(s); }
 
 FORGECORE_API SkillCategory categoryOf(Skill s);
 FORGECORE_API const char* skillName(Skill s);
+// Clave estable para guardados y archivos («ataque», «afinidad_guanteletes»): no cambia aunque cambie el nombre en pantalla.
+FORGECORE_API const char* skillKey(Skill s);
+// Skill::Count si la clave no existe.
+FORGECORE_API Skill skillFromKey(const char* key);
 FORGECORE_API bool isAffinity(Skill s);
 
 // Las 10 disciplinas jugables en MVP1 (Parte IV) más las dos afinidades.

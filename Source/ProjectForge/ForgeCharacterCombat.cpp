@@ -934,6 +934,7 @@ void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 
 void AForgeCharacter::ForgeNivel(const FString& Disciplina, int32 Nivel)
 {
+	EnsureTestSlot();
 	const FString Wanted = Normalize(Disciplina);
 	for (std::size_t i = 0; i < forge::kSkillCount; ++i)
 	{
@@ -948,6 +949,7 @@ void AForgeCharacter::ForgeNivel(const FString& Disciplina, int32 Nivel)
 			StaminaModel.setLimits(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
 				forge::staminaRegen(ProgressionModel, AttributeSettings).value());
 			Health = GetMaxHealth();
+			SyncWatchedLevels();
 			return;
 		}
 	}
@@ -956,12 +958,16 @@ void AForgeCharacter::ForgeNivel(const FString& Disciplina, int32 Nivel)
 void AForgeCharacter::ForgePerfil(const FString& Perfil)
 {
 	const FString P = Perfil.ToLower();
+	if (P != TEXT("x1"))
+	{
+		EnsureTestSlot();  // Un perfil acelerado no debe inflar la partida real
+	}
 	forge::BalanceProfile Profile = forge::BalanceProfile::Normal;
 	if (P == TEXT("x5")) Profile = forge::BalanceProfile::Development;
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito6", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito7", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

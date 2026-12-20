@@ -73,24 +73,33 @@ struct SimulationConfig {
     double maxHours = 300;
 };
 
+// Niveles en los que se mide el tiempo: los primeros (2, 5, 10) revisan el arranque (hito 7) y el resto el largo plazo.
+constexpr int kMilestoneCount = 8;
+constexpr int kMilestones[kMilestoneCount] = {2, 5, 10, 20, 40, 60, 80, 99};
+constexpr int kMilestone99 = kMilestoneCount - 1;
+
 // Horas de práctica efectiva hasta cada hito de nivel; < 0 si no se alcanza.
 struct SkillTimeline {
     Skill skill;
-    double hoursTo[5] = {-1, -1, -1, -1, -1};  // niveles 20, 40, 60, 80, 99
+    double hoursTo[kMilestoneCount] = {-1, -1, -1, -1, -1, -1, -1, -1};
 };
 
 struct SimulationReport {
     std::string archetype;
     std::vector<SkillTimeline> skills;
     double hours = 0;
-    FORGECORE_API double hoursFor(Skill s, int milestone = 4) const;
+    FORGECORE_API double hoursFor(Skill s, int milestone = kMilestone99) const;
 };
-
-constexpr int kMilestones[5] = {20, 40, 60, 80, 99};
 
 FORGECORE_API int tierForLevel(int level);  // 1–19 → T1, 20–39 → T2…
 
-FORGECORE_API SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig& cfg = {});
+// Si out no es nulo, deja ahí la progresión al acabar (para preparar builds de prueba).
+FORGECORE_API SimulationReport simulateCombat(const CombatArchetype& a, const SimulationConfig& cfg = {}, Progression* out = nullptr);
+
+// Build de prueba (panel de desarrollo, Parte IV): la progresión que tendría ese perfil tras tantas horas de combate.
+FORGECORE_API Progression progressionAfterCombat(const CombatArchetype& a, double hours, SimulationConfig cfg = {});
+// «equilibrado», «esquiva», «tanque»; devuelve false si el nombre no existe.
+FORGECORE_API bool combatArchetypeByName(const std::string& name, CombatArchetype& out);
 FORGECORE_API SimulationReport simulateGathering(const GatheringArchetype& a, const SimulationConfig& cfg = {});
 FORGECORE_API SimulationReport simulateCrafting(const CraftingArchetype& a, const SimulationConfig& cfg = {});
 

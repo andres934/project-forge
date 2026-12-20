@@ -14,6 +14,7 @@
 #include "forge/Defense.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
+#include "forge/Save.h"
 #include "forge/Stamina.h"
 #include "forge/Weapons.h"
 
@@ -139,6 +140,24 @@ public:
 	UFUNCTION(Exec) void ForgeEnfriamientos(int32 Activos);
 	UFUNCTION(Exec) void ForgeUsar(int32 Ranura);  // 1-4 habilidad de la ranura, 0 definitiva (pruebas sin teclado)
 	UFUNCTION(Exec) void ForgeEspadaPose(float X, float Y, float Z, float Pitch, float Yaw, float Roll);
+	// Partida (hito 7, GDD 14.4): solo autoguardado; estas órdenes informan o cambian de ranura, no guardan a mano.
+	UFUNCTION(Exec) void ForgePartida();                              // Estado del guardado
+	UFUNCTION(Exec) void ForgeRanura(const FString& Nombre);          // Cambia de personaje (guarda el actual y carga el otro)
+	UFUNCTION(Exec) void ForgePartidaNueva(const FString& Confirmar); // «ForgePartidaNueva si»: personaje nuevo en esta ranura
+	UFUNCTION(Exec) void ForgeBuild(const FString& Perfil, float Horas); // equilibrado | esquiva | tanque, tras N horas de combate
+
+	// ---- Lectura para el HUD: partida y subidas de nivel ----
+	struct FLevelBanner
+	{
+		FString Text;
+		float TimeLeft = 0.f;
+	};
+	const TArray<FLevelBanner>& GetLevelBanners() const { return LevelBanners; }
+	const FString& GetSaveSlot() const { return SaveSlot; }
+	double GetPlayedSeconds() const { return PlayedSeconds; }
+	int64 GetSaveCount() const { return SaveCount; }
+	double GetSecondsSinceSave() const { return Autosave.sinceLastSave(); }
+	const FString& GetSaveNotice(float& OutAlpha) const;
 
 	// ---- Ajustes (Config/DefaultGame.ini, sección [/Script/ProjectForge.ForgeCharacter]) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Movimiento") float WalkSpeed = 220.f;
@@ -277,6 +296,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") int32 DungeonAttempts = 3;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DungeonExitHoldSeconds = 1.f;  // Mantener G para salir
 
+	// Guardado (hito 7, GDD 14.4 y 14.5): Saved/Partidas/<ranura>.partida, con copias rotativas.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") FString SaveSlot = TEXT("Personaje1");
+	// Las herramientas de pruebas (ForgeNivel, ForgeAfinidad, ForgePerfil, ForgeBuild) pasan a esta ranura para no tocar la partida.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") FString TestSaveSlot = TEXT("Pruebas");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") bool bLoadSaveOnStart = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") bool bRestoreSavedPosition = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") float AutosaveIntervalSeconds = 120.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") float AutosaveMinGapSeconds = 3.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") int32 SaveBackupCount = 3;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") float LevelBannerSeconds = 3.f;
+
 	// Malla del maniquí (rutas que deja Tools/ImportEngineContent.ps1). Vacías: se ve un cilindro gris.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Aspecto") FSoftClassPath AnimClassPath;
@@ -390,6 +420,21 @@ private:
 	void ReturnToIdleState();
 	void ApplyAwards(const forge::XpAwards& Awards, const char* Origin);
 	void ShowFloatingText(const FVector& Location, const FString& Text, const FLinearColor& Color, float Scale);
+
+	// Partida (ForgeCharacterSave.cpp)
+	FString SaveFilePath(const FString& Slot) const;
+	bool LoadGame();
+	bool SaveGame(forge::SaveTrigger Why);
+	forge::SaveData CaptureSave() const;
+	void ApplySave(const forge::SaveData& Data);
+	void ResetToNewCharacter();
+	void RefreshAfterProgressChange();
+	void UpdateAutosave(float DeltaSeconds);
+	void SyncWatchedLevels();
+	void RequestSave(forge::SaveTrigger Why) { Autosave.request(Why); }
+	// Las herramientas de pruebas no tocan la partida real: pasan a la ranura de pruebas con una copia del personaje.
+	void EnsureTestSlot();
+	void ShowSaveNotice(const FString& Text);
 
 	void Die();
 	void Respawn();
@@ -547,6 +592,18 @@ private:
 	float ParryPoseLeft = 0.f;
 	float StaggerTimeLeft = 0.f;
 	float SinceCombat = 1e6f;
+
+	// Partida y subidas de nivel
+	forge::AutosaveScheduler Autosave;
+	double PlayedSeconds = 0.0;
+	int64 SaveCount = 0;
+	bool bSaveBlocked = false;   // La partida es de una versión posterior o no se pudo leer: no se sobrescribe
+	bool bSaveReady = false;     // Ya se cargó (no guardar antes de BeginPlay)
+	FString SavedWeaponFamily;   // Arma con la que se guardó (SetupWeapons la equipa)
+	forge::PerSkill<int> WatchedLevels{};
+	TArray<FLevelBanner> LevelBanners;
+	FString SaveNoticeText;
+	float SaveNoticeLeft = 0.f;
 
 	// Muerte, salida y bolsa
 	forge::Expedition Expedition;

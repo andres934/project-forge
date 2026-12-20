@@ -163,6 +163,14 @@ public:
 
     PassiveModifiers passives(WeaponFamily family, int affinityLevel) const;
 
+    // Guardado (hito 7): rangos comprados e ids de las ranuras, tal cual.
+    const std::map<std::string, int>& boughtRanks() const { return bought_; }
+    const std::string& slotId(WeaponFamily family, int slotIndex) const;
+    // Restaura lo guardado. Los ids que ya no existen en el catálogo se descartan y se devuelven
+    // para avisar (nunca se pierden en silencio, 14.5).
+    std::vector<std::string> restore(const std::map<std::string, int>& bought,
+                                     const std::array<std::array<std::string, 8>, 2>& slots);
+
 private:
     AbilityConfig config_;
     std::map<std::string, int> bought_;  // Rangos comprados por encima del 1

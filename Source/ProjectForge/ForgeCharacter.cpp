@@ -130,6 +130,19 @@ void AForgeCharacter::BeginPlay()
 	DeathSettings.dungeonAttempts = DungeonAttempts;
 	Expedition = forge::Expedition(DeathSettings);
 
+	// Partida (hito 7): autoguardado continuo; al empezar se carga la ranura (XP, habilidades, salida y posición).
+	forge::AutosaveConfig AutosaveSettings;
+	AutosaveSettings.intervalSeconds = AutosaveIntervalSeconds;
+	AutosaveSettings.minEventGapSeconds = AutosaveMinGapSeconds;
+	Autosave = forge::AutosaveScheduler(AutosaveSettings);
+	if (bLoadSaveOnStart)
+	{
+		LoadGame();
+	}
+	StaminaModel = forge::Stamina(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
+		forge::staminaRegen(ProgressionModel, AttributeSettings).value());
+	Health = GetMaxHealth();
+
 	BaseSocketOffset = CameraBoom->SocketOffset;
 	for (const FSoftObjectPath& Path : ComboAnimPaths)
 	{
@@ -150,7 +163,7 @@ void AForgeCharacter::BeginPlay()
 		}
 	}
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito6", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito7", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
@@ -167,10 +180,14 @@ void AForgeCharacter::BeginPlay()
 
 	// Armas, habilidades y espada en la mano (hito 6).
 	SetupWeapons();
+	SyncWatchedLevels();
+	bSaveReady = true;
 }
 
 void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
 {
+	// Al salir del juego se guarda siempre (14.4).
+	SaveGame(forge::SaveTrigger::Quit);
 	// Cada sesión de prueba deja sus métricas en Saved/Metricas sin tener que pedirlo.
 	if (Metrics.events().size() > 0)
 	{
@@ -428,6 +445,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 
 	// Muerte, bolsa y puntos seguros (hito 5). Caído, solo corre el tiempo hasta reaparecer.
 	UpdateDeathAndOuting(DeltaSeconds);
+	UpdateAutosave(DeltaSeconds);
 	if (IsDead())
 	{
 		UpdateHitstop();

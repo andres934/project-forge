@@ -330,6 +330,36 @@ const AbilityDef* AbilityBook::slot(WeaponFamily family, int slotIndex) const {
     return id.empty() ? nullptr : findAbility(id);
 }
 
+const std::string& AbilityBook::slotId(WeaponFamily family, int slotIndex) const {
+    static const std::string kEmpty;
+    if (slotIndex < 0 || slotIndex >= 8) return kEmpty;
+    return slots_[familyIndex(family)][static_cast<std::size_t>(slotIndex)];
+}
+
+std::vector<std::string> AbilityBook::restore(const std::map<std::string, int>& bought,
+                                              const std::array<std::array<std::string, 8>, 2>& slots) {
+    std::vector<std::string> dropped;
+    bought_.clear();
+    for (const auto& [id, ranks] : bought) {
+        if (ranks <= 0) continue;
+        if (findAbility(id)) bought_[id] = ranks;
+        else dropped.push_back(id);
+    }
+    for (std::size_t f = 0; f < slots_.size(); ++f) {
+        for (std::size_t i = 0; i < slots_[f].size(); ++i) {
+            const std::string& id = slots[f][i];
+            const AbilityDef* d = id.empty() ? nullptr : findAbility(id);
+            if (!id.empty() && (!d || familyIndex(d->family) != f || !isSlottable(*d))) {
+                dropped.push_back(id);
+                slots_[f][i].clear();
+                continue;
+            }
+            slots_[f][i] = id;
+        }
+    }
+    return dropped;
+}
+
 int AbilityBook::autoEquip(WeaponFamily family, int affinityLevel) {
     int added = 0;
     auto& row = slots_[familyIndex(family)];
