@@ -625,7 +625,7 @@ def hill_mesh():
         else:
             collision = unreal.GeometryScriptCollisionFromMeshOptions()
             collision.set_editor_property("method", unreal.GeometryScriptCollisionGenerationMethod.CONVEX_HULLS)
-            collision.set_editor_property("max_convex_hulls", 1)
+            collision.set_editor_property("max_convex_hulls_per_mesh", 1)
             unreal.GeometryScript_Collision.set_static_mesh_collision_from_mesh(dyn, static, collision)
     except Exception as error:  # noqa: BLE001  API de Geometry Script ausente o distinta
         unreal.log_warning(f"[zona] No puedo generar la colina con Geometry Script: {error}")
