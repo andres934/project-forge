@@ -50,7 +50,7 @@ UHierarchicalInstancedStaticMeshComponent* AForgeInstanceGroup::FindOrCreateComp
 	}
 	Component->SetVisibility(bVisible);
 	Component->SetHiddenInGame(!bVisible);
-	Component->SetCastShadow(bVisible);
+	Component->SetCastShadow(bVisible && bCastShadows);
 	if (bVisible && CullDistance > 0.0f)
 	{
 		Component->SetCullDistances(0, static_cast<int32>(CullDistance));
@@ -74,6 +74,11 @@ int32 AForgeInstanceGroup::AddMeshInstance(UStaticMesh* Mesh, const FTransform& 
 void AForgeInstanceGroup::SetCullDistance(float Distance)
 {
 	CullDistance = FMath::Max(0.0f, Distance);
+}
+
+void AForgeInstanceGroup::SetCastShadows(bool bCast)
+{
+	bCastShadows = bCast;
 }
 
 int32 AForgeInstanceGroup::GetInstanceCount() const

@@ -161,7 +161,7 @@ def _group(label, cull_m=0.0):
 
 INSTANCES = _group("Instancias")
 GRASS_INSTANCES = _group("Instancias_Hierba", cull_m=90.0)  # La hierba lejana no se dibuja
-TRUNK_ROLES = ("pine", "oak")  # Llevan tronco invisible con colisión
+TRUNK_ROLES = ("pine", "oak", "ash")  # Llevan tronco invisible con colisión
 TRUNK_MESH = MESHES["cylinder"]
 
 
@@ -324,58 +324,76 @@ def mountain(name, x, y, size):
                   (3, 3, pick_rng.uniform(1.2, 3.5)))
 
 
-def forest(name, role_weights, x0, x1, y0, y1, spacing, heights, clearings=()):
-    """Bosque denso pero transitable: árboles al azar con una separación mínima entre troncos (m).
+def _pick_role(roles):
+    """Elige una especie según los pesos [(papel, peso)]."""
+    pick = pick_rng.uniform(0, sum(w for _, w in roles))
+    for role, w in roles:
+        pick -= w
+        if pick <= 0:
+            return role
+    return roles[-1][0]
 
-    role_weights: [(papel, peso)] para mezclar especies. clearings: [(x, y, radio)] sin árboles.
+
+def groves(name, role_weights, x0, x1, y0, y1, heights, radius_m=(8, 13), gap_m=(5, 9), tree_m=4.5, avoid=()):
+    """Bosque hecho de arboledas: manchas de árboles seguidos con pasillos libres entre ellas (20 dic, Paola).
+
+    Cada arboleda es una mancha irregular de radio radius_m con los troncos a tree_m metros como mínimo; entre una
+    arboleda y la siguiente quedan gap_m metros sin árboles, que se leen como senderos que serpentean por el bosque.
+    role_weights: [(papel, peso)] para mezclar especies. avoid: [(x, y, radio)] sin árboles (claros, montañas).
+    Devuelve el número de árboles.
     """
     roles = [(r, w) for r, w in role_weights if has_model(r)]
     if not roles:
         return 0
-    total = sum(w for _, w in roles)
-    cell = spacing / math.sqrt(2)
-    grid = {}
-    placed = []
-    tries = int((x1 - x0) * (y1 - y0) / (spacing * spacing) * 6)
-    for _ in range(tries):
-        px, py = pick_rng.uniform(x0, x1), pick_rng.uniform(y0, y1)
-        if any(math.dist((px, py), (cx, cy)) < cr for cx, cy, cr in clearings):
+    # 1) Centros de las arboledas: al azar, sin solaparse y dejando el pasillo entre bordes.
+    centers = []
+    for _ in range(int((x1 - x0) * (y1 - y0) / (radius_m[0] ** 2) * 2)):
+        cx, cy = pick_rng.uniform(x0, x1), pick_rng.uniform(y0, y1)
+        r = pick_rng.uniform(*radius_m)
+        if any(math.dist((cx, cy), (ax, ay)) < ar + r * 0.6 for ax, ay, ar in avoid):
             continue
-        gx, gy = int((px - x0) / cell), int((py - y0) / cell)
-        near = False
-        for ix in range(gx - 2, gx + 3):
-            for iy in range(gy - 2, gy + 3):
-                q = grid.get((ix, iy))
-                if q and math.dist(q, (px, py)) < spacing:
-                    near = True
-                    break
-            if near:
-                break
-        if near:
-            continue
-        grid[(gx, gy)] = (px, py)
-        placed.append((px, py))
-    for i, (px, py) in enumerate(placed):
-        pick = pick_rng.uniform(0, total)
-        for role, w in roles:
-            pick -= w
-            if pick <= 0:
-                break
-        tree = model(role, f"{name}_{i + 1}", px, py, (4, 4, pick_rng.uniform(*heights)))
-        if isinstance(tree, unreal.SkeletalMeshActor):  # Solo si no se pudo pasar a malla estática
-            # Sin animación propia: ahorra el coste de cientos de mallas esqueléticas.
-            tree.skeletal_mesh_component.set_component_tick_enabled(False)
-    return len(placed)
+        if all(math.dist((cx, cy), (ox, oy)) >= r + orr + pick_rng.uniform(*gap_m) for ox, oy, orr, _ in centers):
+            # Borde ondulado: dos armónicos con fase al azar, para que no parezcan círculos.
+            centers.append((cx, cy, r, (pick_rng.uniform(0, 6.3), pick_rng.uniform(0, 6.3))))
+    # 2) Árboles dentro de cada mancha, apretados pero sin que se toquen los troncos.
+    count = 0
+    for g, (cx, cy, r, (p2, p3)) in enumerate(centers):
+        placed = []
+        for _ in range(int(r * r / (tree_m * tree_m) * 8)):
+            angle, dist = pick_rng.uniform(0, 2 * math.pi), r * pick_rng.uniform(0, 1) ** 0.5
+            edge = r * (1 + 0.18 * math.sin(2 * angle + p2) + 0.12 * math.sin(3 * angle + p3))
+            if dist > edge:
+                continue
+            px, py = cx + dist * math.cos(angle), cy + dist * math.sin(angle)
+            if any(math.dist((px, py), q) < tree_m for q in placed):
+                continue
+            if any(math.dist((px, py), (ax, ay)) < ar for ax, ay, ar in avoid):
+                continue
+            placed.append((px, py))
+        for i, (px, py) in enumerate(placed):
+            # Los del centro de la mancha, algo más altos: la arboleda se ve como un bulto con forma.
+            lift = 1.0 + 0.15 * (1 - math.dist((px, py), (cx, cy)) / r)
+            tree = model(_pick_role(roles), f"{name}_{g + 1}_{i + 1}", px, py,
+                         (4, 4, pick_rng.uniform(*heights) * lift))
+            if isinstance(tree, unreal.SkeletalMeshActor):  # Solo si no se pudo pasar a malla estática
+                tree.skeletal_mesh_component.set_component_tick_enabled(False)
+        count += len(placed)
+    return count
 
 
-def procedural_ground(name, color_a, color_b, patch_m, grain_m):
-    """Material de suelo propio (sin texturas): dos colores mezclados con ruido grande y grano fino."""
+def procedural_ground(name, color_a, color_b, patch_m, grain_m, two_sided=False):
+    """Material de suelo propio (sin texturas): dos colores mezclados con ruido grande y grano fino.
+
+    two_sided: para las colinas, cuya malla generada podría salir con las caras hacia dentro.
+    """
     path = f"/Game/Local/Zona/{name}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return unreal.load_asset(path)
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     mat = tools.create_asset(name, "/Game/Local/Zona", unreal.Material, unreal.MaterialFactoryNew())
     mel = unreal.MaterialEditingLibrary
+    mat.set_editor_property("two_sided", two_sided)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
 
     def node(cls, px, py):
         return mel.create_material_expression(mat, cls, px, py)
@@ -419,8 +437,10 @@ def procedural_ground(name, color_a, color_b, patch_m, grain_m):
 rng = random.Random(7)  # Misma zona en cada ejecución
 
 # ---- Suelo general (lo crea create_test_map.py): hierba de Megascans si está importada ----
-# Zona de 8 × 8 casillas (18 dic, Paola): el suelo pasa de 400 a 356 m de lado, centrado.
-ZONE_SIZE_M = 356
+# Zona de 7 × 7 casillas de 44,5 m (20 dic, Paola; antes 8 × 8 = 356 m): 312 m de lado, centrada en el pueblo.
+# Las colinas del borde ocupan la última franja, así que la parte llana jugable es de unos 270 m.
+ZONE_SIZE_M = 312
+HALF_M = ZONE_SIZE_M / 2
 GRASS = procedural_ground("M_Suelo_Cesped", (0.16, 0.30, 0.07), (0.24, 0.36, 0.10), 14.0, 0.6)
 DIRT = procedural_ground("M_Suelo_Tierra", (0.26, 0.18, 0.11), (0.33, 0.25, 0.15), 6.0, 0.3)
 for actor in actors.get_all_level_actors():
@@ -428,15 +448,23 @@ for actor in actors.get_all_level_actors():
         actor.set_actor_scale3d(unreal.Vector(ZONE_SIZE_M, ZONE_SIZE_M, 1))
         actor.static_mesh_component.set_material(0, GRASS)
         surface("ground", actor, ZONE_SIZE_M)  # Superficie de Megascans si algún día se apunta en zone_assets
+# Suelo exterior, un poco por debajo, bajo las colinas del borde y más allá: desde lo alto de una montaña
+# no se ve el final del mundo. Sin colisión (no se puede llegar: lo impiden las colinas y el muro invisible).
+outer = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, -5))
+outer.set_actor_label(PREFIX + "Suelo_Exterior")
+outer.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
+outer.set_actor_scale3d(unreal.Vector(1400, 1400, 1))
+outer.static_mesh_component.set_material(0, GRASS)
+outer.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
 # Todo el pueblo (círculo de 50 m) con suelo de tierra; también el campamento de la pradera.
 village = shape("cylinder", "Suelo_Pueblo", 0, 0, (100, 100, 0.02), base_z=0.01)
 village.static_mesh_component.set_material(0, DIRT)
 village.set_actor_enable_collision(False)
 # Matas de hierba de Megascans en las zonas abiertas (si están importadas).
 scatter("grass", "Hierba_Campo", 45, 0, 22, 25, 0.5)
-scatter("grass", "Hierba_Pradera", 40, 100, 45, 90, 0.6)
-scatter("grass", "Hierba_Norte", -100, -10, 40, 70, 0.5)
-scatter("grass", "Hierba_Oeste", 60, 60, 40, 70, 0.5)
+scatter("grass", "Hierba_Pradera", 40, 88, 38, 80, 0.6)
+scatter("grass", "Hierba_Norte", -90, -10, 32, 60, 0.5)
+scatter("grass", "Hierba_Oeste", 60, 55, 35, 60, 0.5)
 
 def vein(name, x, y):
     """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
@@ -491,7 +519,7 @@ label("Almacen", 4, -4, 4)
 # Caminos de piedra (Megascans) del pueblo al punto seguro, al campo de entrenamiento y a la pradera.
 path_tiles("Camino_Sur", (0, -12), (0, -30))
 path_tiles("Camino_Campo", (12, 0), (33, 0))
-path_tiles("Camino_Pradera", (8, 12), (35, 88))
+path_tiles("Camino_Pradera", (8, 12), (35, 78))
 
 # ---- Campo de entrenamiento (45, 0) ----
 label("Campo de entrenamiento", 45, 0, 8)
@@ -501,65 +529,278 @@ for i, (dx, dy) in enumerate([(-5, 5), (5, 5), (0, -5)]):
                                           unreal.Vector((45 + dx) * M, dy * M, 80))
     dummy.set_actor_label(PREFIX + f"Muneco_{i + 1}")
 
-# ---- Bosques (plano de Paola, 18 dic): densos pero se puede andar entre los árboles ----
-# Norte-oeste: pinar T1 (antes el bosquecillo). Sur-oeste: bosque mixto con claro en la grieta.
-# Entre las dos montañas: robledal T2. Separación mínima entre troncos: 5,5 m.
-if has_model("pine") or has_model("oak"):
-    n1 = forest("Pino_Bosque", [("pine", 3), ("oak", 1)], -148, -42, 17, 139, 5.5, (13, 20))
-    n2 = forest("Bosque_Sur", [("pine", 1), ("oak", 1)], 103, 175, -7, 150, 5.5, (12, 19),
-                clearings=[(120, 10, 15), (80, 120, 8)])
-    n3 = forest("Roble_Bosque", [("oak", 3), ("pine", 1)], -41, 33, -167, -86, 5.5, (12, 18))
-    unreal.log(f"Bosques: {n1} + {n2} + {n3} árboles")
+# ---- Posiciones de la zona 7 × 7 (20 dic): todo un poco más cerca del pueblo que en la de 8 × 8 ----
+LOW_PEAK = (-85, -68)    # Montaña baja: cobre, estaño y carbón
+HIGH_PEAK = (82, -80)    # Montaña alta: hierro, con robles al pie
+CAMP = (40, 88)          # Campamento de saqueadores en la pradera
+RIFT = (112, 10)         # Grieta de anomalía (mazmorra)
+
+# ---- Bosques en arboledas (20 dic, Paola): manchas de árboles seguidos con senderos entre medias ----
+# Noroeste: pinar T1 con algún fresno. Este: bosque mixto de fresnos con claro en la grieta.
+# Entre las dos montañas: robledal T2. Los fresnos europeos (nuevos) se mezclan en los tres.
+if has_model("pine") or has_model("oak") or has_model("ash"):
+    n1 = groves("Pinar", [("pine", 3), ("ash", 1)], -124, -40, 15, 120, (13, 20))
+    n2 = groves("Bosque_Mixto", [("ash", 3), ("pine", 1), ("oak", 1)], 92, 124, -5, 120, (12, 19),
+                avoid=[(*RIFT, 16), (78, 108, 8)])
+    n3 = groves("Robledal", [("oak", 3), ("ash", 1), ("pine", 1)], -45, 30, -124, -82, (12, 18),
+                avoid=[(*LOW_PEAK, 38), (*HIGH_PEAK, 52)])
+    unreal.log(f"Arboledas: {n1} + {n2} + {n3} árboles")
 else:
     for i in range(14):
         px, py = -55 + rng.uniform(-14, 14), 45 + rng.uniform(-12, 12)
         shape("cylinder", f"Pino_{i + 1}_Tronco", px, py, (0.5, 0.5, 6))
         shape("cone", f"Pino_{i + 1}_Copa", px, py, (3, 3, 5), base_z=4)
-label("Bosque de pinos (T1)", -95, 78, 24)
-label("Bosque mixto", 140, 70, 24)
-label("Robledal (T2)", -4, -126, 22)
+label("Bosque de pinos (T1)", -86, 72, 24)
+label("Bosque mixto", 113, 70, 24)
+label("Robledal (T2)", -8, -108, 22)
 
-# ---- Montaña baja (-90, -70): cobre, estaño y carbón ----
-mountain("Montana_Baja", -90, -70, (60, 60, 40))
-label("Montana baja (40 m)", -90, -70, 44)
-for i, (vx, vy, name) in enumerate([(-62, -62, "Cobre"), (-64, -78, "Estano"), (-72, -46, "Carbon")]):
-    vein(name, vx, vy)
-    label(f"Veta de {name.lower()}", vx, vy, 3)
+# ---- Montaña baja: cobre, estaño y carbón ----
+mountain("Montana_Baja", *LOW_PEAK, (60, 60, 40))
+label("Montana baja (40 m)", *LOW_PEAK, 44)
+for i, (dx, dy, name) in enumerate([(28, 8, "Cobre"), (26, -8, "Estano"), (18, 24, "Carbon")]):
+    vein(name, LOW_PEAK[0] + dx, LOW_PEAK[1] + dy)
+    label(f"Veta de {name.lower()}", LOW_PEAK[0] + dx, LOW_PEAK[1] + dy, 3)
 
-# ---- Montaña alta (90, -90): hierro, con robles al pie ----
-mountain("Montana_Alta", 90, -90, (90, 90, 80))
-label("Montana alta (80 m)", 90, -90, 84)
-vein("Hierro", 52, -70)
-label("Veta de hierro (T2)", 52, -70, 3)
+# ---- Montaña alta: hierro, con robles al pie ----
+mountain("Montana_Alta", *HIGH_PEAK, (90, 90, 80))
+label("Montana alta (80 m)", *HIGH_PEAK, 84)
+vein("Hierro", HIGH_PEAK[0] - 38, HIGH_PEAK[1] + 20)
+label("Veta de hierro (T2)", HIGH_PEAK[0] - 38, HIGH_PEAK[1] + 20, 3)
+OAKS = (HIGH_PEAK[0] - 45, HIGH_PEAK[1] - 10)
 for i in range(5):
-    ox, oy = 45 + rng.uniform(-8, 8), -100 + rng.uniform(-10, 10)
+    ox, oy = OAKS[0] + rng.uniform(-8, 8), OAKS[1] + rng.uniform(-10, 10)
     if has_model("oak"):
         model("oak", f"Roble_{i + 1}", ox, oy, (5, 5, rng.uniform(9, 12)))
     else:
         shape("cylinder", f"Roble_{i + 1}_Tronco", ox, oy, (0.9, 0.9, 5))
         shape("sphere", f"Roble_{i + 1}_Copa", ox, oy, (5, 5, 4), base_z=4)
-label("Robles (T2)", 45, -100, 11)
+label("Robles (T2)", *OAKS, 11)
 
-# ---- Pradera de enemigos (40, 100) ----
-shape("cylinder", "Campamento_Saqueadores", 40, 100, (16, 16, 0.05))
-label("Pradera: campamento de saqueadores", 40, 100, 6)
+# ---- Pradera de enemigos ----
+shape("cylinder", "Campamento_Saqueadores", *CAMP, (16, 16, 0.05))
+label("Pradera: campamento de saqueadores", *CAMP, 6)
 # Enemigos con IA (hito 5): un grupo de 4 saqueadores rasos en el campamento y un duelista solo al este.
 # Miran hacia el pueblo (sur). Se colocan a 1 m del suelo; la cápsula cae sola.
 raider_class = unreal.load_class(None, "/Script/ProjectForge.ForgeRaider")
 duelist_class = unreal.load_class(None, "/Script/ProjectForge.ForgeDuelist")
 for i, (dx, dy) in enumerate([(-3, -2), (3, -2), (-3, 3), (3, 3)]):
-    raider = actors.spawn_actor_from_class(raider_class, unreal.Vector((40 + dx) * M, (100 + dy) * M, 100),
+    raider = actors.spawn_actor_from_class(raider_class, unreal.Vector((CAMP[0] + dx) * M, (CAMP[1] + dy) * M, 100),
                                            unreal.Rotator(0, 0, -90))
     raider.set_actor_label(PREFIX + f"Saqueador_raso_{i + 1}")
-duelist = actors.spawn_actor_from_class(duelist_class, unreal.Vector(78 * M, 72 * M, 100), unreal.Rotator(0, 0, -120))
+duelist = actors.spawn_actor_from_class(duelist_class, unreal.Vector(74 * M, 64 * M, 100), unreal.Rotator(0, 0, -120))
 duelist.set_actor_label(PREFIX + "Duelista_saqueador")
-label("Duelista", 78, 72, 4)
-label("Lobos", 80, 120, 4)
-label("Jabali", 10, 140, 4)
+label("Duelista", 74, 64, 4)
+label("Lobos", 78, 108, 4)
+label("Jabali", 10, 122, 4)
 
-# ---- Grieta de anomalía (120, 10) ----
-shape("cube", "Grieta_Anomalia", 120, 10, (1, 6, 9), yaw=20)
-label("Grieta de anomalia (mazmorra)", 120, 10, 12)
+# ---- Grieta de anomalía ----
+shape("cube", "Grieta_Anomalia", *RIFT, (1, 6, 9), yaw=20)
+label("Grieta de anomalia (mazmorra)", *RIFT, 12)
+
+
+# ---- Colinas que cierran la zona (20 dic, Paola): sin fronteras infinitas ----
+def hill_mesh():
+    """Malla de colina propia: una cúpula suave generada con Geometry Script (Content/Local, no se sube).
+
+    Perfil z = (1 - r²)^0,7 girado alrededor del eje vertical (1 m de ancho; se escala al colocarla), convexa, así que su
+    colisión simple (envolvente convexa) coincide con la superficie. Si Geometry Script falla, se usa una
+    copia de la esfera básica del motor con la misma hierba (se ve más redonda, pero cierra igual).
+    """
+    path = "/Game/Local/Zona/SM_Colina"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    hill_mat = procedural_ground("M_Colina_Cesped", (0.15, 0.28, 0.07), (0.22, 0.33, 0.09), 9.0, 0.6, two_sided=True)
+    static = None
+    try:
+        dyn = unreal.DynamicMesh()
+        profile = [unreal.Vector2D(50.0 * (1 - k / 16), 50.0 * (1 - (1 - k / 16) ** 2) ** 0.7) for k in range(17)]
+        unreal.GeometryScript_Primitives.append_revolve_path(
+            dyn, unreal.GeometryScriptPrimitiveOptions(), unreal.Transform(), profile,
+            unreal.GeometryScriptRevolveOptions(), 48, False)
+        opts = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
+        opts.set_editor_property("enable_collision", True)
+        static, ok = unreal.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn, path, opts)
+        if ok != unreal.GeometryScriptOutcomePins.SUCCESS:
+            static = None
+        else:
+            collision = unreal.GeometryScriptCollisionFromMeshOptions()
+            collision.set_editor_property("method", unreal.GeometryScriptCollisionGenerationMethod.CONVEX_HULLS)
+            collision.set_editor_property("max_convex_hulls", 1)
+            unreal.GeometryScript_Collision.set_static_mesh_collision_from_mesh(dyn, static, collision)
+    except Exception as error:  # noqa: BLE001  API de Geometry Script ausente o distinta
+        unreal.log_warning(f"[zona] No puedo generar la colina con Geometry Script: {error}")
+        static = None
+    if not static:
+        if unreal.EditorAssetLibrary.does_asset_exist(path):
+            unreal.EditorAssetLibrary.delete_asset(path)
+        static = unreal.EditorAssetLibrary.duplicate_asset("/Engine/BasicShapes/Sphere", path)
+    static.set_material(0, hill_mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(static, False)
+    unreal.log(f"[zona] Colina creada: {path}")
+    return static
+
+
+HILLS = _group("Colinas")
+HILL = hill_mesh()
+
+
+def hill(name, x, y, radius, height, dressed):
+    """Una colina con su base hundida 1 m; dressed: rocas y árboles en la ladera que mira a la zona."""
+    stretch = pick_rng.uniform(0.75, 1.0)  # Algo alargada a lo largo del borde
+    yaw = math.degrees(math.atan2(y, x)) + 90 + pick_rng.uniform(-20, 20)
+    instance(HILLS, HILL, x, y, _fit(HILL, (radius * 2, radius * 2 * stretch, height + 1), False), -1.0, yaw, True)
+    if not dressed:
+        return
+
+    def surface_z(px, py):
+        """Altura de la colina en (px, py), para apoyar rocas y árboles en la ladera."""
+        a = math.radians(yaw)
+        lx, ly = (px - x) * math.cos(a) + (py - y) * math.sin(a), -(px - x) * math.sin(a) + (py - y) * math.cos(a)
+        d2 = (lx / radius) ** 2 + (ly / (radius * stretch)) ** 2
+        return -1.0 + (height + 1) * max(0.0, 1 - d2) ** 0.7
+
+    inward = math.atan2(-y, -x)  # Hacia el pueblo
+    for i in range(pick_rng.randint(1, 2)):
+        if not has_model("rock"):
+            break
+        ang = inward + pick_rng.uniform(-0.9, 0.9)
+        dist = radius * pick_rng.uniform(0.35, 0.7)
+        px, py = x + math.cos(ang) * dist, y + math.sin(ang) * dist
+        size = pick_rng.uniform(4, 8)
+        model("rock", f"{name}_Roca_{i + 1}", px, py, (size, size * 0.8, size * 0.6),
+              base_z=surface_z(px, py) - size * 0.2, keep_ratio=False)
+    roles = [(r, w) for r, w in [("ash", 2), ("pine", 2), ("oak", 1)] if has_model(r)]
+    if roles:
+        for i in range(pick_rng.randint(2, 5)):
+            ang = inward + pick_rng.uniform(-1.3, 1.3)
+            dist = radius * pick_rng.uniform(0.15, 0.75)
+            px, py = x + math.cos(ang) * dist, y + math.sin(ang) * dist
+            model(_pick_role(roles), f"{name}_Arbol_{i + 1}", px, py, (4, 4, pick_rng.uniform(11, 18)),
+                  base_z=surface_z(px, py) - 0.3)
+
+
+def border_hills():
+    """Dos filas de colinas por los cuatro lados: una baja y vestida que cierra la zona, y otra alta detrás
+    que tapa el horizonte desde las montañas. Las esquinas quedan cubiertas porque cada lado se alarga."""
+    count = 0
+    for side in range(4):
+        for row, (offset, radius, height, step) in enumerate([
+                (HALF_M + 4, (18, 28), (9, 20), 24),        # Primera fila: el pie entra ~20 m en la zona
+                (HALF_M + 55, (40, 55), (32, 58), 45)]):     # Segunda fila: más alta, de fondo
+            t = -HALF_M - 40
+            while t <= HALF_M + 40:
+                along = t + pick_rng.uniform(-4, 4)
+                across = offset + pick_rng.uniform(-3, 8)
+                x, y = [(along, across), (across, -along), (-along, -across), (-across, along)][side]
+                hill(f"Colina_{side + 1}_{row + 1}_{count + 1}", x, y, pick_rng.uniform(*radius),
+                     pick_rng.uniform(*height), dressed=(row == 0))
+                count += 1
+                t += step
+    return count
+
+
+unreal.log(f"Colinas del borde: {border_hills()}")
+# Muro invisible justo detrás de la primera fila: se puede subir a las colinas, pero no salir de la zona.
+WALL_M = HALF_M + 14
+for i, (wx, wy, sx, sy) in enumerate([(0, WALL_M, 2 * WALL_M + 4, 2), (0, -WALL_M, 2 * WALL_M + 4, 2),
+                                      (WALL_M, 0, 2, 2 * WALL_M + 4), (-WALL_M, 0, 2, 2 * WALL_M + 4)]):
+    wall = shape("cube", f"Muro_Invisible_{i + 1}", wx, wy, (sx, sy, 150), base_z=-2)
+    wall.set_actor_hidden_in_game(True)
+    wall.static_mesh_component.set_visibility(False)
+    wall.static_mesh_component.set_cast_shadow(False)
+
+# Niebla de altura suave: funde las colinas de fondo con el cielo.
+# Solo si el mapa no tiene ya una niebla puesta a mano.
+if not any(isinstance(a, unreal.ExponentialHeightFog) for a in actors.get_all_level_actors()):
+    fog = actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
+    fog.set_actor_label(PREFIX + "Niebla")
+    fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+    fog_comp.set_editor_property("fog_density", 0.006)
+    fog_comp.set_editor_property("fog_height_falloff", 0.05)
+    fog_comp.set_editor_property("start_distance", 12000.0)
+
+
+# ---- Nubes (20 dic, Paola): sencillas, para que el cielo no se vea vacío ----
+def cloud_mesh():
+    """Bola de nube: copia de la esfera básica con un material propio, blanco y mate, con la panza algo gris.
+
+    Iluminado (el sol la tiñe al atardecer) con un poco de emisión para que la sombra propia no salga negra.
+    """
+    path = "/Game/Local/Zona/SM_Nube"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mat_path = "/Game/Local/Zona/M_Nube"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        mat = unreal.load_asset(mat_path)
+    else:
+        mel = unreal.MaterialEditingLibrary
+        mat = tools.create_asset("M_Nube", "/Game/Local/Zona", unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        white = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, -200)
+        white.set_editor_property("constant", unreal.LinearColor(0.92, 0.93, 0.96, 1.0))
+        mel.connect_material_property(white, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -600, 0)
+        rough.set_editor_property("r", 1.0)
+        mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        # Emisión: más clara arriba que abajo, según hacia dónde mira la superficie.
+        normal = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -900, 200)
+        up = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -750, 200)
+        up.set_editor_property("r", False)
+        up.set_editor_property("g", False)
+        up.set_editor_property("b", True)
+        mel.connect_material_expressions(normal, "", up, "")
+        remap = mel.create_material_expression(mat, unreal.MaterialExpressionConstantBiasScale, -600, 200)
+        remap.set_editor_property("bias", 1.0)
+        remap.set_editor_property("scale", 0.5)
+        mel.connect_material_expressions(up, "", remap, "")
+        belly = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, 350)
+        belly.set_editor_property("constant", unreal.LinearColor(0.10, 0.11, 0.14, 1.0))
+        top = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, 450)
+        top.set_editor_property("constant", unreal.LinearColor(0.30, 0.30, 0.32, 1.0))
+        glow = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -350, 300)
+        mel.connect_material_expressions(belly, "", glow, "A")
+        mel.connect_material_expressions(top, "", glow, "B")
+        mel.connect_material_expressions(remap, "", glow, "Alpha")
+        mel.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    static = unreal.EditorAssetLibrary.duplicate_asset("/Engine/BasicShapes/Sphere", path)
+    static.set_material(0, mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(static, False)
+    return static
+
+
+CLOUDS = _group("Nubes")
+CLOUDS.set_cast_shadows(False)  # Más barato y sin manchas oscuras que se queden quietas en el suelo
+CLOUD = cloud_mesh()
+cloud_rng = random.Random(23)
+
+
+def cloud(x, y, z, length):
+    """Una nube de cúmulo: base plana de bolas anchas y aplastadas, y encima unas pocas más redondas."""
+    yaw = cloud_rng.uniform(0, 360)
+    a = math.radians(yaw)
+    for i in range(cloud_rng.randint(3, 5)):     # Base
+        u = cloud_rng.uniform(-0.5, 0.5) * length
+        v = cloud_rng.uniform(-0.15, 0.15) * length
+        w = length * cloud_rng.uniform(0.35, 0.55)
+        instance(CLOUDS, CLOUD, x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a),
+                 _fit(CLOUD, (w, w * 0.7, w * 0.28), False), z, yaw, False)
+    for i in range(cloud_rng.randint(2, 4)):     # Copete
+        u = cloud_rng.uniform(-0.3, 0.3) * length
+        v = cloud_rng.uniform(-0.1, 0.1) * length
+        w = length * cloud_rng.uniform(0.22, 0.38)
+        instance(CLOUDS, CLOUD, x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a),
+                 _fit(CLOUD, (w, w, w * 0.7), False), z + length * 0.05, yaw, False)
+
+
+# Unas 24 nubes en un anillo amplio alrededor de la zona, a 250–400 m de altura: se ven desde el suelo
+# hacia cualquier lado sin taparse unas a otras.
+for i in range(24):
+    ang = 2 * math.pi * i / 24 + cloud_rng.uniform(-0.12, 0.12)
+    dist = cloud_rng.uniform(120, 650)
+    cloud(math.cos(ang) * dist, math.sin(ang) * dist, cloud_rng.uniform(250, 400), cloud_rng.uniform(50, 110))
 
 # Punto de inicio en la entrada del pueblo: también es el punto seguro donde se reaparece (hito 5).
 label("Punto seguro", 0, -25, 4)

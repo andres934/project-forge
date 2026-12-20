@@ -30,6 +30,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Forge|Instancias")
 	void SetCullDistance(float Distance);
 
+	// Si las instancias visibles proyectan sombra (falso en las nubes: más barato y sin manchas en el suelo).
+	// Se aplica a los componentes que se creen después de llamarla.
+	UFUNCTION(BlueprintCallable, Category = "Forge|Instancias")
+	void SetCastShadows(bool bCast);
+
 	UFUNCTION(BlueprintCallable, Category = "Forge|Instancias")
 	int32 GetInstanceCount() const;
 
@@ -41,4 +46,7 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Forge|Instancias")
 	float CullDistance = 0.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Forge|Instancias")
+	bool bCastShadows = true;
 };

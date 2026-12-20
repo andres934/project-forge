@@ -21,6 +21,10 @@ MESHES = {
         "Tree_English_Oak_Forest_01_A", "Tree_English_Oak_Forest_01_B",
         "Tree_English_Oak_Forest_01_C", "Tree_English_Oak_Forest_01_D",
     ],
+    "ash": [            # Fresno europeo (European Ash de Megaplants, 20 dic): árbol principal de las arboledas
+        "Tree_European_Ash_01_A", "Tree_European_Ash_01_B", "Tree_European_Ash_01_C", "Tree_European_Ash_01_D",
+        "Tree_European_Ash_01_E", "Tree_European_Ash_01_F", "Tree_European_Ash_01_G",
+    ],
     "mountain": [       # Rocas redondeadas de Megascans, escaladas a decenas de metros, que forman cada montaña
         "tbiwO_tier_0", "SM_wfcpbds_tier_0", "pkjsG_tier_0",
     ],
