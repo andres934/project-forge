@@ -453,7 +453,7 @@ for actor in actors.get_all_level_actors():
 outer = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, -5))
 outer.set_actor_label(PREFIX + "Suelo_Exterior")
 outer.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
-outer.set_actor_scale3d(unreal.Vector(1400, 1400, 1))
+outer.set_actor_scale3d(unreal.Vector(8000, 8000, 1))  # 8 km: la niebla se come el borde mucho antes
 outer.static_mesh_component.set_material(0, GRASS)
 outer.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
 # Todo el pueblo (círculo de 50 m) con suelo de tierra; también el campamento de la pradera.
@@ -709,15 +709,16 @@ for i, (wx, wy, sx, sy) in enumerate([(0, WALL_M, 2 * WALL_M + 4, 2), (0, -WALL_
     wall.static_mesh_component.set_visibility(False)
     wall.static_mesh_component.set_cast_shadow(False)
 
-# Niebla de altura suave: funde las colinas de fondo con el cielo.
+# Niebla de altura suave: funde las colinas de fondo y el suelo lejano con el cielo (desde la montaña alta
+# se veía el borde del suelo exterior, 20 dic).
 # Solo si el mapa no tiene ya una niebla puesta a mano.
 if not any(isinstance(a, unreal.ExponentialHeightFog) for a in actors.get_all_level_actors()):
     fog = actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
     fog.set_actor_label(PREFIX + "Niebla")
     fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
-    fog_comp.set_editor_property("fog_density", 0.006)
-    fog_comp.set_editor_property("fog_height_falloff", 0.05)
-    fog_comp.set_editor_property("start_distance", 12000.0)
+    fog_comp.set_editor_property("fog_density", 0.012)
+    fog_comp.set_editor_property("fog_height_falloff", 0.02)  # Llega también a lo alto de las montañas
+    fog_comp.set_editor_property("start_distance", 15000.0)
 
 
 # ---- Nubes (20 dic, Paola): sencillas, para que el cielo no se vea vacío ----
