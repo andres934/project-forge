@@ -221,7 +221,7 @@ public:
 	// al llegar a ese fotograma, con el brazo estirado: si no, la pausa cae a mitad del recorrido y no se siente.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") bool bHitOnContactFrame = true;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") TArray<FName> GauntletHitBones = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 18.f;  // cm alrededor de cada puño o pie
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 21.f;  // cm alrededor de cada puño o pie
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float SwordHitRadius = 12.f;   // cm alrededor de la hoja
 
