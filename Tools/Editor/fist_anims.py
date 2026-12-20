@@ -60,21 +60,25 @@ def jab():
     hit = T(0.10)
     return {"name": "FA_Jab", "length": T(0.28), "contact": hit, "keys": [
         (0.0, GUARD),
-        (0.035, {"hand_l": V(25, -9, 155), "pelvis_rot": (18, 0, 0), "head_rot": (-14, -12, 0), "foot_l": V(15, -12, 10)}),
+        # Juego de pies (20 dic): paso corto del pie delantero (sale levantado) y el de atrás arrastra detrás.
+        (0.035, {"hand_l": V(25, -9, 155), "pelvis_rot": (18, 0, 0), "head_rot": (-14, -12, 0), "foot_l": V(19, -12, 13),
+                 "foot_l_rot": (10, 8, 0), "foot_r_rot": (40, -10, 0)}),
         (0.08, {"pelvis_pos": V(5, 0, -8), "pelvis_rot": (25, 1, 0), "spine_rot": (-2, 12, 0), "head_rot": (-24, -10, 0),
                 "clav_l": (8, 1), "hand_l": V(46, -7, 150), "hand_l_frame": 0.5, "elbow_l": V(-0.05, -0.8, -0.8),
-                "palm_l": V(0, 0.6, -0.7), "foot_l": V(20, -12, 11)}),
-        (hit, {"_snap": True, "extend_l": 1.0, "pelvis_pos": V(10, 0, -8), "pelvis_rot": (30, 3, 0), "spine_rot": (4, 10, 0),
+                "palm_l": V(0, 0.6, -0.7), "foot_l": V(25, -12, 11), "foot_l_rot": (10, 4, 0)}),
+        (hit, {"_snap": True, "extend_l": 1.0, "pelvis_pos": V(12, 0, -10), "pelvis_rot": (30, 3, 0), "spine_rot": (4, 10, 0),
                "head_rot": (-34, -8, 0), "clav_l": (16, 2), "hand_l": V(68, -3, 146), "hand_l_frame": 1.0,
-               "elbow_l": V(0, -1, -0.4), "palm_l": V(0, 0, -1), "foot_l": V(24, -12, 8.2), "foot_r": V(-13, 14, 8.2)}),
+               "elbow_l": V(0, -1, -0.4), "palm_l": V(0, 0, -1), "foot_l": V(28, -12, 8.2), "foot_l_rot": (10, 0, 0),
+               "foot_r": V(-11, 14, 10), "foot_r_rot": (38, -16, 0)}),
         (hit + 0.033, {"hand_l": V(70, -3, 145.5), "pelvis_pos": V(11, 0, -8.5), "spine_rot": (5, 11, 0)}),
-        (hit + 0.075, {"extend_l": 0.0, "hand_l": V(60, -4, 147), "clav_l": (12, 1), "pelvis_pos": V(9, 0, -8)}),
+        (hit + 0.075, {"extend_l": 0.0, "hand_l": V(60, -4, 147), "clav_l": (12, 1), "pelvis_pos": V(10, 0, -9),
+                       "foot_r": V(-8, 14, 8.2), "foot_r_rot": (40, 0, 0)}),
         (T(0.17), {"pelvis_pos": V(6, 0, -7.5), "pelvis_rot": (26, 1, 0), "spine_rot": (-2, 9, 0), "head_rot": (-24, -7, 0),
                    "clav_l": (8, 0), "hand_l": V(46, -7, 149), "hand_l_frame": 0.5, "elbow_l": V(-0.05, -0.7, -0.8),
-                   "palm_l": V(0, 0.6, -0.7), "foot_l": V(20, -12, 8.2), "foot_r": V(-14, 14, 8.2)}),
+                   "palm_l": V(0, 0.6, -0.7), "foot_l": V(22, -12, 11), "foot_r": V(-10, 14, 8.2)}),
         (T(0.22), {"pelvis_pos": V(3, 0, -7), "pelvis_rot": (22, 0, 0), "spine_rot": (-6, 8, 0), "head_rot": (-16, -6, 0),
                    "clav_l": (4, 0), "hand_l": V(32, -9, 150), "hand_l_frame": 0.0, "elbow_l": GUARD["elbow_l"],
-                   "palm_l": GUARD["palm_l"], "foot_l": V(16, -12, 8.2), "foot_r": V(-15, 14, 8.2)}),
+                   "palm_l": GUARD["palm_l"], "foot_l": V(16, -12, 8.2), "foot_r": V(-13, 14, 10), "foot_r_rot": (40, -8, 0)}),
         (T(0.28), GUARD),
     ]}
 
@@ -114,15 +118,15 @@ def hook():
                  "hand_l": V(30, -20, 152), "elbow_l": V(-0.2, -0.8, -0.2), "foot_l_rot": (5, 0, 0)}),
         (0.09, {"pelvis_rot": (6, 2, 0), "spine_rot": (-16, 8, -4), "head_rot": (8, -6, 0),
                 "hand_l": V(30, -34, 148), "elbow_l": V(-0.3, -1, 0.5), "palm_l": V(0, 0.3, -1),
-                "foot_l": V(14, -12, 8.2), "foot_l_rot": (0, 0, 0)}),
+                "pelvis_pos": V(2, 0, -14), "foot_l": V(16, -13, 8.2), "foot_l_rot": (0, 0, 0)}),
         (0.15, {"pelvis_pos": V(8, 0, -9), "pelvis_rot": (20, 4, 0), "spine_rot": (4, 12, 0), "head_rot": (-22, -10, 0),
                 "clav_l": (10, 6), "hand_l": V(56, -22, 150), "hand_l_frame": 0.6, "elbow_l": V(-0.1, -1, 0.6),
-                "palm_l": V(0, 0.1, -1), "foot_l_rot": (15, 0, 0), "foot_r": V(-15, 14, 9), "foot_r_rot": (45, -6, 0)}),
+                "palm_l": V(0, 0.1, -1), "foot_l_rot": (25, -8, 0), "foot_r": V(-16, 14, 8.2), "foot_r_rot": (40, 0, 0)}),
         # Gancho: por su estilo no queda recto; el brazo solo se estira a medias para que el puño llegue más lejos.
         (hit, {"_snap": True, "extend_l": 0.5, "pelvis_pos": V(15, 0, -10), "pelvis_rot": (34, 5, 0), "spine_rot": (22, 14, 4),
                "head_rot": (-50, -14, 0), "clav_l": (16, 8), "hand_l": V(71, 2, 150), "hand_l_frame": 1.0,
-               "elbow_l": V(0.1, -1, 0.6), "palm_l": V(0, 0, -1), "foot_l_rot": (30, 0, 0), "foot_r": V(-14, 14, 10),
-               "foot_r_rot": (50, -12, 0)}),
+               "elbow_l": V(0.1, -1, 0.6), "palm_l": V(0, 0, -1), "foot_l": V(16, -13, 9.5), "foot_l_rot": (55, -14, 0),
+               "foot_r": V(-17, 14, 8.2), "foot_r_rot": (36, 0, 0)}),
         (hit + 0.035, {"hand_l": V(68, 8, 150), "pelvis_rot": (37, 4, 0), "spine_rot": (24, 12, 4)}),
         (hit + 0.08, {"extend_l": 0.0, "hand_l": V(58, 14, 150), "pelvis_rot": (40, 3, 0), "spine_rot": (26, 8, 4), "head_rot": (-56, -8, 0)}),
         (T(0.24), {"pelvis_pos": V(8, 0, -8), "pelvis_rot": (32, 2, 0), "spine_rot": (12, 8, 2), "head_rot": (-36, -7, 0),
@@ -562,4 +566,4 @@ def all_anims():
     import importlib
     import flow_anims
     importlib.reload(flow_anims)  # En el editor el módulo queda cargado entre ejecuciones
-    return [_snap_to_frames(f()) for f in ALL + flow_anims.ALL]
+    return [_snap_to_frames(flow_anims.apply_steps(f())) for f in ALL + flow_anims.ALL]

@@ -261,6 +261,9 @@ DEFAULTS = {
     "foot_l_frame": 0.0, "foot_r_frame": 0.0,
     "foot_l_rot": (-5.0, 0.0, 0.0), "foot_r_rot": (30.0, 0.0, 0.0),  # giro, punta arriba (+), ladeo
     "knee_l": V(1, -0.2, 0), "knee_r": V(1, 0.3, 0),
+    # Avance de la raíz (movimiento raíz, 20 dic): todo el cuerpo se desplaza con ella salvo los pies apoyados
+    # (marco 0 = suelo del MUNDO, no se mueven con la raíz). Las manos en marco 1 sí van con ella.
+    "root_pos": V(0, 0, 0),
 }
 
 SPINE = (("spine_01", 0.15), ("spine_02", 0.2), ("spine_03", 0.2), ("spine_04", 0.25), ("spine_05", 0.2))
@@ -286,7 +289,7 @@ def solve(rig, prm):
         par = s.parent[n]
         if par is None:
             C[n] = QI
-            pos[n] = s.ref_pos[n]
+            pos[n] = add(s.ref_pos[n], p["root_pos"])
             return
         pos[n] = add(pos[par], qrot(C[par], sub(s.ref_pos[n], s.ref_pos[par])))
         if n == "pelvis":
@@ -331,7 +334,7 @@ def solve(rig, prm):
             side = n[-1]
             place(n)  # Posición del hombro ya con clavícula y torso
             w = p["hand_%s_frame" % side]
-            target = map_frame(p["hand_" + side], "spine_05", w)
+            target = add(map_frame(p["hand_" + side], "spine_05", w), mul(p["root_pos"], w))
             pole = map_frame(p["elbow_" + side], "spine_05", w, True)
             palm = map_frame(p["palm_" + side], "spine_05", w, True)
             kn = p["knuckle_" + side]

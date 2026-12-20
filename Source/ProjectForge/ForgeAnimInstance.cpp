@@ -1,5 +1,6 @@
 #include "ForgeAnimInstance.h"
 
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
 #include "ForgeCharacter.h"
@@ -37,6 +38,28 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 			OverlayAnim = nullptr;
 		}
 	}
+	// Golpe con pasos (animación con movimiento raíz): sus piernas mandan sobre el ajuste de pies al suelo.
+	LegAnim = nullptr;
+	LegWeight = 0.f;
+	if (Character && Character->WantsAttackLegs())
+	{
+		if (const FAnimMontageInstance* Instance = GetActiveMontageInstance())
+		{
+			const UAnimMontage* Montage = Instance->Montage;
+			if (Montage && Montage->SlotAnimTracks.Num() > 0 && Montage->SlotAnimTracks[0].AnimTrack.AnimSegments.Num() > 0)
+			{
+				const FAnimSegment& Segment = Montage->SlotAnimTracks[0].AnimTrack.AnimSegments[0];
+				UAnimSequence* Sequence = Cast<UAnimSequence>(Segment.GetAnimReference());
+				if (Sequence && Sequence->HasRootMotion())
+				{
+					LegAnim = Sequence;
+					LegTime = Segment.ConvertTrackPosToAnimPos(Instance->GetPosition());
+					LegWeight = Instance->GetWeight();
+				}
+			}
+		}
+	}
+
 	const float Speed = Character ? static_cast<float>(Character->GetVelocity().Size2D()) : 0.f;
 	const float WantLower = 1.f - FMath::Clamp((Speed - StillSpeed) / FMath::Max(1.f, MoveSpeed - StillSpeed), 0.f, 1.f);
 	LowerFactor = FMath::FInterpTo(LowerFactor, WantLower, DeltaSeconds, 10.f);
@@ -54,6 +77,9 @@ void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		OverlayTime = Instance->GetOverlayTime();
 		UpperWeight = Instance->GetOverlayWeight();
 		LowerWeight = Instance->GetOverlayWeight() * Instance->GetLowerBodyFactor();
+		LegAnim = Instance->GetLegAnim();
+		LegTime = Instance->GetLegTime();
+		LegWeight = Instance->GetLegWeight();
 	}
 }
 
@@ -76,16 +102,41 @@ bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_
 {
 	// Primero el Animation Blueprint (locomoción y golpes) tal cual.
 	EvaluateAnimationNode_WithRoot(Output, InRootNode);
-	if (!OverlayAnim || UpperWeight <= 0.f)
-	{
-		return true;
-	}
 
 	FCompactPose& Pose = Output.Pose;
 	const FBoneContainer& Bones = Pose.GetBoneContainer();
 	const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
 	const int32 SpineMesh = Ref.FindBoneIndex(TEXT("spine_01"));
 	if (SpineMesh == INDEX_NONE)
+	{
+		return true;
+	}
+
+	// Pasos del golpe: pelvis y piernas tal cual las trae la animación (el pie que despega no vuelve al suelo).
+	if (LegAnim && LegWeight > 0.f)
+	{
+		const int32 PelvisMesh = Ref.FindBoneIndex(TEXT("pelvis"));
+		FPoseContext Legs(Output);
+		FAnimationPoseData LegData(Legs);
+		LegAnim->GetAnimationPose(LegData, FAnimExtractContext(static_cast<double>(LegTime)));
+		for (const FCompactPoseBoneIndex Bone : Pose.ForEachBoneIndex())
+		{
+			if (Bone.GetInt() == 0)
+			{
+				continue;
+			}
+			const int32 MeshIndex = Bones.MakeMeshPoseIndex(Bone).GetInt();
+			const bool bLeg = PelvisMesh != INDEX_NONE && (MeshIndex == PelvisMesh || Ref.BoneIsChildOf(MeshIndex, PelvisMesh)) &&
+				MeshIndex != SpineMesh && !Ref.BoneIsChildOf(MeshIndex, SpineMesh);
+			if (bLeg)
+			{
+				Pose[Bone].BlendWith(Legs.Pose[Bone], LegWeight);
+				Pose[Bone].NormalizeRotation();
+			}
+		}
+	}
+
+	if (!OverlayAnim || UpperWeight <= 0.f)
 	{
 		return true;
 	}

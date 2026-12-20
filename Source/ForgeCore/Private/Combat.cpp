@@ -9,9 +9,11 @@ WeaponMoveset gauntletMoveset() {
     WeaponMoveset m;
     m.combo = {
         {"punetazo_rapido", "Punetazo rapido", 0.8, 12, 0.8, 0.35, 0.10, 0.18, 160, 55, 0.035, 0.20},
-        {"directo", "Directo", 0.9, 14, 0.8, 0.35, 0.10, 0.20, 170, 55, 0.035, 0.22},
+        // Aguja de brújula (aprobado por Paola el 20 dic): cara, estómago, cabeza y barbilla. Las patadas quedan
+        // para las habilidades; el remate es un directo que sube en diagonal, más estrecho que la patada de antes.
+        {"directo_al_cuerpo", "Directo al cuerpo", 0.9, 16, 0.8, 0.35, 0.10, 0.20, 170, 55, 0.035, 0.22},
         {"gancho", "Gancho", 1.1, 20, 1.0, 0.50, 0.14, 0.24, 170, 65, 0.050, 0.35},
-        {"patada_giratoria", "Patada giratoria", 1.5, 32, 0.8, 0.80, 0.22, 0.40, 210, 110, 0.080, 0.60},
+        {"directo_diagonal", "Directo diagonal", 1.5, 32, 0.8, 0.80, 0.19, 0.40, 175, 60, 0.080, 0.60},
     };
     // Mismo daño que un golpe del combo (el crítico por ejecución lo pone el contraataque) y coeficientes
     // de «contraataque perfecto» (1.3.1). Se lanza hasta 7 m hacia el objetivo.
