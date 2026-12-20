@@ -38,12 +38,12 @@ void AForgeHUD::BeginPlay()
 	Super::BeginPlay();
 	if (GEngine && GEngine->GameViewport && PlayerOwner)
 	{
-		const TWeakObjectPtr<APlayerController> Owner(PlayerOwner);
+		const TWeakObjectPtr<APlayerController> OwnerPC(PlayerOwner);
 		UiRoot = SNew(SOverlay)
 			.Visibility(EVisibility::SelfHitTestInvisible)
 			// Menú anclado a la izquierda; deja libre abajo la vida y la estamina.
-			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(20.f, 20.f, 0.f, 200.f)[ForgeUi::MakeMenu(Owner)]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 18.f)[ForgeUi::MakeAbilityBar(Owner)];
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(20.f, 20.f, 0.f, 200.f)[ForgeUi::MakeMenu(OwnerPC)]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 18.f)[ForgeUi::MakeAbilityBar(OwnerPC)];
 		GEngine->GameViewport->AddViewportWidgetContent(SNew(SWeakWidget).PossiblyNullContent(UiRoot), 10);
 	}
 }

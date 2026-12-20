@@ -853,10 +853,10 @@ private:
 					InSlot = s;
 				}
 			}
-			FString Tag = UTF8_TO_TCHAR(forge::abilityKindName(Def.kind));
-			if (Def.behavior == forge::AbilityBehavior::Held) Tag += TEXT(" - clic izq.");
-			else if (Def.kind == forge::AbilityKind::Ultimate) Tag += TEXT(" - R");
-			else if (InSlot >= 0) Tag += FString::Printf(TEXT(" - ranura %d"), InSlot + 1);
+			FString KindTag = UTF8_TO_TCHAR(forge::abilityKindName(Def.kind));
+			if (Def.behavior == forge::AbilityBehavior::Held) KindTag += TEXT(" - clic izq.");
+			else if (Def.kind == forge::AbilityKind::Ultimate) KindTag += TEXT(" - R");
+			else if (InSlot >= 0) KindTag += FString::Printf(TEXT(" - ranura %d"), InSlot + 1);
 			const bool bDraggable = bUnlocked && bEquippedFamily && forge::isSlottable(Def);
 			const std::string Id = Def.id;
 
@@ -880,7 +880,7 @@ private:
 							]
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								SNew(STextBlock).Font(Font(8)).ColorAndOpacity(TextDim).Text(Txt(Tag))
+								SNew(STextBlock).Font(Font(8)).ColorAndOpacity(TextDim).Text(Txt(KindTag))
 							]
 						]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f)
