@@ -11,6 +11,7 @@
 #include "ForgeCombatant.h"
 #include "ForgeEnemy.h"
 #include "ForgeGameMode.h"
+#include "ForgeInteractable.h"
 #include "ForgeLootBag.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -123,10 +124,39 @@ void AForgeCharacter::UpdateDeathAndOuting(float DeltaSeconds)
 	}
 }
 
+AForgeInteractable* AForgeCharacter::FindInteractable() const
+{
+	AForgeInteractable* Best = nullptr;
+	float BestDistance = TNumericLimits<float>::Max();
+	for (TActorIterator<AForgeInteractable> It(GetWorld()); It; ++It)
+	{
+		if (It->IsInReach(this))
+		{
+			const float Distance = FVector::Dist2D(It->GetInteractPoint(), GetActorLocation());
+			if (Distance < BestDistance)
+			{
+				BestDistance = Distance;
+				Best = *It;
+			}
+		}
+	}
+	return Best;
+}
+
 void AForgeCharacter::InteractPressed()
 {
-	if (IsDead() || !IsNearBag())
+	if (IsDead())
 	{
+		return;
+	}
+	// La bolsa tiene prioridad: si no hay bolsa cerca, E usa lo más cercano (puertas y demás).
+	if (!IsNearBag())
+	{
+		if (AForgeInteractable* Target = FindInteractable())
+		{
+			Target->Interact(this);
+			Metrics.add(SessionTime(), "interaccion");
+		}
 		return;
 	}
 	const int Recovered = Expedition.recoverBag();

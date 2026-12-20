@@ -28,6 +28,7 @@ class UStaticMeshComponent;
 class UAnimSequence;
 class ATargetDummy;
 class AForgeLootBag;
+class AForgeInteractable;
 class USceneComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
@@ -100,6 +101,8 @@ public:
 	const forge::Expedition& GetExpedition() const { return Expedition; }
 	AForgeLootBag* GetBagActor() const { return BagActor.Get(); }
 	bool IsNearBag() const;
+	// Lo que se usaría ahora con E (puertas y demás), el más cercano a su alcance; nullptr si no hay.
+	AForgeInteractable* FindInteractable() const;
 	float GetExitHoldFraction() const;
 	FVector GetSafePoint() const { return SafePoint; }
 	bool IsInSafeZone() const;

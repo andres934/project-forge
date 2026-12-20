@@ -620,8 +620,36 @@ label("Duelista", 74, 64, 4)
 label("Lobos", 78, 108, 4)
 label("Jabali", 10, 122, 4)
 
-# ---- Grieta de anomalía ----
-shape("cube", "Grieta_Anomalia", *RIFT, (1, 6, 9), yaw=20)
+# ---- Grieta de anomalía: muro de 1 × 6 × 9 m con una puerta genérica en el centro (20 dic, Paola) ----
+# El muro se hace en tres piezas (izquierda, derecha y encima) dejando el hueco del marco de la puerta.
+# La puerta (AForgeDoor) se abre y se cierra con E; medidas PROVISIONALES.
+RIFT_YAW = 20
+RIFT_WALL = (1, 6, 9)        # Fondo, ancho y alto del muro (m)
+DOOR_SIZE = (1.8, 3.0)       # Hueco de paso de la puerta (m)
+DOOR_POST = 0.2              # Postes y dintel del marco (m), como en ForgeDoor.cpp
+
+
+def rift_offset(along):
+    """Punto a `along` metros del centro del muro, a lo largo de su cara (eje Y local girado RIFT_YAW)."""
+    a = math.radians(RIFT_YAW)
+    return RIFT[0] - along * math.sin(a), RIFT[1] + along * math.cos(a)
+
+
+gap_w = DOOR_SIZE[0] + 2 * DOOR_POST
+gap_h = DOOR_SIZE[1] + DOOR_POST
+side_w = (RIFT_WALL[1] - gap_w) / 2
+for name, sign in (("Izquierda", -1), ("Derecha", 1)):
+    shape("cube", f"Grieta_Anomalia_{name}", *rift_offset(sign * (gap_w + side_w) / 2),
+          (RIFT_WALL[0], side_w, RIFT_WALL[2]), yaw=RIFT_YAW)
+shape("cube", "Grieta_Anomalia_Dintel", *RIFT, (RIFT_WALL[0], gap_w, RIFT_WALL[2] - gap_h), base_z=gap_h, yaw=RIFT_YAW)
+door = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeDoor"),
+                                     unreal.Vector(RIFT[0] * M, RIFT[1] * M, 0), unreal.Rotator(0, 0, RIFT_YAW))
+door.set_actor_label(PREFIX + "Grieta_Anomalia_Puerta")
+door.set_editor_property("door_width", DOOR_SIZE[0] * M)
+door.set_editor_property("door_height", DOOR_SIZE[1] * M)
+door.set_editor_property("frame_thickness", (RIFT_WALL[0] + 0.2) * M)
+if hasattr(door, "rerun_construction_scripts"):  # set_editor_property ya la reconstruye; por si acaso
+    door.rerun_construction_scripts()
 label("Grieta de anomalia (mazmorra)", *RIFT, 12)
 
 

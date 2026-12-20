@@ -6,6 +6,7 @@
 #include "EngineUtils.h"
 #include "ForgeCombatant.h"
 #include "ForgeGameMode.h"
+#include "ForgeInteractable.h"
 #include "ForgeLootBag.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameViewportClient.h"
@@ -126,6 +127,13 @@ void AForgeHUD::DrawHUD()
 	if (Hero->IsNearBag())
 	{
 		DrawCentered(TEXT("E: recoger tu bolsa"), FLinearColor(1.f, 0.8f, 0.3f), Canvas->ClipY * 0.58f, 1.4f);
+	}
+	else if (!Hero->IsDead())
+	{
+		if (const AForgeInteractable* Target = Hero->FindInteractable())
+		{
+			DrawCentered(TEXT("E: ") + Target->GetInteractPrompt(), FLinearColor(0.85f, 0.9f, 1.f), Canvas->ClipY * 0.58f, 1.4f);
+		}
 	}
 	DrawDamageNumbers();
 	DrawProgressNotices(Hero);
