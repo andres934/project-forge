@@ -1,7 +1,8 @@
 // Enemigos con IA (GDD 2.5, 5.4): director de combate con fichas de ataque, percepción y persecución
 // (actividad → alerta → combate → retirada), combos con aviso, tambaleo, ruptura y recuperación fuera de combate
 // con las mismas reglas que el jugador (1.5.4). El motor mueve el cuerpo; aquí solo se decide qué hacer.
-// Cifras PROVISIONALES y configurables.
+// Hito 8: temperamentos de fauna (territorial, huidiza), tiradores que guardan la distancia, cargas imparables
+// y élites con rasgos (5.3). Cifras PROVISIONALES y configurables.
 #pragma once
 
 #include "forge/Combat.h"
@@ -59,8 +60,15 @@ enum class EnemyMode : std::uint8_t {
     Staggered,  // Tambaleo por impacto o descolocado por un parry
     Broken,     // Ruptura llena: vulnerable al remate
     Return,     // Perdió al jugador: vuelve a su puesto
+    Flee,       // Fauna huidiza: se aleja del jugador (hito 8)
     Dead
 };
+
+// Cómo reacciona al jugador (2.5): agresivo (humanoides, larvas), territorial (solo si invades su terreno o le
+// pegas) o huidizo (fauna neutral: huye y nunca ataca).
+enum class Temperament : std::uint8_t { Aggressive, Territorial, Skittish };
+
+FORGECORE_API const char* temperamentName(Temperament t);
 
 FORGECORE_API const char* enemyModeName(EnemyMode mode);
 
@@ -72,6 +80,7 @@ struct StrikeKindConfig {
 };
 
 struct EnemyConfig {
+    Temperament temperament = Temperament::Aggressive;
     double maxHealth = 120;
     int level = 1;
     int tier = 1;
@@ -101,8 +110,33 @@ struct EnemyConfig {
     StrikeKindConfig normal{0.9, 10, 20};
     StrikeKindConfig fast{0.45, 7, 15};
     StrikeKindConfig unblockable{1.2, 20, 60};
-    // Combos posibles: N normal, R rápido, I imparable. Se elige uno al azar en cada ataque.
+    // Carga imparable en línea recta (jabalí): aviso parado y luego embestida durante chargeSeconds.
+    StrikeKindConfig charge{1.0, 30, 70};
+    double chargeSeconds = 0.9;
+    // Combos posibles: N normal, R rápido, I imparable, C carga. Se elige uno al azar en cada ataque.
     std::vector<std::string> combos{"N"};
+    // Probabilidad de que cada golpe normal pase a imparable (rasgo Inamovible).
+    double unblockableChance = 0;
+
+    // Tirador (2.5): sus golpes son proyectiles. Ataca desde attackRange, rodea a engageRange y retrocede si el
+    // jugador se acerca a menos de retreatRange (0 = nunca).
+    bool ranged = false;
+    double retreatRange = 0;
+
+    // Territorial: solo se fija en el jugador dentro de territoryRadius de su puesto (cm) y lo deja ir
+    // cuando sale más allá de territoryRadius × territoryLeash.
+    double territoryRadius = 1500;
+    double territoryLeash = 1.4;
+    // Huidizo: huye hasta fleeSeconds después de dejar de percibir al jugador.
+    double fleeSeconds = 4.0;
+
+    // Rasgos de élite (5.3) ya aplicados por makeElite; con un enemigo normal no hacen nada.
+    double damageTaken = 1.0;       // Acorazado: < 1
+    int vengefulHits = 0;           // Vengativo: golpes seguidos que encajan antes de contraatacar (0 = no)
+    double vengefulWindow = 2.5;    // s máximos entre golpes para seguir contando la racha
+    std::string vengefulCombo = "RR";
+    bool warlord = false;           // Caudillo: anima a los aliados cercanos (lo aplica el motor con setRallied)
+    double warlordRallyScale = 0.5; // Caudillo: escala de la espera entre ataques de los aliados que anima
 
     // Recuperación fuera de combate, como el jugador (1.5.4).
     double outOfCombatDelay = 5.0;
@@ -115,17 +149,20 @@ struct EnemyPerception {
     bool seen = false;        // Dentro de vista y sin obstáculos
     bool heard = false;       // Dentro del radio de oído
     double distanceHome = 0;  // cm a su puesto
+    double targetDistanceHome = 0;  // cm del jugador al puesto del enemigo (territorio)
 };
 
 // Movimiento pedido al motor: acercarse hasta el radio de combate, entrar a distancia de golpe,
-// rodear, quedarse quieto o volver al puesto.
-enum class EnemyMove : std::uint8_t { None, Approach, Engage, Circle, Hold, ReturnHome };
+// rodear, quedarse quieto, volver al puesto, retroceder (tirador), huir (fauna) o embestir en línea recta.
+enum class EnemyMove : std::uint8_t { None, Approach, Engage, Circle, Hold, ReturnHome, Retreat, Flee, Charge };
 
 struct EnemyStrike {
     char kind = 'N';
     double damage = 0;
     double impact = 0;
     bool unblockable = false;
+    bool ranged = false;  // Proyectil: el motor lo lanza en vez de golpear cuerpo a cuerpo
+    bool charge = false;  // Embestida: el golpe se resuelve al chocar durante la carga
 };
 
 // Órdenes del cerebro para el motor en cada fotograma.
@@ -161,6 +198,9 @@ public:
     void forgetTarget();
     // Reaparece entero en su puesto (5.1).
     void reset();
+    // Un caudillo aliado está cerca (5.3): ataca con más frecuencia.
+    void setRallied(bool rallied, double recoverScale = 0.5) { rallied_ = rallied; rallyScale_ = recoverScale; }
+    bool rallied() const { return rallied_; }
 
     EnemyMode mode() const { return mode_; }
     bool alive() const { return mode_ != EnemyMode::Dead; }
@@ -176,10 +216,13 @@ public:
     double telegraphFraction() const;
     double telegraphLeft() const;
     double modeTime() const { return modeTime_; }
+    // Embistiendo tras el aviso de una carga.
+    bool charging() const { return mode_ == EnemyMode::Attack && chargeLeft_ > 0; }
 
 private:
     void enter(EnemyMode mode);
-    void startCombo();
+    void startCombo(const std::string* forced = nullptr);
+    double recoverTime() const;
     const StrikeKindConfig& kindConfig(char kind) const;
 
     EnemyConfig config_;
@@ -201,6 +244,44 @@ private:
     double tokenHeldTime_ = 0;
     double tokenCooldown_ = 0;
     bool broadcast_ = false;  // Avisar a los aliados en el próximo tick
+    double chargeLeft_ = 0;
+    bool rallied_ = false;
+    double rallyScale_ = 1.0;
+    int hitStreak_ = 0;
+    double sinceHit_ = 1e9;
+    bool vengeance_ = false;
 };
+
+// ---- Élites (5.3) ----
+// Un élite es un enemigo normal mejorado (más vida y ruptura más resistente, ocupa más fichas) con 1–2 rasgos
+// visibles que cambian cómo hay que luchar. Lista de rasgos PROVISIONAL, solo física.
+
+enum class EliteTrait : std::uint8_t { Armored, Frenzied, Immovable, Vengeful, Warlord };
+
+FORGECORE_API const char* eliteTraitName(EliteTrait trait);       // Nombre visible en español
+FORGECORE_API bool parseEliteTrait(const std::string& text, EliteTrait& out);  // Acepta el nombre en español
+
+struct EliteConfig {
+    double healthMultiplier = 1.8;
+    double breakMultiplier = 1.5;   // Barra de ruptura más grande
+    int tokenCost = 2;
+    int levelBonus = 2;
+    // Acorazado
+    double armoredDamageTaken = 0.7;
+    double armoredBreakResistance = 1.5;
+    // Frenético
+    double frenziedTelegraphScale = 0.8;
+    double frenziedGapScale = 0.6;
+    double frenziedRecoverScale = 0.6;
+    // Inamovible
+    double immovableStabilityBonus = 40;
+    double immovableUnblockableChance = 0.35;
+    // Vengativo
+    int vengefulHits = 3;
+    // Caudillo
+    double warlordRecoverScale = 0.5;
+};
+
+FORGECORE_API EnemyConfig makeElite(EnemyConfig base, const std::vector<EliteTrait>& traits, const EliteConfig& cfg = {});
 
 } // namespace forge

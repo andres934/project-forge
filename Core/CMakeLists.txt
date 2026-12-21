@@ -27,6 +27,8 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Save.cpp
     ${FORGE_CORE_DIR}/Private/Inventory.cpp
     ${FORGE_CORE_DIR}/Private/Door.cpp
+    ${FORGE_CORE_DIR}/Private/Camp.cpp
+    ${FORGE_CORE_DIR}/Private/Loot.cpp
 )
 target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
 if(MSVC)
@@ -59,6 +61,7 @@ add_executable(ForgeCoreTests
     tests/SaveTests.cpp
     tests/InventoryTests.cpp
     tests/DoorTests.cpp
+    tests/RosterTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)

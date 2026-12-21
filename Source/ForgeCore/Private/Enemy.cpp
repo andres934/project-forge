@@ -62,7 +62,17 @@ const char* enemyModeName(EnemyMode mode) {
     case EnemyMode::Staggered: return "tambaleo";
     case EnemyMode::Broken: return "ruptura";
     case EnemyMode::Return: return "vuelve";
+    case EnemyMode::Flee: return "huye";
     case EnemyMode::Dead: return "muerto";
+    }
+    return "?";
+}
+
+const char* temperamentName(Temperament t) {
+    switch (t) {
+    case Temperament::Aggressive: return "agresivo";
+    case Temperament::Territorial: return "territorial";
+    case Temperament::Skittish: return "huidizo";
     }
     return "?";
 }
@@ -94,13 +104,18 @@ bool EnemyBrain::inCombat() const {
 const StrikeKindConfig& EnemyBrain::kindConfig(char kind) const {
     if (kind == 'R') return config_.fast;
     if (kind == 'I') return config_.unblockable;
+    if (kind == 'C') return config_.charge;
     return config_.normal;
+}
+
+double EnemyBrain::recoverTime() const {
+    return config_.recoverTime * (rallied_ ? rallyScale_ : 1.0);
 }
 
 char EnemyBrain::currentKind() const {
     if (mode_ != EnemyMode::Attack || strikeIndex_ >= combo_.size()) return 'N';
     const char k = static_cast<char>(std::toupper(static_cast<unsigned char>(combo_[strikeIndex_])));
-    return (k == 'R' || k == 'I') ? k : 'N';
+    return (k == 'R' || k == 'I' || k == 'C') ? k : 'N';
 }
 
 double EnemyBrain::telegraphFraction() const {
@@ -113,10 +128,21 @@ double EnemyBrain::telegraphLeft() const {
     return std::max(0.0, kindConfig(currentKind()).telegraph - phaseTime_);
 }
 
-void EnemyBrain::startCombo() {
-    combo_ = config_.combos.empty() ? std::string("N")
-                                    : config_.combos[static_cast<std::size_t>(rng_.range(0, static_cast<int>(config_.combos.size()) - 1))];
+void EnemyBrain::startCombo(const std::string* forced) {
+    if (forced) {
+        combo_ = *forced;
+    } else {
+        combo_ = config_.combos.empty() ? std::string("N")
+                                        : config_.combos[static_cast<std::size_t>(rng_.range(0, static_cast<int>(config_.combos.size()) - 1))];
+    }
     if (combo_.empty()) combo_ = "N";
+    // Inamovible: algunos golpes normales pasan a imparables.
+    if (config_.unblockableChance > 0) {
+        for (char& c : combo_) {
+            if ((c == 'N' || c == 'n') && rng_.chance(config_.unblockableChance)) c = 'I';
+        }
+    }
+    chargeLeft_ = 0;
     enter(EnemyMode::Attack);
     strikeIndex_ = 0;
     phaseTelegraph_ = true;
@@ -130,13 +156,20 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
     sinceCombat_ += dt;
     staggerImmuneLeft_ = std::max(0.0, staggerImmuneLeft_ - dt);
     tokenCooldown_ = std::max(0.0, tokenCooldown_ - dt);
+    sinceHit_ += dt;
+    if (sinceHit_ > config_.vengefulWindow) hitStreak_ = 0;
 
     if (mode_ == EnemyMode::Dead) {
         cmd.mode = mode_;
         return cmd;
     }
 
-    const bool perceives = p.targetValid && (p.seen || p.heard);
+    bool perceives = p.targetValid && (p.seen || p.heard);
+    if (config_.temperament == Temperament::Territorial) {
+        // Solo le importa el jugador dentro de su terreno; en combate lo deja ir al alejarse lo bastante.
+        const double limit = config_.territoryRadius * (inCombat() ? config_.territoryLeash : 1.0);
+        if (p.targetDistanceHome > limit) perceives = false;
+    }
     sincePerceived_ = perceives ? 0.0 : sincePerceived_ + dt;
 
     // Recuperación fuera de combate, nunca instantánea (2.5, 1.5.4).
@@ -149,11 +182,19 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
         if (mode_ != EnemyMode::Broken) enter(EnemyMode::Broken);
     } else if (mode_ == EnemyMode::Broken) {
         enter(EnemyMode::Circle);
-        tokenCooldown_ = config_.recoverTime;
+        tokenCooldown_ = recoverTime();
+    }
+
+    // Vengativo: tras encajar varios golpes seguidos contraataca al momento, sin esperar ficha.
+    if (vengeance_) {
+        vengeance_ = false;
+        if (mode_ != EnemyMode::Broken && mode_ != EnemyMode::Attack && p.targetValid) {
+            startCombo(&config_.vengefulCombo);
+        }
     }
 
     // Pierde al jugador: muerto o sin verlo ni oírlo un rato.
-    if (mode_ != EnemyMode::Idle && mode_ != EnemyMode::Return) {
+    if (mode_ != EnemyMode::Idle && mode_ != EnemyMode::Return && mode_ != EnemyMode::Flee) {
         if (!p.targetValid) {
             enter(EnemyMode::Return);
         } else if (inCombat() && mode_ != EnemyMode::Broken && mode_ != EnemyMode::Staggered &&
@@ -165,18 +206,23 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
     switch (mode_) {
     case EnemyMode::Idle:
         if (perceives) {
-            enter(EnemyMode::Alert);
+            enter(config_.temperament == Temperament::Skittish ? EnemyMode::Flee : EnemyMode::Alert);
             broadcast_ = true;
         }
         break;
     case EnemyMode::Return:
         cmd.move = EnemyMove::ReturnHome;
         if (perceives) {
-            enter(EnemyMode::Alert);
+            enter(config_.temperament == Temperament::Skittish ? EnemyMode::Flee : EnemyMode::Alert);
             broadcast_ = true;
         } else if (p.distanceHome <= config_.homeReached) {
             enter(EnemyMode::Idle);
         }
+        break;
+    case EnemyMode::Flee:
+        // Huye mientras lo perciba y un poco más; luego vuelve tranquilo a su puesto.
+        cmd.move = EnemyMove::Flee;
+        if (sincePerceived_ > config_.fleeSeconds) enter(EnemyMode::Return);
         break;
     case EnemyMode::Alert:
         cmd.move = EnemyMove::Hold;
@@ -188,7 +234,8 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
         sinceCombat_ = 0;
         cmd.wantsToken = tokenCooldown_ <= 0;
         const bool token = hasToken && cmd.wantsToken;
-        if (token) {
+        const bool tooClose = config_.retreatRange > 0 && p.distance < config_.retreatRange;
+        if (token && !tooClose) {
             tokenHeldTime_ += dt;
             cmd.move = EnemyMove::Engage;
             if (p.distance <= config_.attackRange) {
@@ -198,9 +245,13 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
             } else if (tokenHeldTime_ > config_.approachTimeout) {
                 // No llega: devuelve la ficha para que ataque otro.
                 tokenHeldTime_ = 0;
-                tokenCooldown_ = config_.recoverTime;
+                tokenCooldown_ = recoverTime();
                 cmd.wantsToken = false;
             }
+        } else if (tooClose) {
+            // Tirador: se aparta para recuperar la distancia antes de volver a lanzar.
+            tokenHeldTime_ = 0;
+            cmd.move = EnemyMove::Retreat;
         } else {
             tokenHeldTime_ = 0;
             if (mode_ == EnemyMode::Chase) {
@@ -223,33 +274,42 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
             const StrikeKindConfig& k = kindConfig(kind);
             if (phaseTime_ >= k.telegraph) {
                 cmd.strike = true;
-                cmd.strikeSpec = {kind, k.damage, k.impact, kind == 'I'};
+                cmd.strikeSpec = {kind, k.damage, k.impact, kind == 'I' || kind == 'C', config_.ranged && kind != 'C', kind == 'C'};
                 phaseTelegraph_ = false;
                 phaseTime_ = 0;
                 ++strikeIndex_;
+                if (kind == 'C') {
+                    chargeLeft_ = config_.chargeSeconds;
+                    cmd.move = EnemyMove::Charge;
+                }
             }
+        } else if (chargeLeft_ > 0) {
+            // Embestida en línea recta; el hueco entre golpes empieza al terminar.
+            cmd.move = EnemyMove::Charge;
+            chargeLeft_ -= dt;
+            phaseTime_ = 0;
         } else if (phaseTime_ >= config_.strikeGap) {
             if (strikeIndex_ < combo_.size()) {
                 phaseTelegraph_ = true;
                 phaseTime_ = 0;
             } else {
                 enter(EnemyMode::Recover);
-                tokenCooldown_ = config_.recoverTime;
+                tokenCooldown_ = recoverTime();
                 cmd.wantsToken = false;
             }
         }
         break;
     case EnemyMode::Recover:
         sinceCombat_ = 0;
-        cmd.move = EnemyMove::Circle;
-        if (modeTime_ >= config_.recoverTime) enter(EnemyMode::Circle);
+        cmd.move = (config_.retreatRange > 0 && p.distance < config_.retreatRange) ? EnemyMove::Retreat : EnemyMove::Circle;
+        if (modeTime_ >= recoverTime()) enter(EnemyMode::Circle);
         break;
     case EnemyMode::Staggered:
         sinceCombat_ = 0;
         staggerLeft_ -= dt;
         if (staggerLeft_ <= 0) {
             enter(EnemyMode::Circle);
-            tokenCooldown_ = config_.recoverTime * 0.5;
+            tokenCooldown_ = recoverTime() * 0.5;
         }
         break;
     case EnemyMode::Broken:
@@ -270,7 +330,7 @@ EnemyHitReaction EnemyBrain::receiveHit(double damage, double impact, bool finis
     sinceCombat_ = 0;
     sincePerceived_ = 0;  // Sabe de dónde viene el golpe
 
-    r.damage = std::min(health_, std::max(0.0, damage));
+    r.damage = std::min(health_, std::max(0.0, damage * config_.damageTaken));
     health_ -= r.damage;
     if (finisher) {
         break_.consumeVulnerability();
@@ -287,12 +347,28 @@ EnemyHitReaction EnemyBrain::receiveHit(double damage, double impact, bool finis
         enter(EnemyMode::Broken);
         return r;
     }
+    if (config_.temperament == Temperament::Skittish) {
+        // La fauna huidiza no se defiende: sale corriendo.
+        if (mode_ != EnemyMode::Flee) broadcast_ = true;
+        enter(EnemyMode::Flee);
+        return r;
+    }
     if (wasCalm) {
         enter(EnemyMode::Alert);
         broadcast_ = true;
     }
+    // Vengativo: cuenta la racha de golpes encajados con poco tiempo entre ellos.
+    if (config_.vengefulHits > 0) {
+        hitStreak_ = sinceHit_ <= config_.vengefulWindow ? hitStreak_ + 1 : 1;
+        sinceHit_ = 0;
+        if (hitStreak_ >= config_.vengefulHits && mode_ != EnemyMode::Attack) {
+            hitStreak_ = 0;
+            vengeance_ = true;
+            return r;  // No se tambalea: responde
+        }
+    }
     // Tambaleo si el impacto supera su estabilidad; los imparables no se interrumpen (hiperarmadura).
-    const bool unstoppable = mode_ == EnemyMode::Attack && currentKind() == 'I';
+    const bool unstoppable = mode_ == EnemyMode::Attack && (currentKind() == 'I' || currentKind() == 'C' || chargeLeft_ > 0);
     if (!finisher && mode_ != EnemyMode::Broken && !unstoppable && staggerImmuneLeft_ <= 0 && impact >= config_.stability) {
         staggerLeft_ = config_.staggerSeconds;
         staggerImmuneLeft_ = config_.staggerSeconds + config_.staggerImmunity;
@@ -316,7 +392,7 @@ void EnemyBrain::receiveParry(double breakImpact) {
 
 void EnemyBrain::alert() {
     if (mode_ == EnemyMode::Idle || mode_ == EnemyMode::Return) {
-        enter(EnemyMode::Alert);
+        enter(config_.temperament == Temperament::Skittish ? EnemyMode::Flee : EnemyMode::Alert);
         sincePerceived_ = 0;
     }
 }
@@ -332,9 +408,75 @@ void EnemyBrain::reset() {
     break_ = BreakMeter(config_.breakConfig);
     sinceCombat_ = 1e9;
     sincePerceived_ = 1e9;
-    staggerLeft_ = staggerImmuneLeft_ = tokenHeldTime_ = tokenCooldown_ = 0;
-    broadcast_ = false;
+    staggerLeft_ = staggerImmuneLeft_ = tokenHeldTime_ = tokenCooldown_ = chargeLeft_ = 0;
+    broadcast_ = vengeance_ = false;
+    hitStreak_ = 0;
+    sinceHit_ = 1e9;
     enter(EnemyMode::Idle);
+}
+
+// ---------------------------------------------------------------- Élites
+
+const char* eliteTraitName(EliteTrait trait) {
+    switch (trait) {
+    case EliteTrait::Armored: return "Acorazado";
+    case EliteTrait::Frenzied: return "Frenético";
+    case EliteTrait::Immovable: return "Inamovible";
+    case EliteTrait::Vengeful: return "Vengativo";
+    case EliteTrait::Warlord: return "Caudillo";
+    }
+    return "?";
+}
+
+bool parseEliteTrait(const std::string& text, EliteTrait& out) {
+    std::string t;
+    for (char c : text) {
+        if (c != ' ') t += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    // Sin depender de la tilde: «frenetico» y «frenético» valen igual.
+    if (t == "acorazado" || t == "armored") out = EliteTrait::Armored;
+    else if (t == "frenetico" || t == "frenético" || t == "frenzied") out = EliteTrait::Frenzied;
+    else if (t == "inamovible" || t == "immovable") out = EliteTrait::Immovable;
+    else if (t == "vengativo" || t == "vengeful") out = EliteTrait::Vengeful;
+    else if (t == "caudillo" || t == "warlord") out = EliteTrait::Warlord;
+    else return false;
+    return true;
+}
+
+EnemyConfig makeElite(EnemyConfig c, const std::vector<EliteTrait>& traits, const EliteConfig& e) {
+    c.maxHealth *= e.healthMultiplier;
+    c.breakConfig.maximum *= e.breakMultiplier;
+    c.tokenCost = std::max(c.tokenCost, e.tokenCost);
+    c.level += e.levelBonus;
+    for (EliteTrait trait : traits) {
+        switch (trait) {
+        case EliteTrait::Armored:
+            c.damageTaken *= e.armoredDamageTaken;
+            c.breakConfig.resistance *= e.armoredBreakResistance;
+            break;
+        case EliteTrait::Frenzied:
+            for (StrikeKindConfig* k : {&c.normal, &c.fast, &c.unblockable, &c.charge}) k->telegraph *= e.frenziedTelegraphScale;
+            c.strikeGap *= e.frenziedGapScale;
+            c.recoverTime *= e.frenziedRecoverScale;
+            // Encadena un golpe más en cada combo (repite el último).
+            for (std::string& combo : c.combos) {
+                if (!combo.empty()) combo += combo.back();
+            }
+            break;
+        case EliteTrait::Immovable:
+            c.stability += e.immovableStabilityBonus;
+            c.unblockableChance = std::max(c.unblockableChance, e.immovableUnblockableChance);
+            break;
+        case EliteTrait::Vengeful:
+            c.vengefulHits = e.vengefulHits;
+            break;
+        case EliteTrait::Warlord:
+            c.warlord = true;
+            c.warlordRallyScale = e.warlordRecoverScale;
+            break;
+        }
+    }
+    return c;
 }
 
 } // namespace forge
