@@ -10,12 +10,15 @@
 #include "forge/Abilities.h"
 #include "forge/Attributes.h"
 #include "forge/Combat.h"
+#include "forge/Crafting.h"
 #include "forge/Death.h"
 #include "forge/Defense.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
 #include "forge/Gathering.h"
+#include "forge/Gear.h"
 #include "forge/Save.h"
+#include "forge/SmithQuest.h"
 #include "forge/Stamina.h"
 #include "forge/Weapons.h"
 
@@ -31,6 +34,7 @@ class ATargetDummy;
 class AForgeLootBag;
 class AForgeInteractable;
 class AForgeResourceNode;
+class AForgeStation;
 class USceneComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
@@ -39,7 +43,9 @@ enum class EForgeMenuTab : uint8
 	None,
 	Inventory,
 	Progress,
-	Skills
+	Skills,
+	Equipment,  // Lo que llevas puesto y combinar la espada (hito 10)
+	Station     // Recetas de la estación en la que estás
 };
 
 UENUM(BlueprintType)
@@ -55,6 +61,7 @@ enum class EForgeMoveState : uint8
 	Parrying,
 	Staggered,
 	Gathering,  // Talando, picando o procesando un tronco (hito 9)
+	Crafting,   // Trabajando en una estación (hito 10)
 	Stance,  // Postura de una habilidad (Hoja vigilante, Postura de flujo)
 	Dead
 };
@@ -125,6 +132,28 @@ public:
 	FString GetToolSummary() const;
 	void ShowWorldNotice(const FVector& Location, const FString& Text, const FLinearColor& Color, float Scale) { ShowFloatingText(Location, Text, Color, Scale); }
 
+	// ---- Fabricación y equipo (hito 10, ForgeCharacterCrafting.cpp) ----
+	bool IsCrafting() const { return MoveState == EForgeMoveState::Crafting; }
+	const forge::CraftRun& GetCraftRun() const { return CraftRunState; }
+	FString GetCraftTitle() const;
+	void OpenStation(AForgeStation* Station);
+	AForgeStation* GetStation() const;
+	bool UiStartCraft(const forge::RecipeDef& Recipe, int32 Units, const std::string& Supplement);
+	bool UiEquip(int32 Uid);
+	const forge::GearBag& GetGear() const { return Gear; }
+	const forge::Loadout& GetLoadout() const { return Equipped; }
+	const forge::LoadoutStats& GetEquipStats() const { return EquipStats; }
+	const forge::CraftLog& GetCraftLog() const { return CraftTotals; }
+	forge::CraftingConfig GetCraftingConfig() const;
+	double GetTotalDefence() const;
+	double GetMaxStamina() const;
+	double GetStaminaRegen() const;
+	FString DescribeSwap(int32 Uid) const;  // Qué mejora o empeora si te lo pones
+	void TalkToSmith();
+	FString GetQuestText() const;           // Vacío: encargo terminado
+	bool SmithHasNews() const;
+	static FLinearColor RarityColor(forge::Rarity Rarity);
+
 	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
 	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
 	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
@@ -177,6 +206,12 @@ public:
 	UFUNCTION(Exec) void ForgeDesgaste(float Usos);            // Desgaste de todas las herramientas (40 = empieza el riesgo)
 	UFUNCTION(Exec) void ForgeRecursos();                      // Vetas y árboles vuelven a estar enteros
 	UFUNCTION(Exec) void ForgeRecolectar(const FString& Id);   // Va al más cercano (cobre, pino...) y empieza
+	// Fabricación (hito 10)
+	UFUNCTION(Exec) void ForgeDar(const FString& Id, int32 Cantidad);       // cobre 10 | lingote_acero 5 | hoja_acero...
+	UFUNCTION(Exec) void ForgeEquipar(const FString& Id);                   // hoja_acero | coraza_bronce...
+	UFUNCTION(Exec) void ForgePlano(const FString& Id);                     // hoja_anomalia | empunadura_ancestral
+	UFUNCTION(Exec) void ForgeFabricar(const FString& Id, int32 Cantidad);  // Va a su estación y empieza
+	UFUNCTION(Exec) void ForgeHerrero();                                    // Hablar con el herrero
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
 	UFUNCTION(Exec) void ForgeEspada(const FString& Hoja, const FString& Empunadura);
@@ -224,8 +259,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopDistance = 260.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopDuration = 0.35f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float HopInvulnerability = 0.15f;
-	// Peso del equipo de combate de prueba; cambia la clase (ligera < 8, media < 16, pesada).
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float TestEquipmentWeight = 4.f;
+	// Peso extra de prueba (ForgePeso), además del equipo puesto; clase ligera < 8, media < 16, pesada.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float TestEquipmentWeight = 0.f;
 	// Animación de la esquiva por clase de peso: ligera (dash), media (rodada), pesada (salto corto). Vacía: locomoción.
 	// Animación de la esquiva según hacia dónde va respecto a donde mira: delante, atrás, izquierda, derecha.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> DodgeAnimPaths;
@@ -290,10 +325,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float SwordHitRadius = 12.f;   // cm alrededor de la hoja
 
-	// Armas y habilidades (hito 6). Espada de prueba: piezas del núcleo (testBlades/testGrips) hasta la fabricación.
+	// Armas y habilidades (hito 6). La espada es la hoja y la empuñadura equipadas (hito 10).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString StartWeapon = TEXT("guanteletes");
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString SwordBlade = TEXT("hoja_bronce");
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FString SwordGrip = TEXT("empunadura_mano_y_media");
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float WeaponSwapSeconds = 1.2f;  // Cambio de preset (2.4: 1–1,5 s, sin pausa)
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") TArray<FSoftObjectPath> SwordComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FSoftObjectPath SwordChargedAnimPath;
@@ -342,6 +375,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherPreciseProgress = 0.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherStaminaPerStrike = 6.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float ToolBreakPerWear = 0.01f;
+
+	// Fabricación (hito 10, GDD 1.2.4). La franja del golpe preciso es la misma que al recolectar.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float CraftProcessSeconds = 3.f;     // s por unidad procesada
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float CraftStrikeSeconds = 1.1f;     // s por golpe
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float CraftComponentStrikes = 4.f;   // Golpes de una hoja o empuñadura
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float CraftEquipmentStrikes = 5.f;   // Golpes de lo demás
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float CraftUniqueChance = 0.0001f;   // 0,01 % fijo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float CraftSupplementWeight = 3.f;   // Peso de su propiedad en el sorteo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float GearRevealSeconds = 30.f;      // s de combate para revelar propiedades
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") int32 SmithGiftIngots = 1;           // Lingotes que da el herrero al empezar
 
 	// Muerte y bolsa recuperable (hito 5, GDD 2.6).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DeathScreenSeconds = 4.f;
@@ -499,6 +542,20 @@ private:
 	void PlayGatherAnim(const TCHAR* Key, float Seconds);
 	void ShowTool(const forge::ToolDef* Tool);  // nullptr: la guarda y vuelve el arma
 	void RefillBasicTools();
+	void AttachToolPivot();
+
+	// Fabricación y equipo (ForgeCharacterCrafting.cpp)
+	forge::GearConfig GetGearConfig() const;
+	forge::GauntletConfig GetGauntletConfig() const;
+	void RefreshEquipment();  // Rehace armas y cifras con lo que hay puesto
+	void ResetEquipment();    // Personaje nuevo
+	void CheckSwordCombined();
+	void UpdateEquipment(float DeltaSeconds);
+	void UpdateCraft(float DeltaSeconds);
+	bool FinishCraftUnit(const FVector& Where);
+	void StopCraft(bool bFinished);
+	void ShowCraftTool(const forge::RecipeDef& Recipe);
+	int32 GiveTestGear(const std::string& Id);
 
 	void Die();
 	void Respawn();
@@ -682,6 +739,19 @@ private:
 	float GatherMoveHeld = 0.f;
 	float GatherFlashLeft = 0.f;
 	bool bGatherFlashHit = false;
+
+	// Fabricación y equipo
+	forge::GearBag Gear;
+	forge::Loadout Equipped;
+	forge::LoadoutStats EquipStats;  // Lo que suma lo puesto con el arma activa
+	forge::CraftLog CraftTotals;
+	forge::SmithQuest SmithState;
+	forge::CraftRun CraftRunState;
+	const forge::RecipeDef* CraftRecipe = nullptr;
+	std::string CraftSupplement;
+	TWeakObjectPtr<AForgeStation> ActiveStation;
+	int32 CraftDone = 0;  // Unidades terminadas del lote
+	float CraftElapsed = 0.f;
 
 	// Muerte, salida y bolsa
 	forge::Expedition Expedition;

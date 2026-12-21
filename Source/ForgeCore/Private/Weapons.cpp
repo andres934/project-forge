@@ -63,19 +63,29 @@ Weapon combineSword(const BladePart& blade, const GripPart& grip) {
     return w;
 }
 
-std::vector<BladePart> testBlades() {
-    // Bronce (tier 1) y hierro (tier 2) del catálogo mínimo; valores ilustrativos.
-    BladePart bronze{"hoja_bronce", "Hoja de bronce", 1, 13, 1.0, 1.0, 0.65, 1.0, 2.0};
-    BladePart iron{"hoja_hierro", "Hoja de hierro", 2, 18, 1.1, 1.05, 0.7, 1.0, 2.4};
-    return {bronze, iron};
+const std::vector<BladePart>& bladeCatalog() {
+    // PROVISIONAL. El acero es T2 (daño ×1,6 del catálogo); la de anomalía es T2 con otro diseño: impacto y ruptura.
+    static const std::vector<BladePart> blades = {
+        {"hoja_bronce", "Hoja de bronce", 1, 13, 1.0, 1.0, 0.65, 1.0, 2.0},
+        {"hoja_acero", "Hoja de acero", 2, 21, 1.1, 1.05, 0.7, 1.0, 2.4},
+        {"hoja_anomalia", "Hoja de anomalia", 2, 20, 1.35, 1.05, 0.7, 1.0, 2.8},
+    };
+    return blades;
 }
 
-std::vector<GripPart> testGrips() {
+const std::vector<GripPart>& gripCatalog() {
     // Una mano: rápida y ligera. Mano y media: equilibrada. Dos manos: lenta, contundente y estable.
-    GripPart one{"empunadura_una_mano", "Empunadura de una mano", GripType::OneHanded, 1.08, 1.0, 0.95, 0.0, 0.0, 0.5, 1.0};
-    GripPart half{"empunadura_mano_y_media", "Empunadura de mano y media", GripType::HandAndHalf, 1.0, 1.05, 1.05, 0.05, 0.02, 0.8, 1.05};
-    GripPart two{"empunadura_dos_manos", "Empunadura de dos manos", GripType::TwoHanded, 0.88, 1.15, 1.25, 0.1, 0.03, 1.2, 1.12};
-    return {one, half, two};
+    // El roble da más estabilidad e impacto a cambio de peso; la ancestral cambia impacto por estabilidad y parry.
+    static const std::vector<GripPart> grips = {
+        {"empunadura_pino_una_mano", "Empunadura de pino de una mano", 1, GripType::OneHanded, 1.08, 1.0, 0.95, 0.0, 0.0, 0.5, 1.0},
+        {"empunadura_pino_mano_y_media", "Empunadura de pino de mano y media", 1, GripType::HandAndHalf, 1.0, 1.05, 1.05, 0.05, 0.02, 0.8, 1.05},
+        {"empunadura_pino_dos_manos", "Empunadura de pino de dos manos", 1, GripType::TwoHanded, 0.88, 1.15, 1.25, 0.1, 0.03, 1.2, 1.12},
+        {"empunadura_roble_una_mano", "Empunadura de roble de una mano", 2, GripType::OneHanded, 1.07, 1.03, 1.05, 0.03, 0.01, 0.7, 1.0},
+        {"empunadura_roble_mano_y_media", "Empunadura de roble de mano y media", 2, GripType::HandAndHalf, 0.99, 1.08, 1.15, 0.08, 0.03, 1.0, 1.05},
+        {"empunadura_roble_dos_manos", "Empunadura de roble de dos manos", 2, GripType::TwoHanded, 0.87, 1.18, 1.35, 0.13, 0.04, 1.5, 1.12},
+        {"empunadura_ancestral", "Empunadura ancestral de roble", 2, GripType::HandAndHalf, 0.99, 1.05, 1.05, 0.15, 0.06, 1.0, 1.05},
+    };
+    return grips;
 }
 
 namespace {

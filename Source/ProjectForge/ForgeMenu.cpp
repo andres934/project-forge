@@ -1,6 +1,7 @@
 #include "ForgeMenu.h"
 
 #include "ForgeCharacter.h"
+#include "ForgeStation.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/DragAndDrop.h"
 #include "Brushes/SlateColorBrush.h"
@@ -13,14 +14,20 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
 #include "forge/Abilities.h"
+#include "forge/Crafting.h"
 #include "forge/Experience.h"
+#include "forge/Gear.h"
 #include "forge/Inventory.h"
 
+#include <algorithm>
+#include <array>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -469,8 +476,18 @@ public:
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeTab(EForgeMenuTab::Inventory, TEXT("Inventario"))]
+						+ SHorizontalBox::Slot().FillWidth(0.8f).Padding(2.f)[MakeTab(EForgeMenuTab::Equipment, TEXT("Equipo"))]
 						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeTab(EForgeMenuTab::Progress, TEXT("Progreso"))]
-						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeTab(EForgeMenuTab::Skills, TEXT("Habilidades (K)"))]
+						+ SHorizontalBox::Slot().FillWidth(1.3f).Padding(2.f)[MakeTab(EForgeMenuTab::Skills, TEXT("Habilidades (K)"))]
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(2.f, 2.f, 2.f, 0.f)
+					[
+						// Solo mientras estás en una estación.
+						SNew(SBox)
+						.Visibility_Lambda([this]() { const AForgeCharacter* Hero = HeroOf(Owner); return Hero && Hero->GetMenuTab() == EForgeMenuTab::Station ? EVisibility::Visible : EVisibility::Collapsed; })
+						[
+							MakeTab(EForgeMenuTab::Station, TEXT("Estacion de fabricacion (E: cerrar)"))
+						]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
 					[
@@ -526,6 +543,8 @@ public:
 			case EForgeMenuTab::Inventory: Body->SetContent(BuildInventory(*Hero)); break;
 			case EForgeMenuTab::Progress: Body->SetContent(BuildProgress(*Hero)); break;
 			case EForgeMenuTab::Skills: Body->SetContent(BuildSkills(*Hero)); break;
+			case EForgeMenuTab::Equipment: Body->SetContent(BuildEquipment(*Hero)); break;
+			case EForgeMenuTab::Station: Body->SetContent(BuildStation(*Hero)); break;
 			default: Body->SetContent(SNullWidget::NullWidget); break;
 			}
 		}
@@ -567,6 +586,23 @@ private:
 			{
 				S += FString::Printf(TEXT("%s:%d:%d;"), *Utf8(Stack.id), Stack.count, static_cast<int32>(Stack.state));
 			}
+			break;
+		case EForgeMenuTab::Equipment:
+			for (const forge::GearItem& Item : Hero.GetGear().items())
+			{
+				S += FString::Printf(TEXT("%d:%d:%d;"), Item.uid, Item.revealed ? 1 : 0, Hero.GetLoadout().wears(Item.uid) ? 1 : 0);
+			}
+			S += FString::Printf(TEXT("%d,%d,%d,%.1f"), Hero.CanEditAbilities() ? 1 : 0, Hero.GetProgression().level(forge::Skill::Attack),
+				Hero.GetProgression().level(forge::Skill::Defence), Hero.GetTotalDefence());
+			break;
+		case EForgeMenuTab::Station:
+			S += (Hero.GetStation() ? Hero.GetStation()->StationId : FString()) + TEXT("|") + Utf8(Supplement);
+			S += FString::Printf(TEXT("|%d,%d|"), Hero.GetProgression().level(forge::Skill::Smithing), Hero.GetProgression().level(forge::Skill::Carpentry));
+			for (const forge::InventoryStack& Stack : forge::inventoryStacks(Hero.GetExpedition()))
+			{
+				S += FString::Printf(TEXT("%s:%d;"), *Utf8(Stack.id), Stack.count);
+			}
+			S += FString::FromInt(static_cast<int32>(Hero.GetCraftLog().plans.size()));
 			break;
 		case EForgeMenuTab::Progress:
 			for (std::size_t i = 0; i < forge::kSkillCount; ++i)
@@ -668,6 +704,340 @@ private:
 				SNew(STextBlock).Font(Font(9)).AutoWrapText(true).ColorAndOpacity(TextMain).Text(Txt(TEXT("Herramientas:  ") + Hero.GetToolSummary()))
 			]
 			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[Grid]];
+	}
+
+	// ---- Equipo: lo puesto, lo que suma y las piezas para cambiar o combinar (GDD 1.2.4 y 3.4) ----
+
+	static FString PropertyLine(const forge::GearProperty& Property)
+	{
+		const forge::PropertyDef& Def = forge::propertyDef(Property.type);
+		return Def.percent ? FString::Printf(TEXT("+%.1f %% %s"), Property.value * 100.0, UTF8_TO_TCHAR(Def.name))
+						   : FString::Printf(TEXT("+%.1f %s"), Property.value, UTF8_TO_TCHAR(Def.name));
+	}
+
+	TSharedRef<SWidget> MakeGearRow(const AForgeCharacter& Hero, const forge::GearItem& Item, const forge::GearDef& Def)
+	{
+		const bool bWorn = Hero.GetLoadout().wears(Item.uid);
+		const bool bLevel = forge::checkEquip(Item, Hero.GetProgression()).ok();
+		const bool bPart = Def.slot == forge::GearSlot::Blade || Def.slot == forge::GearSlot::Grip;
+		FString Detail = FString::Printf(TEXT("%s, calidad %s (%.0f %%)"), UTF8_TO_TCHAR(forge::rarityName(Item.rarity)), UTF8_TO_TCHAR(forge::qualityName(Item.quality)), Item.quality * 100.0);
+		FString Properties;
+		if (!Item.revealed)
+		{
+			Properties = FString::Printf(TEXT("%d ocultas: pelea con ella o ensenasela al herrero"), static_cast<int32>(Item.properties.size()));
+		}
+		else
+		{
+			for (const forge::GearProperty& P : Item.properties)
+			{
+				Properties += (Properties.IsEmpty() ? TEXT("") : TEXT("   ")) + PropertyLine(P);
+			}
+		}
+		const int32 Uid = Item.uid;
+		TSharedRef<SVerticalBox> Texts = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(AForgeCharacter::RarityColor(Item.rarity)).Text(Txt(Utf8(Def.name)))
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(8)).ColorAndOpacity(TextDim).Text(Txt(Detail))
+			];
+		if (!Properties.IsEmpty())
+		{
+			Texts->AddSlot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(Item.revealed ? TextMain : Risk).Text(Txt(Properties))
+			];
+		}
+		TSharedRef<SWidget> Row = SNew(SBorder)
+			.BorderImage(White())
+			.BorderBackgroundColor(bWorn ? FLinearColor(0.17f, 0.15f, 0.08f, 0.95f) : CardColor)
+			.Padding(FMargin(8.f, 5.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)[Texts]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f, 0.f, 0.f)
+				[
+					SNew(SButton)
+					.IsFocusable(false)
+					.IsEnabled(!bWorn)
+					.OnClicked_Lambda([this, Uid]()
+					{
+						if (AForgeCharacter* H = HeroOf(Owner))
+						{
+							H->UiEquip(Uid);
+						}
+						return FReply::Handled();
+					})
+					[
+						SNew(STextBlock).Font(Font(9)).ColorAndOpacity(bLevel || bWorn ? TextMain : Risk)
+						.Text(Txt(bWorn ? FString(TEXT("Puesto")) : !bLevel ? FString::Printf(TEXT("Nivel %d"), Def.level) : FString(bPart ? TEXT("Combinar") : TEXT("Equipar"))))
+					]
+				]
+			];
+		Row->SetToolTipText(TAttribute<FText>::CreateLambda([this, Uid, bWorn]()
+		{
+			const AForgeCharacter* H = HeroOf(Owner);
+			if (!H || bWorn)
+			{
+				return bWorn ? Txt(TEXT("Lo llevas puesto")) : FText::GetEmpty();
+			}
+			const FString Change = H->DescribeSwap(Uid);
+			return Txt(Change.IsEmpty() ? FString(TEXT("Sin cambios en las cifras con lo que llevas")) : TEXT("Si te lo pones:") + Change);
+		}));
+		return Row;
+	}
+
+	TSharedRef<SWidget> BuildEquipment(const AForgeCharacter& Hero)
+	{
+		const forge::Loadout& Worn = Hero.GetLoadout();
+		const forge::GearBag& Bag = Hero.GetGear();
+		auto WeaponText = [](const forge::Weapon& W)
+		{
+			return FString::Printf(TEXT("dano %.1f, velocidad %.0f %%, impacto %.0f %%, bloqueo %.0f %%"), W.profile.damage, W.speed * 100.0, W.impact * 100.0, W.profile.stability * 100.0);
+		};
+		FString Sword;
+		if (Worn.swordReady())
+		{
+			const forge::GearItem* Blade = Bag.find(Worn[forge::GearSlot::Blade]);
+			const forge::GearItem* Grip = Bag.find(Worn[forge::GearSlot::Grip]);
+			Sword = FString::Printf(TEXT("Espada: %s + %s\n%s"), *Utf8(forge::findGear(Blade->def)->name), *Utf8(forge::findGear(Grip->def)->name).ToLower(),
+				*WeaponText(Hero.GetWeaponOf(forge::WeaponFamily::Sword)));
+		}
+		else
+		{
+			Sword = TEXT("Espada: elige una hoja y una empunadura para combinarla (gratis, y puedes cambiarlas cuando quieras)");
+		}
+		const TCHAR* Weight = Hero.GetWeightClass() == forge::WeightClass::Heavy ? TEXT("pesada (salto corto)")
+			: Hero.GetWeightClass() == forge::WeightClass::Medium ? TEXT("media (rodada)") : TEXT("ligera (dash)");
+		const FString Totals = FString::Printf(TEXT("Defensa %.0f   |   Vida %.0f   |   Estamina %.0f   |   Clase %s"), Hero.GetTotalDefence(), Hero.GetMaxHealth(), Hero.GetMaxStamina(), Weight);
+
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (std::size_t s = 0; s < forge::kGearSlotCount; ++s)
+		{
+			const forge::GearSlot Slot = static_cast<forge::GearSlot>(s);
+			std::vector<const forge::GearItem*> Items;
+			for (const forge::GearItem& Item : Bag.items())
+			{
+				const forge::GearDef* Def = forge::findGear(Item.def);
+				if (Def && Def->slot == Slot)
+				{
+					// Lo puesto, lo primero; el resto, de lo más nuevo a lo más viejo.
+					Items.insert(Worn.wears(Item.uid) || Items.empty() || !Worn.wears(Items.front()->uid) ? Items.begin() : Items.begin() + 1, &Item);
+				}
+			}
+			List->AddSlot().AutoHeight().Padding(0.f, 6.f, 0.f, 2.f)
+			[
+				SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(Items.empty() ? TextDim : Gold)
+				.Text(Txt(FString::Printf(TEXT("%s%s"), UTF8_TO_TCHAR(forge::gearSlotName(Slot)), Items.empty() ? TEXT(": nada todavia") : TEXT(""))))
+			];
+			for (const forge::GearItem* Item : Items)
+			{
+				List->AddSlot().AutoHeight().Padding(0.f, 2.f)[MakeGearRow(Hero, *Item, *forge::findGear(Item->def))];
+			}
+		}
+		auto Info = [](const FString& Text, const FLinearColor& Color)
+		{
+			return SNew(STextBlock).Font(Font(9)).AutoWrapText(true).ColorAndOpacity(Color).Text(Txt(Text));
+		};
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[SNew(STextBlock).Font(Font(13, true)).ColorAndOpacity(Gold).Text(Txt(TEXT("EQUIPO")))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)[Info(Totals, TextMain)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
+			[
+				Info(FString::Printf(TEXT("%s: %s"), *Utf8(Hero.GetWeaponOf(forge::WeaponFamily::Gauntlets).name), *WeaponText(Hero.GetWeaponOf(forge::WeaponFamily::Gauntlets))), TextMain)
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)[Info(Sword, Worn.swordReady() ? TextMain : Risk)]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(Hero.CanEditAbilities() ? TextDim : Risk)
+				.Text(Txt(Hero.CanEditAbilities() ? TEXT("Pasa el raton por una pieza para ver que mejora o empeora.") : TEXT("En combate no se puede cambiar el equipo.")))
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
+	}
+
+	// ---- Estación: sus recetas con lo que piden y lo que tienes (GDD 1.2.4) ----
+
+	TSharedRef<SWidget> MakeCraftButton(const std::string& RecipeId, int32 Units, const FString& Label, bool bEnabled)
+	{
+		return SNew(SButton)
+			.IsFocusable(false)
+			.IsEnabled(bEnabled)
+			.OnClicked_Lambda([this, RecipeId, Units]()
+			{
+				AForgeCharacter* H = HeroOf(Owner);
+				const forge::RecipeDef* R = forge::findRecipe(RecipeId);
+				if (H && R)
+				{
+					// El suplemento solo va con las recetas que lo admiten.
+					const std::vector<std::string> Allowed = forge::supplementsFor(*R);
+					const bool bUse = std::find(Allowed.begin(), Allowed.end(), Supplement) != Allowed.end();
+					H->UiStartCraft(*R, Units, bUse ? Supplement : std::string());
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Font(Font(9)).Text(Txt(Label))
+			];
+	}
+
+	TSharedRef<SWidget> MakeRecipeRow(const AForgeCharacter& Hero, const forge::RecipeDef& Recipe)
+	{
+		const std::vector<std::string> Allowed = forge::supplementsFor(Recipe);
+		const std::string Extra = std::find(Allowed.begin(), Allowed.end(), Supplement) != Allowed.end() ? Supplement : std::string();
+		const forge::CraftCheck Check = forge::checkCraft(Recipe, Extra, Hero.GetProgression(), Hero.GetExpedition(), Hero.GetCraftLog());
+		const bool bLocked = Check.block == forge::CraftBlock::Plan || Check.block == forge::CraftBlock::Level;
+		FString Needs;
+		for (const forge::MaterialStack& M : Recipe.inputs)
+		{
+			Needs += FString::Printf(TEXT("%s%s %d/%d"), Needs.IsEmpty() ? TEXT("") : TEXT("   "), *Utf8(M.id), Hero.GetExpedition().available(M.id), M.count);
+		}
+		if (!Extra.empty())
+		{
+			Needs += FString::Printf(TEXT("   %s %d/1"), *Utf8(Extra), Hero.GetExpedition().available(Extra));
+		}
+		FString Title = Utf8(Recipe.name);
+		if (Recipe.outputCount > 1)
+		{
+			Title += FString::Printf(TEXT(" x%d"), Recipe.outputCount);
+		}
+		TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+		if (bLocked)
+		{
+			Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Risk)
+				.Text(Txt(Check.block == forge::CraftBlock::Plan ? FString(TEXT("falta el plano")) : FString::Printf(TEXT("%s %d"), UTF8_TO_TCHAR(forge::skillName(Recipe.skill)), Recipe.level)))
+			];
+		}
+		else if (Recipe.kind == forge::CraftKind::Processing)
+		{
+			Buttons->AddSlot().AutoWidth().Padding(2.f, 0.f)[MakeCraftButton(Recipe.id, 1, TEXT("1"), Check.ok())];
+			Buttons->AddSlot().AutoWidth().Padding(2.f, 0.f)[MakeCraftButton(Recipe.id, 5, TEXT("5"), Check.ok() && Check.maxUnits >= 5)];
+			Buttons->AddSlot().AutoWidth().Padding(2.f, 0.f)[MakeCraftButton(Recipe.id, Check.maxUnits, FString::Printf(TEXT("Todo (%d)"), Check.ok() ? Check.maxUnits : 0), Check.ok())];
+		}
+		else
+		{
+			Buttons->AddSlot().AutoWidth()[MakeCraftButton(Recipe.id, 1, TEXT("Fabricar"), Check.ok())];
+		}
+
+		TSharedRef<SWidget> Row = SNew(SBorder)
+			.BorderImage(White())
+			.BorderBackgroundColor(bLocked ? CardDim : CardColor)
+			.Padding(FMargin(8.f, 5.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(bLocked ? TextDim : TextMain).Text(Txt(Title))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(Check.maxUnits > 0 ? Safe : bLocked ? TextDim : Risk).Text(Txt(Needs))
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f, 0.f, 0.f)[Buttons]
+			];
+
+		FString Tip = FString::Printf(TEXT("%s  (%s nivel %d)"), *Title, UTF8_TO_TCHAR(forge::skillName(Recipe.skill)), Recipe.level);
+		if (const forge::GearDef* Def = Recipe.output == forge::CraftOutput::Gear ? forge::findGear(Recipe.outputId) : nullptr)
+		{
+			const int32 Level = Hero.GetProgression().level(Recipe.skill);
+			const forge::CraftingConfig Settings = Hero.GetCraftingConfig();
+			const std::array<double, 4> Chances = forge::rarityChances(forge::craftMastery(Recipe, Level, 0.0, Settings), Settings);
+			if (Def->defence > 0.0)
+			{
+				Tip += FString::Printf(TEXT("\nDefensa %.0f, peso %.1f"), Def->defence, Def->weight);
+			}
+			if (const forge::BladePart* Blade = Def->slot == forge::GearSlot::Blade ? forge::findBlade(forge::bladeCatalog(), Def->id) : nullptr)
+			{
+				Tip += FString::Printf(TEXT("\nDano %.0f, impacto %.0f %%, alcance %.0f %%"), Blade->damage, Blade->impact * 100.0, Blade->reach * 100.0);
+			}
+			if (const forge::GripPart* Grip = Def->slot == forge::GearSlot::Grip ? forge::findGrip(forge::gripCatalog(), Def->id) : nullptr)
+			{
+				Tip += FString::Printf(TEXT("\nVelocidad %.0f %%, dano %.0f %%, impacto %.0f %%, bloqueo +%.0f %%, parry +%.0f ms"), Grip->speed * 100.0, Grip->damage * 100.0,
+					Grip->impact * 100.0, Grip->stability * 100.0, Grip->parryWindow * 1000.0);
+			}
+			Tip += FString::Printf(TEXT("\nPara llevarlo: %s %d"), UTF8_TO_TCHAR(forge::skillName(forge::equipSkill(Def->slot))), Def->level);
+			Tip += FString::Printf(TEXT("\nPoco comun %.1f %%, raro %.1f %%, epico %.1f %%, legendario %.1f %%"), Chances[0] * 100.0, Chances[1] * 100.0, Chances[2] * 100.0, Chances[3] * 100.0);
+			Tip += forge::uniquePossible(Recipe, Level, Settings) ? FString::Printf(TEXT("\nUnico: %.2f %%"), Settings.uniqueChance * 100.0)
+																	 : FString(TEXT("\nUnico: ya no (receta muy por debajo de tu nivel)"));
+			Tip += TEXT("\nLos golpes precisos mejoran calidad, rareza y XP.");
+		}
+		Row->SetToolTipText(Txt(Tip));
+		return Row;
+	}
+
+	TSharedRef<SWidget> BuildStation(const AForgeCharacter& Hero)
+	{
+		const AForgeStation* Station = Hero.GetStation();
+		if (!Station)
+		{
+			return SNullWidget::NullWidget;
+		}
+		const forge::CraftStation Kind = Station->GetKind();
+		TSharedRef<SVerticalBox> Box = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+			[
+				SNew(STextBlock).Font(Font(13, true)).ColorAndOpacity(Gold).Text(Txt(FString(UTF8_TO_TCHAR(forge::stationName(Kind))).ToUpper()))
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+			[
+				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(TextDim)
+				.Text(Txt(Kind == forge::CraftStation::Furnace
+					? TEXT("Fundir es automatico. Si lo dejas a medias no pierdes los materiales que falten. Lo hecho va directo al almacen del pueblo.")
+					: TEXT("Clic cuando la marca cruce la franja verde: golpe preciso, opcional. Mejora la calidad, la rareza y la XP; fallar no penaliza.")))
+			];
+		if (Kind != forge::CraftStation::Furnace)
+		{
+			// Material suplementario: uno por objeto; inclina el sorteo de propiedades sin garantizar nada.
+			// En varias líneas si no cabe: con los cuatro botones se salía del panel.
+			TSharedRef<SWrapBox> Row = SNew(SWrapBox).UseAllottedSize(true)
+				+ SWrapBox::Slot().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(TextMain).Text(Txt(TEXT("Suplemento:")))];
+			for (const char* Name : {"", "Hueso", "Resina", "Esquirla de cuarzo"})
+			{
+				const std::string Id = Name;
+				const FString Label = Id.empty() ? FString(TEXT("Ninguno")) : FString::Printf(TEXT("%s (%d)"), *Utf8(Id), Hero.GetExpedition().available(Id));
+				const forge::PropertyType OnWeapon = forge::supplementProperty(Id, false);
+				const forge::PropertyType OnArmour = forge::supplementProperty(Id, true);
+				FString Tip = TEXT("Sin suplemento");
+				if (OnWeapon != forge::PropertyType::Count)
+				{
+					Tip = FString::Printf(TEXT("Mas facil que salga: %s en armas"), *FString(UTF8_TO_TCHAR(forge::propertyDef(OnWeapon).name)).ToLower());
+					if (OnArmour != forge::PropertyType::Count)
+					{
+						Tip += FString::Printf(TEXT(", %s en armadura"), *FString(UTF8_TO_TCHAR(forge::propertyDef(OnArmour).name)).ToLower());
+					}
+				}
+				Row->AddSlot().Padding(2.f, 1.f)
+				[
+					SNew(SButton)
+					.IsFocusable(false)
+					.ToolTipText(Txt(Tip))
+					.ButtonColorAndOpacity(Supplement == Id ? Gold : FLinearColor(0.25f, 0.27f, 0.28f))
+					.OnClicked_Lambda([this, Id]()
+					{
+						Supplement = Id;
+						return FReply::Handled();
+					})
+					[
+						SNew(STextBlock).Font(Font(8)).Text(Txt(Label))
+					]
+				];
+			}
+			Box->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)[Row];
+		}
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (const forge::RecipeDef* Recipe : forge::recipesOf(Kind))
+		{
+			List->AddSlot().AutoHeight().Padding(0.f, 2.f)[MakeRecipeRow(Hero, *Recipe)];
+		}
+		Box->AddSlot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
+		return Box;
 	}
 
 	// ---- Progreso: cada disciplina con su nivel y el máximo (referencia: captura de Paola del 20 dic) ----
@@ -985,6 +1355,7 @@ private:
 	FString LastSignature;
 	EForgeMenuTab LastTab = EForgeMenuTab::None;
 	forge::WeaponFamily SelectedFamily = forge::WeaponFamily::Gauntlets;
+	std::string Supplement;  // Elegido en la estación; vacío = ninguno
 };
 } // namespace
 

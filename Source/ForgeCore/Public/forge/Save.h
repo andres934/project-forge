@@ -7,6 +7,7 @@
 
 #include "forge/Death.h"
 #include "forge/Progression.h"
+#include "forge/SmithQuest.h"
 
 #include <array>
 #include <cstdint>
@@ -17,7 +18,7 @@
 namespace forge {
 
 // Sube cada vez que cambia la forma del archivo; migrateSave() lleva los antiguos al formato nuevo.
-constexpr int kSaveFormatVersion = 1;
+constexpr int kSaveFormatVersion = 2;
 
 struct SavedPose {
     bool valid = false;
@@ -39,7 +40,6 @@ struct SaveData {
 
     // Armas y habilidades.
     std::string activeFamily = "guanteletes";
-    std::string swordBlade, swordGrip;
     std::map<std::string, int> abilityRanks;
     std::array<std::array<std::string, 8>, 2> abilitySlots{};
 
@@ -48,6 +48,14 @@ struct SaveData {
     bool hasTools = false;
     std::map<std::string, double> tools;
     std::map<std::string, int> gathered;
+
+    // Fabricación (hito 10): equipo, lo que se lleva puesto, recetas hechas, planos y encargo del herrero.
+    // Una partida nueva no trae equipo (hasGear = false) y empieza con los guanteletes de bronce.
+    bool hasGear = false;
+    std::vector<GearItem> gear;
+    Loadout loadout;
+    CraftLog crafting;
+    SmithQuest smith;
 
     // Salida en curso: materiales, bolsa recuperable y mazmorra.
     ExpeditionState expedition;

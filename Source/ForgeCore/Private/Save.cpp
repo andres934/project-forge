@@ -93,9 +93,101 @@ bool startsWith(const std::string& s, const char* prefix, std::string& rest) {
     return true;
 }
 
-// Cambios de formato: cada paso lleva las claves de la versión N a la N+1. Hoy solo existe la 1.
-// Ejemplo futuro: «if (from < 2) { renombrar "xp.herreria" a "xp.forja" }».
-void migrateSave(std::map<std::string, std::string>& /*entries*/, int /*from*/) {}
+// Un objeto por línea: «equipo.<uid>=id|calidad|rareza|revelado|hecho|combate|propiedad:valor,…».
+std::string gearText(const GearItem& g) {
+    std::string out = g.def + "|" + num(g.quality) + "|" + num(static_cast<std::int64_t>(g.rarity)) + "|" + (g.revealed ? "1" : "0") + "|" +
+                      (g.crafted ? "1" : "0") + "|" + num(g.combatSeconds) + "|";
+    for (std::size_t i = 0; i < g.properties.size(); ++i) {
+        if (i > 0) out += ',';
+        out += std::string(propertyDef(g.properties[i].type).key) + ":" + num(g.properties[i].value);
+    }
+    return out;
+}
+
+std::vector<std::string> split(const std::string& s, char sep) {
+    std::vector<std::string> out;
+    std::size_t pos = 0;
+    while (true) {
+        const std::size_t end = s.find(sep, pos);
+        out.push_back(s.substr(pos, end == std::string::npos ? std::string::npos : end - pos));
+        if (end == std::string::npos) return out;
+        pos = end + 1;
+    }
+}
+
+// false si el objeto no existe en esta versión o la línea no se entiende: se conserva aparte, sin borrarla.
+bool parseGear(const std::string& text, GearItem& g) {
+    const std::vector<std::string> f = split(text, '|');
+    std::int64_t rarity = 0;
+    if (f.size() != 7 || !findGear(f[0]) || !parseDouble(f[1], g.quality) || !parseInt(f[2], rarity) || rarity < 0 || rarity > 5 ||
+        !parseDouble(f[5], g.combatSeconds)) {
+        return false;
+    }
+    g.def = f[0];
+    g.quality = std::clamp(g.quality, 0.0, 1.0);
+    g.rarity = static_cast<Rarity>(rarity);
+    g.revealed = f[3] == "1";
+    g.crafted = f[4] == "1";
+    if (f[6].empty()) return true;
+    for (const std::string& part : split(f[6], ',')) {
+        const std::size_t colon = part.find(':');
+        if (colon == std::string::npos) return false;
+        GearProperty p;
+        if (!parseDouble(part.substr(colon + 1), p.value)) return false;
+        bool found = false;
+        for (const PropertyDef& d : propertyCatalog()) {
+            if (part.compare(0, colon, d.key) == 0) {
+                p.type = d.type;
+                found = true;
+            }
+        }
+        if (!found) return false;
+        g.properties.push_back(p);
+    }
+    return true;
+}
+
+// Cambios de formato: cada paso lleva las claves de la versión N a la N+1.
+void migrateSave(std::map<std::string, std::string>& entries, int from) {
+    if (from < 2) {
+        // Hito 10: la «Madera de pino» del botín y el «Tronco de pino» de la tala son el mismo material.
+        for (const char* prefix : {"llevado.", "mazmorra.botin.", "asegurado.", "bolsa.material.", "bolsa.mazmorra.", "recolectado."}) {
+            const auto old = entries.find(std::string(prefix) + "Madera de pino");
+            if (old == entries.end()) continue;
+            std::string& target = entries[std::string(prefix) + "Tronco de pino"];
+            std::int64_t a = 0, b = 0;
+            parseInt(old->second, a);
+            parseInt(target, b);
+            target = num(a + b);
+            entries.erase(old);
+        }
+        // La espada de prueba pasa a ser dos piezas comunes de verdad: no se le quita a nadie.
+        auto take = [&](const char* key) {
+            const auto it = entries.find(key);
+            if (it == entries.end()) return std::string();
+            const std::string v = it->second;
+            entries.erase(it);
+            return v;
+        };
+        std::string blade = take("espada.hoja");
+        std::string grip = take("espada.empunadura");
+        if (blade == "hoja_hierro") blade = "hoja_acero";
+        const std::string old = "empunadura_";
+        if (grip.rfind(old, 0) == 0) grip = "empunadura_pino_" + grip.substr(old.size());
+        entries["equipo"] = "1";
+        GearItem item = GearBag::starterGauntlets();
+        entries["equipo.1"] = gearText(item);
+        entries["puesto.guanteletes"] = "1";
+        if (findGear(blade) && findGear(grip)) {
+            item.def = blade;
+            entries["equipo.2"] = gearText(item);
+            entries["puesto.hoja"] = "2";
+            item.def = grip;
+            entries["equipo.3"] = gearText(item);
+            entries["puesto.empunadura"] = "3";
+        }
+    }
+}
 
 } // namespace
 
@@ -171,8 +263,6 @@ std::string serializeSave(const SaveData& save) {
     }
 
     w.put("arma", save.activeFamily);
-    if (!save.swordBlade.empty()) w.put("espada.hoja", save.swordBlade);
-    if (!save.swordGrip.empty()) w.put("espada.empunadura", save.swordGrip);
     for (const auto& [id, ranks] : save.abilityRanks) {
         if (ranks > 0) w.putInt("rango." + id, ranks);
     }
@@ -190,6 +280,24 @@ std::string serializeSave(const SaveData& save) {
     }
     for (const auto& [id, units] : save.gathered) {
         if (units > 0) w.putInt("recolectado." + id, units);
+    }
+
+    if (save.hasGear) {
+        w.putBool("equipo", true);
+        for (const GearItem& g : save.gear) w.put("equipo." + num(static_cast<std::int64_t>(g.uid)), gearText(g));
+        for (std::size_t s = 0; s < kGearSlotCount; ++s) {
+            if (save.loadout.slots[s] > 0) w.putInt("puesto." + std::string(gearSlotKey(static_cast<GearSlot>(s))), save.loadout.slots[s]);
+        }
+    }
+    for (const auto& [id, units] : save.crafting.made) {
+        if (units > 0) w.putInt("fabricado." + id, units);
+    }
+    for (const std::string& id : save.crafting.plans) w.putBool("plano." + id, true);
+    for (int rarity : save.crafting.rarities) w.putBool("rareza." + num(static_cast<std::int64_t>(rarity)), true);
+    if (save.smith.accepted) {
+        w.put("encargo.aceptado", save.smith.acceptedAt);
+        if (save.smith.combinedAt >= 0) w.put("encargo.combinado", save.smith.combinedAt);
+        if (save.smith.finished) w.putBool("encargo.terminado", true);
     }
 
     const ExpeditionState& e = save.expedition;
@@ -330,8 +438,31 @@ LoadResult parseSave(const std::string& text) {
             }
         }
         else if (key == "arma") d.activeFamily = value;
-        else if (key == "espada.hoja") d.swordBlade = value;
-        else if (key == "espada.empunadura") d.swordGrip = value;
+        else if (key == "equipo") d.hasGear = value == "1";
+        else if (startsWith(key, "equipo.", rest)) {
+            GearItem g;
+            std::int64_t uid = 0;
+            if (parseInt(rest, uid) && uid > 0 && uid < 1'000'000'000 && parseGear(value, g)) {
+                g.uid = static_cast<int>(uid);
+                d.gear.push_back(std::move(g));
+            } else {
+                // Con otra clave, para que un objeto nuevo con el mismo número no lo pise.
+                d.unknown["equipo_retirado." + rest] = value;
+                result.warnings.push_back("objeto desconocido conservado: " + value);
+            }
+        }
+        else if (startsWith(key, "puesto.", rest)) {
+            known = false;
+            for (std::size_t s = 0; s < kGearSlotCount; ++s) {
+                if (rest == gearSlotKey(static_cast<GearSlot>(s))) known = toCount(key, value, d.loadout.slots[s]);
+            }
+        }
+        else if (startsWith(key, "fabricado.", rest)) toCount(key, value, d.crafting.made[rest]);
+        else if (startsWith(key, "plano.", rest)) d.crafting.plans.insert(rest);
+        else if (startsWith(key, "rareza.", rest)) { int n = 0; if (toCount(key, rest, n)) d.crafting.rarities.insert(n); }
+        else if (key == "encargo.aceptado") d.smith.accepted = toDouble(key, value, d.smith.acceptedAt);
+        else if (key == "encargo.combinado") toDouble(key, value, d.smith.combinedAt);
+        else if (key == "encargo.terminado") d.smith.finished = value == "1";
         else if (startsWith(key, "rango.", rest)) toCount(key, value, d.abilityRanks[rest]);
         else if (startsWith(key, "ranura.", rest)) {
             known = false;

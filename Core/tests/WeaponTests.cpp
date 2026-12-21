@@ -9,8 +9,8 @@
 using namespace forge;
 
 TEST_CASE("La espada combina hoja y empunadura sin cambiar las piezas") {
-    const auto blades = testBlades();
-    const auto grips = testGrips();
+    const auto blades = bladeCatalog();
+    const auto grips = gripCatalog();
     const BladePart blade = blades[0];
     const GripPart grip = *findGrip(grips, "dosmanos");
     const Weapon w = combineSword(blade, grip);
@@ -24,8 +24,8 @@ TEST_CASE("La espada combina hoja y empunadura sin cambiar las piezas") {
 }
 
 TEST_CASE("Las empunaduras cambian velocidad, impacto y estabilidad de forma moderada") {
-    const auto blades = testBlades();
-    const auto grips = testGrips();
+    const auto blades = bladeCatalog();
+    const auto grips = gripCatalog();
     const Weapon one = combineSword(blades[0], *findGrip(grips, "unamano"));
     const Weapon two = combineSword(blades[0], *findGrip(grips, "dosmanos"));
     CHECK(one.speed > two.speed);
@@ -37,11 +37,11 @@ TEST_CASE("Las empunaduras cambian velocidad, impacto y estabilidad de forma mod
 }
 
 TEST_CASE("La busqueda de piezas acepta trozos del nombre") {
-    const auto blades = testBlades();
-    CHECK(findBlade(blades, "hierro") != nullptr);
+    const auto blades = bladeCatalog();
+    CHECK(findBlade(blades, "acero") != nullptr);
     CHECK(findBlade(blades, "hoja_bronce")->tier == 1);
     CHECK(findBlade(blades, "oro") == nullptr);
-    CHECK(findGrip(testGrips(), "manoymedia")->type == GripType::HandAndHalf);
+    CHECK(findGrip(gripCatalog(), "manoymedia")->type == GripType::HandAndHalf);
 }
 
 TEST_CASE("Los guanteletes y la espada tienen afinidad y golpes propios") {
@@ -62,7 +62,7 @@ TEST_CASE("Los guanteletes y la espada tienen afinidad y golpes propios") {
 
 TEST_CASE("La espada pega mas por golpe y es algo mas lenta que los guanteletes") {
     const Weapon gauntlets = makeGauntlets();
-    const Weapon sword = combineSword(testBlades()[0], *findGrip(testGrips(), "manoymedia"));
+    const Weapon sword = combineSword(bladeCatalog()[0], *findGrip(gripCatalog(), "manoymedia"));
     const WeaponMoveset& g = movesetOf(WeaponFamily::Gauntlets);
     const WeaponMoveset& s = movesetOf(WeaponFamily::Sword);
     double gTime = 0, sTime = 0, gDamage = 0, sDamage = 0, gImpact = 0, sImpact = 0;
@@ -142,8 +142,8 @@ TEST_CASE("La espada alcanza bastante mas lejos que los punos") {
 }
 
 TEST_CASE("Un mango mas largo deja mas hoja fuera y alarga el alcance") {
-    const auto blades = testBlades();
-    const auto grips = testGrips();
+    const auto blades = bladeCatalog();
+    const auto grips = gripCatalog();
     const Weapon one = combineSword(blades[0], *findGrip(grips, "unamano"));
     const Weapon half = combineSword(blades[0], *findGrip(grips, "manoymedia"));
     const Weapon two = combineSword(blades[0], *findGrip(grips, "dosmanos"));

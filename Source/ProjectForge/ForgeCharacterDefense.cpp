@@ -183,7 +183,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		return;
 	}
 
-	const double Def = forge::defenceValue(ProgressionModel, EquipmentDefence, AttributeSettings).value();
+	const double Def = GetTotalDefence();
 	forge::WeaponProfile Guard;
 	Guard.stability = FMath::Clamp(ActiveWeapon.profile.stability + Passives.blockStability, 0.0, 0.95);
 	const forge::DefenseOutcome Out = Defense.resolve(Attack, StaminaModel, ProgressionModel, Def, Guard, AttributeSettings, ExperienceSettings);

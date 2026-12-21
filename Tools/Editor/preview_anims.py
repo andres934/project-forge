@@ -2,7 +2,7 @@
 
 Necesita el esqueleto de referencia volcado del maniquí (create_fist_anims.py --dump lo escribe en
 Saved/Forge/skeleton_manny.json; no se sube porque son datos de Epic) y Pillow. Uso (Python de escritorio):
-  python Tools/Editor/preview_anims.py <skeleton.json> <carpeta de salida> [nombre de animación | enemigos | recoleccion]
+  python Tools/Editor/preview_anims.py <skeleton.json> <carpeta de salida> [nombre de animación | enemigos | recoleccion | fabricacion]
 Cada imagen: tres vistas (lateral derecha, frontal, cenital) en columnas de tiempo; la columna del contacto va en
 rojo. Se dibujan el círculo de la cápsula del enemigo a su distancia y las esferas de las hitboxes de manos y pies.
 """
@@ -12,6 +12,7 @@ import sys
 
 from PIL import Image, ImageDraw
 
+import craft_anims
 import enemy_anims
 import fist_anims
 import forge_pose as fp
@@ -145,8 +146,9 @@ def main():
     if only == "maqueta_carga":
         print(render_charge(rig, out_dir))
         return
-    # «enemigos» como nombre: las de enemy_anims.py (hito 8); «recoleccion»: las de gather_anims.py (hito 9).
-    groups = {"enemigos": enemy_anims, "recoleccion": gather_anims}
+    # «enemigos» como nombre: las de enemy_anims.py (hito 8); «recoleccion»: las de gather_anims.py (hito 9);
+    # «fabricacion»: las de craft_anims.py (hito 10).
+    groups = {"enemigos": enemy_anims, "recoleccion": gather_anims, "fabricacion": craft_anims}
     anims = groups.get(only, fist_anims).all_anims()
     if only in groups:
         only = None

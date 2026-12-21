@@ -39,7 +39,8 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 7 | Progresión por uso en juego, guardado, builds para balance: autoguardado continuo (Saved/Partidas, 3 copias rotativas, formato con versión y migración, se guarda la XP), avisos de subida de nivel, ranuras (ForgeRanura) y builds simuladas (ForgeBuild) en la ranura Pruebas. Interfaz básica en Slate: menú lateral con Tab (Inventario, Progreso, Habilidades) sin pausa, K con armas, afinidad y descripciones, barra 1–4 con arrastre | Hecho (aprobado por Paola el 20 dic; curva con 1,5 % lineal «suave»: nivel 2 ≈ 7–9 min, 5 ≈ 35 min, 10 ≈ 1,7 h, 99 sin cambios; ranuras 86 × 40) |
 | 8 | Plantel de enemigos (GDD 5.4): los 8 enemigos (rompemuros, lanzador de jabalinas, jabalí acorazado, lobo de la estepa, ciervo y larva de anomalía nuevos), cada tipo en su zona lejos del pueblo donde reaparece (AForgeEnemyCamp + forge::SpawnCamp; larvas en oleadas junto a la grieta), élites con rasgos (5.3), iconos de dificultad (5.2), un enemigo fuera de rango, botín según el equipo que llevan (3.8), animaciones de ataque propias (enemy_anims.py) y criaturas grises con animación procedural | Hecho (compilado y comprobado en el editor; Paola pidió subirlo a main el 21 dic sin probarlo aún; cifras y posiciones provisionales) |
 | 9 | Recolección (GDD 1.2.3 y 4.3): tala y minería con E, golpes automáticos con golpe preciso opcional (clic), pico y hacha de bronce con desgaste y rotura (el acero, por consola hasta el hito 10), requisitos de nivel y herramienta, hallazgos raros, hitos por cantidad, árboles que caen (dañan a los enemigos) y se procesan, reaparición fuera de vista; 13 vetas al pie de las montañas y todos los pinos y robles; animaciones propias (gather_anims.py) | Hecho (compilado y comprobado en el editor: 80 pinos, 33 robles, 110–119 FPS, aprobado por Paola el 21 dic sin probarlo aún; cifras provisionales). Sin ver aún en juego: reaparición por tiempo, rotura, daño del árbol a enemigos y que un ataque corte la recolección |
-| 10–11 | Fabricación, inventario y comercio | |
+| 10 | Fabricación (GDD 1.2.4 y 4.1): horno, yunque y banco de carpintero en el pueblo con E; 27 recetas de bronce y acero (lingotes, tablones, herramientas, guanteletes, armadura, hojas y empuñaduras), rareza según la maestría, propiedades ocultas que se revelan con el uso, suplementos, golpe preciso opcional al forjar, equipo en el menú lateral (pestañas Equipo y Estación), encargo guiado del herrero hasta la primera espada, guardado en formato 2 con migración y animaciones propias (craft_anims.py) | Hecho (aprobado por Paola el 21 dic; compilado y comprobado en el editor: encargo completo por consola, 111–116 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: suplementos y ritmo real de 10–15 min |
+| 11 | Inventario y comercio | |
 | 13–14 | Mazmorra y jefe | |
 | 12 | Región completa (después del 14) | |
 | 15–16 | Arte, animación, sonido y balance final | |
@@ -56,13 +57,24 @@ si no, deja las formas grises. Los enemigos usan el maniquí teñido con su colo
 El mapa vestido con esos modelos **no se sube** (`Content/Maps/ZonaPruebas.umap` del repo sigue gris): al regenerarlo
 en el PC de Paola queda como cambio local.
 
-## Pendientes de la recolección (hito 9) para los hitos 10 y 11
+## Pendientes de la recolección (hito 9)
 
-- El encargo guiado del herrero (GDD 4.1) necesita la fabricación: entra con el hito 10. Las herramientas de acero también.
 - El herrero repone gratis la herramienta de bronce si te quedas sin ninguna (PROVISIONAL, hasta el comerciante).
 - El estado de vetas y árboles no se guarda: al cargar la partida están todos enteros.
-- Unificar «Madera de pino» (botín de los lanzadores) con «Tronco de pino» (tala) al hacer las recetas.
 - Los fresnos no se talan (PROVISIONAL): el catálogo solo tiene pino y roble.
+
+## Elecciones provisionales de la fabricación (hito 10) y pendientes para el hito 11
+
+- La hoja de bronce y la empuñadura de pino de una mano se hacen a nivel 1 (el GDD decía 5 y 3): si no, harían falta
+  unos 100 lingotes antes de la primera espada del encargo.
+- Receta añadida «Refundir bronce»: 3 Restos de bronce → 1 lingote, para dar uso al botín de los saqueadores.
+- Un personaje nuevo empieza sin espada; las partidas anteriores conservan la suya como piezas comunes.
+- Lo fabricado va directo al almacén del pueblo; el equipo solo se cambia fuera de combate; las herramientas no tienen rareza.
+- Las propiedades ocultas se revelan tras 30 s de combate con la pieza, o gratis hablando con el herrero.
+- La habilidad propia de los Únicos está pendiente. Los planos especiales solo se obtienen por consola (`ForgePlano`)
+  hasta la mazmorra y el jefe. No hay propiedad de penetración.
+- Lobos y jabalíes sueltan Hueso. Las armas y armaduras enteras que sueltan los enemigos siguen siendo objetos simples
+  hasta el hito 11, igual que vender, conjuntos guardados y almacén con espacio.
 
 ## Decisiones de diseño de Paola para más adelante
 
@@ -88,5 +100,6 @@ en el PC de Paola queda como cambio local.
 - Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.
 - Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
 - Recolección (hito 9): pico y hacha son cubos grises, el mineral son cubos de color sobre la roca y el tocón un cilindro (más ancho que el tronco del pino); en las rocas anchas el pico golpea al aire por encima del borde; faltan modelos, astillas, chispas y sonidos de golpe, caída y rotura.
+- Fabricación (hito 10): el martillo y la sierra son cubos, el horno es un cubo con brasas y el herrero un cilindro; la hoja de la sierra atraviesa el tablero de la mesa (CA_Serrar apunta hacia abajo); faltan modelos, fuelle, chispas, humo, sonidos y que la armadura puesta se vea en el personaje.
 - Interfaz (hito 7): iconos de disciplinas, armas, habilidades y objetos (ahora son iniciales sobre un color) y estilo final del menú lateral y la barra.
 - Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.

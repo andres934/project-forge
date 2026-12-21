@@ -10,6 +10,7 @@
 #include "ForgeGameMode.h"
 #include "ForgeInteractable.h"
 #include "ForgeLootBag.h"
+#include "ForgeSmith.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameViewportClient.h"
 #include "ForgeMenu.h"
@@ -135,7 +136,11 @@ void AForgeHUD::DrawHUD()
 	{
 		DrawGathering(Hero);
 	}
-	else if (!Hero->IsDead())
+	else if (Hero->IsCrafting())
+	{
+		DrawCrafting(Hero);
+	}
+	else if (!Hero->IsDead() && Hero->GetMenuTab() != EForgeMenuTab::Station)
 	{
 		if (const AForgeInteractable* Target = Hero->FindInteractable())
 		{
@@ -144,6 +149,7 @@ void AForgeHUD::DrawHUD()
 	}
 	DrawDamageNumbers();
 	DrawProgressNotices(Hero);
+	DrawQuest(Hero);
 	if (Hero->IsPanelVisible())
 	{
 		DrawPanel(Hero);
@@ -153,7 +159,7 @@ void AForgeHUD::DrawHUD()
 		DrawText(TEXT("Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 270.f, 20.f, GEngine->GetSmallFont());
 	}
 
-	if (Hero->IsClimbableAhead() && !Hero->IsGathering())
+	if (Hero->IsClimbableAhead() && !Hero->IsGathering() && !Hero->IsCrafting() && !Hero->FindInteractable())
 	{
 		DrawText(TEXT("Pared escalable: salta hacia ella (Espacio) para agarrarte"), FLinearColor(0.6f, 0.9f, 1.f),
 			Canvas->ClipX * 0.5f - 200.f, Canvas->ClipY * 0.63f, GEngine->GetSmallFont());  // Debajo del aviso de E
@@ -366,8 +372,60 @@ void AForgeHUD::DrawGathering(const AForgeCharacter* Hero)
 		DrawCentered(TEXT("Procesando el tronco"), FLinearColor(1.f, 0.85f, 0.4f), Y + 18.f, 1.f);
 		return;
 	}
-	const forge::GatherRun& Run = Hero->GetGatherRun();
-	Y += 20.f;
+	DrawStrikeBar(Hero, Hero->GetGatherRun(), X, Y + 20.f, W);
+}
+
+void AForgeHUD::DrawCrafting(const AForgeCharacter* Hero)
+{
+	// Unidad en curso y lote; procesar es automático, forjar y tallar tienen golpe preciso opcional (1.2.4.1).
+	const forge::CraftRun& Run = Hero->GetCraftRun();
+	const float W = 260.f;
+	const float X = Canvas->ClipX * 0.5f - W * 0.5f;
+	const float Y = Canvas->ClipY * 0.62f;
+	DrawCentered(Hero->GetCraftTitle(), FLinearColor(1.f, 0.85f, 0.4f), Y - 26.f, 1.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X - 2.f, Y - 2.f, W + 4.f, 14.f);
+	DrawRect(FLinearColor(1.f, 0.5f, 0.15f), X, Y, W * static_cast<float>(Run.progress()), 10.f);
+	if (Run.processing())
+	{
+		DrawCentered(TEXT("E o moverte: dejarlo (no pierdes los materiales que falten)"), FLinearColor(1.f, 1.f, 1.f, 0.6f), Y + 18.f, 0.8f);
+		return;
+	}
+	DrawStrikeBar(Hero, Run.strikes(), X, Y + 20.f, W);
+}
+
+void AForgeHUD::DrawQuest(const AForgeCharacter* Hero)
+{
+	// Encargo del herrero (4.1): siempre a la vista cuando está en marcha; sin aceptar, solo se anuncia en el pueblo.
+	const FString Text = Hero->GetQuestText();
+	const bool bNews = Hero->SmithHasNews();
+	if (!Text.IsEmpty() && (!bNews || Hero->IsInSafeZone()) && !Hero->IsPanelVisible())
+	{
+		float TextW = 0.f, TextH = 0.f;
+		GetTextSize(Text, TextW, TextH, GEngine->GetSmallFont());
+		const float W = FMath::Max(TextW, 170.f) + 20.f;
+		const float X = Canvas->ClipX - W - 20.f;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), X, 44.f, W, 44.f);
+		DrawText(TEXT("Encargo del herrero"), FLinearColor(1.f, 0.8f, 0.4f), X + 10.f, 49.f, GEngine->GetSmallFont());
+		DrawText(Text, FLinearColor::White, X + 10.f, 66.f, GEngine->GetSmallFont());
+	}
+	if (!bNews)
+	{
+		return;
+	}
+	for (TActorIterator<AForgeSmith> It(GetWorld()); It; ++It)
+	{
+		FVector2D Screen;
+		if (FVector::Dist(It->GetActorLocation(), Hero->GetActorLocation()) < 4000.f &&
+			GetOwningPlayerController()->ProjectWorldLocationToScreen(It->GetActorLocation() + FVector(0.f, 0.f, 230.f), Screen))
+		{
+			DrawText(TEXT("!"), FLinearColor(0.f, 0.f, 0.f, 0.85f), Screen.X - 4.f, Screen.Y + 2.f, GEngine->GetMediumFont(), 2.4f);
+			DrawText(TEXT("!"), FLinearColor(1.f, 0.8f, 0.2f), Screen.X - 6.f, Screen.Y, GEngine->GetMediumFont(), 2.4f);
+		}
+	}
+}
+
+void AForgeHUD::DrawStrikeBar(const AForgeCharacter* Hero, const forge::GatherRun& Run, float X, float Y, float W)
+{
 	const float From = static_cast<float>(Run.windowStart());
 	const float To = static_cast<float>(Run.windowEnd());
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X - 2.f, Y - 2.f, W + 4.f, 18.f);
@@ -570,6 +628,8 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(FString::Printf(TEXT("         %d esquivas (%d perfectas), %d golpes recibidos, %d contraataques"), Dodges + PerfectDodges, PerfectDodges, Taken,
 		static_cast<int>(M.sum("golpe", "contraataque"))));
 	Line(FString::Printf(TEXT("Recoleccion: %d operaciones, %.0f unidades   |   %s"), M.count("recoleccion"), M.sum("recoleccion", "unidades"), *Hero->GetToolSummary()));
+	Line(FString::Printf(TEXT("Fabricacion: %d unidades   |   defensa %.0f, critico %.0f %%"), M.count("fabricacion"), Hero->GetTotalDefence(),
+		(Hero->StatCritChance + Hero->GetEquipStats()[forge::PropertyType::CritChance]) * 100.0));
 	// Combate real y muerte (hito 5).
 	int Kills = 0;
 	for (const forge::MetricEvent& E : M.events())
@@ -623,7 +683,9 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeMorir | ForgeMateriales 5 | ForgeBolsaTiempo 30"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMazmorra 1/0 (entrada aqui) | ForgeJefe"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeArma espada | ForgeAfinidad 30 | ForgeImpetu 100"), FLinearColor(0.7f, 0.9f, 1.f));
-	Line(TEXT("ForgeEspada hierro dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeEspada acero dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeDar cobre 10 | ForgeDar hoja_acero 1 | ForgeEquipar hoja_acero | ForgePlano hoja_anomalia"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeFabricar lingote_bronce 3 (va a su estacion) | ForgeHerrero"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVerHitboxes 1/0 (dibuja el arma al golpear)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgePartida | ForgeRanura Personaje1 | ForgeBuild tanque 10"), FLinearColor(0.7f, 0.9f, 1.f));

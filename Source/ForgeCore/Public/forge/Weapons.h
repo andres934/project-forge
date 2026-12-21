@@ -39,6 +39,7 @@ struct BladePart {
 struct GripPart {
     std::string id;
     std::string name;
+    int tier = 1;
     GripType type = GripType::OneHanded;
     double speed = 1.0;          // >1 = golpes más rápidos
     double damage = 1.0;
@@ -75,9 +76,9 @@ FORGECORE_API Weapon makeGauntlets(const GauntletConfig& cfg = {});
 // Combina hoja y empuñadura (1.2.4): sin estación, sin XP y sin tiradas nuevas; las piezas no cambian.
 FORGECORE_API Weapon combineSword(const BladePart& blade, const GripPart& grip);
 
-// Piezas de prueba de la zona del núcleo hasta que llegue la fabricación (hito 10).
-FORGECORE_API std::vector<BladePart> testBlades();
-FORGECORE_API std::vector<GripPart> testGrips();
+// Piezas que se pueden fabricar en el MVP1 (hito 10). Las tiradas de calidad y propiedades viven en forge/Gear.h.
+FORGECORE_API const std::vector<BladePart>& bladeCatalog();
+FORGECORE_API const std::vector<GripPart>& gripCatalog();
 // Alcance de referencia de cada familia (GDD 1.2.1): los guanteletes son el mínimo; las dagas, cuando lleguen,
 // algo más (~1,15×) y la espada bastante más (~1,7×). Lo marca el alcance de los golpes de cada repertorio.
 // Busca por id exacto o por parte del nombre/id sin tildes («bronce», «dosmanos»); nullptr si no hay.

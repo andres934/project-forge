@@ -21,6 +21,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "InputCoreTypes.h"
+#include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -134,10 +135,8 @@ void AForgeCharacter::BeginPlay()
 		PlaceholderBody->SetVisibility(false);
 	}
 
-	const forge::StatValue MaxStamina = forge::maxStamina(ProgressionModel, AttributeSettings);
-	const forge::StatValue Regen = forge::staminaRegen(ProgressionModel, AttributeSettings);
-	StaminaModel = forge::Stamina(MaxStamina.value(), Regen.value());
-	Health = GetMaxHealth();
+	ResetEquipment();
+	Rng = forge::Random(FPlatformTime::Cycles64());  // Cada sesión tira distinto: rarezas, botín y críticos
 	UpdateSpeed();
 
 	// Punto seguro: donde empieza la partida (entrada del pueblo). Muerte y bolsa (2.6).
@@ -157,9 +156,6 @@ void AForgeCharacter::BeginPlay()
 	{
 		bLoadedSave = LoadGame();
 	}
-	StaminaModel = forge::Stamina(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
-		forge::staminaRegen(ProgressionModel, AttributeSettings).value());
-	Health = GetMaxHealth();
 
 	BaseSocketOffset = CameraBoom->SocketOffset;
 	for (const FSoftObjectPath& Path : ComboAnimPaths)
@@ -181,7 +177,7 @@ void AForgeCharacter::BeginPlay()
 		}
 	}
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito7", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito10", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
@@ -198,6 +194,8 @@ void AForgeCharacter::BeginPlay()
 
 	// Armas, habilidades y espada en la mano (hito 6).
 	SetupWeapons();
+	StaminaModel = forge::Stamina(GetMaxStamina(), GetStaminaRegen());
+	Health = GetMaxHealth();
 	SyncWatchedLevels();
 	bSaveReady = true;
 }
@@ -216,12 +214,12 @@ void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
 
 double AForgeCharacter::GetMaxHealth() const
 {
-	return forge::maxHealth(ProgressionModel, AttributeSettings).value();
+	return forge::maxHealth(ProgressionModel, AttributeSettings).value() + EquipStats[forge::PropertyType::Health];
 }
 
 forge::WeightClass AForgeCharacter::GetWeightClass() const
 {
-	return forge::weightClass(TestEquipmentWeight + ActiveWeapon.weight, AttributeSettings);
+	return forge::weightClass(TestEquipmentWeight + EquipStats.armourWeight + ActiveWeapon.weight, AttributeSettings);
 }
 
 FString AForgeCharacter::GetMoveStateName() const
@@ -239,6 +237,7 @@ FString AForgeCharacter::GetMoveStateName() const
 	case EForgeMoveState::Staggered: return Defense.guardBrokenLeft() > 0 ? TEXT("GUARDIA ROTA") : TEXT("Tambaleo");
 	case EForgeMoveState::Stance: return TEXT("Postura");
 	case EForgeMoveState::Gathering: return TEXT("Recolectando");
+	case EForgeMoveState::Crafting: return TEXT("Fabricando");
 	case EForgeMoveState::Dead: return TEXT("Caido");
 	}
 	return TEXT("?");
@@ -376,7 +375,7 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Attacking || MoveState == EForgeMoveState::Parrying ||
 		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Stance ||
-		MoveState == EForgeMoveState::Gathering || MoveState == EForgeMoveState::Dead || !Controller)
+		MoveState == EForgeMoveState::Gathering || MoveState == EForgeMoveState::Crafting || MoveState == EForgeMoveState::Dead || !Controller)
 	{
 		return;
 	}
@@ -487,6 +486,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	UpdateCameraShake(DeltaSeconds);
 	UpdateDefense(DeltaSeconds);
 	UpdateAbilities(DeltaSeconds);
+	UpdateEquipment(DeltaSeconds);
 	Combo.tick(DeltaSeconds);
 	if (bAttackHeld)
 	{
@@ -503,6 +503,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	case EForgeMoveState::Climbing: UpdateClimb(DeltaSeconds); break;
 	case EForgeMoveState::Attacking: UpdateAttack(DeltaSeconds); break;
 	case EForgeMoveState::Gathering: UpdateGather(DeltaSeconds); break;
+	case EForgeMoveState::Crafting: UpdateCraft(DeltaSeconds); break;
 	case EForgeMoveState::Blocking:
 	case EForgeMoveState::Parrying:
 	case EForgeMoveState::Staggered:
@@ -946,7 +947,6 @@ void AForgeCharacter::GrantStaminaExperience()
 	forge::applyAwards(ProgressionModel, forge::xpForStamina(ProgressionModel, {Spent, Cycles > 0}, ExperienceSettings));
 	if (ProgressionModel.level(forge::Skill::Endurance) != Before)
 	{
-		StaminaModel.setLimits(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
-			forge::staminaRegen(ProgressionModel, AttributeSettings).value());
+		StaminaModel.setLimits(GetMaxStamina(), GetStaminaRegen());
 	}
 }

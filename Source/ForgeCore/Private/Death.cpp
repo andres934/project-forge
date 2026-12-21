@@ -23,6 +23,33 @@ int totalCount(const MaterialList& list) {
     return total;
 }
 
+int countOf(const MaterialList& list, const std::string& id) {
+    int total = 0;
+    for (const MaterialStack& s : list) {
+        if (s.id == id) total += s.count;
+    }
+    return total;
+}
+
+int Expedition::available(const std::string& id) const {
+    return countOf(carried_, id) + countOf(dungeonLoot_, id) + countOf(secured_, id);
+}
+
+bool Expedition::spend(const std::string& id, int count) {
+    if (count <= 0) return true;
+    if (available(id) < count) return false;
+    for (MaterialList* list : {&carried_, &dungeonLoot_, &secured_}) {
+        for (MaterialStack& s : *list) {
+            if (s.id != id) continue;
+            const int taken = s.count < count ? s.count : count;
+            s.count -= taken;
+            count -= taken;
+        }
+        std::erase_if(*list, [](const MaterialStack& s) { return s.count <= 0; });
+    }
+    return true;
+}
+
 void Expedition::collect(const std::string& id, int count) {
     addMaterials(inDungeon_ ? dungeonLoot_ : carried_, id, count);
 }
