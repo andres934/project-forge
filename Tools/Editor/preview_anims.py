@@ -2,7 +2,7 @@
 
 Necesita el esqueleto de referencia volcado del maniquí (create_fist_anims.py --dump lo escribe en
 Saved/Forge/skeleton_manny.json; no se sube porque son datos de Epic) y Pillow. Uso (Python de escritorio):
-  python Tools/Editor/preview_anims.py <skeleton.json> <carpeta de salida> [nombre de animación]
+  python Tools/Editor/preview_anims.py <skeleton.json> <carpeta de salida> [nombre de animación | enemigos]
 Cada imagen: tres vistas (lateral derecha, frontal, cenital) en columnas de tiempo; la columna del contacto va en
 rojo. Se dibujan el círculo de la cápsula del enemigo a su distancia y las esferas de las hitboxes de manos y pies.
 """
@@ -12,6 +12,7 @@ import sys
 
 from PIL import Image, ImageDraw
 
+import enemy_anims
 import fist_anims
 import forge_pose as fp
 
@@ -44,7 +45,7 @@ def project(view, p):
     return right, fwd  # Cenital: delante hacia arriba
 
 
-def draw_pose(d, ox, oy, view, comp, skel, enemy, red):
+def draw_pose(d, ox, oy, view, comp, skel, enemy, red, weapon=0):
     def px(p):
         a, b = project(view, p)
         if view == 2:
@@ -75,6 +76,13 @@ def draw_pose(d, ox, oy, view, comp, skel, enemy, red):
             par = "hand_" + n[-1]
         col = (40, 90, 220) if n.endswith("_l") else (220, 60, 40) if n.endswith("_r") else (30, 30, 30)
         d.line([px(comp[par][0]), px(comp[n][0])], fill=col, width=2)
+    if weapon:
+        # Hoja del arma de la mano derecha (como ForgeHandPose): del meñique hacia el índice, desde los nudillos.
+        hand, index, pinky = comp["hand_r"][0], comp["index_01_r"][0], comp["pinky_01_r"][0]
+        blade = fp.norm(fp.sub(index, pinky))
+        grip = fp.lerp(hand, fp.lerp(index, pinky, 0.5), 0.6)
+        start = fp.sub(grip, fp.mul(blade, fp.length(fp.sub(index, pinky)) * 0.9 + 4))
+        d.line([px(start), px(fp.add(start, fp.mul(blade, weapon)))], fill=(120, 120, 120), width=4)
     hx, hy = px(comp["head"][0])
     d.ellipse([hx - 5, hy - 9, hx + 5, hy + 1], outline=(30, 30, 30))
     for b in HIT_BONES:
@@ -104,7 +112,7 @@ def render(rig, anim, out_dir, columns=10, times=None, labels=None, suffix=""):
         label = labels[c] if labels else "%.2f" % t
         d.text((c * CELL + 4, 14), label, fill=(200, 0, 0) if red else (0, 0, 0))
         for v in range(3):
-            draw_pose(d, c * CELL, 18 + v * CELL, v, comp, skel, enemy, red)
+            draw_pose(d, c * CELL, 18 + v * CELL, v, comp, skel, enemy, red, anim.get("weapon", 0))
         if red:
             reach = [(b, round(comp[b][0][1], 1), round(-comp[b][0][0], 1), round(comp[b][0][2], 1)) for b in HIT_BONES]
     path = os.path.join(out_dir, anim["name"] + suffix + ".png")
@@ -136,7 +144,11 @@ def main():
     if only == "maqueta_carga":
         print(render_charge(rig, out_dir))
         return
-    for anim in fist_anims.all_anims():
+    # «enemigos» como nombre: las de enemy_anims.py (hito 8).
+    anims = enemy_anims.all_anims() if only == "enemigos" else fist_anims.all_anims()
+    if only == "enemigos":
+        only = None
+    for anim in anims:
         if only and only not in anim["name"]:
             continue
         path, reach = render(rig, anim, out_dir)

@@ -44,6 +44,8 @@ private:
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 	void DrawProgressNotices(const AForgeCharacter* Hero);
 	void DrawAbilityBar(const AForgeCharacter* Hero);
+	void DrawDifficultyIcons(const AForgeCharacter* Hero);
+	static FLinearColor DifficultyColor(const AForgeCharacter* Hero, int32 EnemyLevel);
 
 	TArray<FDamageNumber> DamageNumbers;
 	// Menú lateral y barra de habilidades (Slate, ForgeMenu.cpp), encima del lienzo del HUD.

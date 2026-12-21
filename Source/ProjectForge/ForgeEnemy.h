@@ -1,5 +1,9 @@
-// Enemigos con IA del hito 5 (GDD 2.5, 5.4): el saqueador raso (enjambre) y el duelista saqueador (ágil).
+// Enemigos con IA (GDD 2.5, 5.4). Hito 5: saqueador raso (enjambre) y duelista saqueador (ágil). Hito 8: el resto
+// del plantel (rompemuros, lanzador de jabalinas, jabalí acorazado, lobo de la estepa, ciervo y larva de anomalía),
+// élites con rasgos (5.3) y botín según el equipo que llevan (3.8).
 // Las decisiones las toma forge::EnemyBrain (núcleo); aquí solo percepción, movimiento, golpes y aspecto gris.
+// Los humanoides usan el maniquí teñido con animaciones de ataque propias (Tools/Editor/enemy_anims.py); las
+// criaturas son formas grises con animación procedural propia (patas, cabeza, segmentos).
 // Fichas de ataque: el director de combate del modo de juego limita cuántos atacan a la vez.
 // Todas las cifras vienen de DefaultGame.ini (una sección por tipo de enemigo).
 #pragma once
@@ -17,6 +21,7 @@ class USceneComponent;
 class UMaterialInstanceDynamic;
 class UAnimSequence;
 class AForgeCharacter;
+class AForgeEnemyCamp;
 
 UCLASS(Abstract, Config = Game)
 class PROJECTFORGE_API AForgeEnemy : public ACharacter, public IForgeCombatant
@@ -38,22 +43,30 @@ public:
 	virtual double GetHealth() const override { return Brain.health(); }
 	virtual double GetMaxHealth() const override { return Brain.maxHealth(); }
 	virtual const forge::BreakMeter& GetBreak() const override { return Brain.breakMeter(); }
-	virtual int32 GetLevel() const override { return Level; }
-	virtual FString GetCombatantName() const override { return DisplayName; }
+	virtual int32 GetLevel() const override { return Brain.config().level; }
+	virtual FString GetCombatantName() const override;
 	virtual bool IsAlive() const override { return Brain.alive(); }
 	virtual bool IsTelegraphing() const override { return Brain.telegraphing(); }
-	virtual bool IsCurrentUnblockable() const override { return Brain.telegraphing() && Brain.currentKind() == 'I'; }
+	virtual bool IsCurrentUnblockable() const override { return Brain.telegraphing() && (Brain.currentKind() == 'I' || Brain.currentKind() == 'C'); }
 	virtual bool IsCurrentFast() const override { return Brain.telegraphing() && Brain.currentKind() == 'R'; }
 	virtual float GetTelegraphFraction() const override { return static_cast<float>(Brain.telegraphFraction()); }
 	virtual bool IsAlerting() const override { return Brain.mode() == forge::EnemyMode::Alert; }
 	virtual FString GetDebugState() const override;
 
 	// Un aliado cercano ha detectado al jugador.
-	void AlertFromAlly() { if (bAIEnabled) Brain.alert(); }
+	void AlertFromAlly() { if (bAIEnabled && !bDormant) Brain.alert(); }
 	// Vuelve a su puesto entero (panel de pruebas o reaparición normal).
 	void Respawn();
 	void SetAIEnabled(bool bEnabled);
 	bool HoldsToken() const;
+	// Campamentos (hito 8): el campamento decide cuándo reaparece; dormido = oculto y sin IA hasta su oleada.
+	void SetCamp(AForgeEnemyCamp* InCamp) { Camp = InCamp; }
+	void SetDormant(bool bInDormant);
+	bool IsDormant() const { return bDormant; }
+	bool IsElite() const { return bElite; }
+	bool IsWarlord() const { return Brain.config().warlord; }
+	bool IsFauna() const { return Brain.config().temperament != forge::Temperament::Aggressive; }
+	FString GetFaction() const { return Faction; }
 
 	// ---- Ajustes (Config/DefaultGame.ini) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") FString DisplayName = TEXT("Enemigo");
@@ -113,7 +126,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Movimiento") float WalkSpeed = 220.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Movimiento") float TurnRate = 360.f;
 
-	// Botín provisional (hasta el hito 8, el botín depende del equipo que lleva) y reaparición (5.1).
+	// Botín según el equipo que lleva (3.8, hito 8): una línea por pieza, «Pieza = objeto:mín-máx:probabilidad ; …»
+	// (formato en forge/Loot.h). Sin equipo apuntado se usa el botín simple DropMaterial × DropCount.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Botin") TArray<FString> Equipment;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Botin") FString DropMaterial = TEXT("Restos de bronce");
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Botin") int32 DropCount = 1;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Botin") float RespawnSeconds = 90.f;      // s de juego jugado
@@ -138,6 +153,49 @@ public:
 	// Con maniquí el arma va en la mano derecha (postura por los nudillos) en vez de colgar del hombro.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") bool bWeaponInHand = true;
 
+	// ---- Plantel (hito 8) ----
+	// Bando: solo avisa a los aliados de su bando (los ciervos no despiertan a los jabalíes).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") FString Faction = TEXT("Saqueadores");
+	// Agresivo | Territorial (solo si invades su terreno) | Huidizo (fauna neutral: huye y nunca ataca).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") FString Temperament = TEXT("Agresivo");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float TerritoryRadius = 1500.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float TerritoryLeash = 1.4f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float FleeSeconds = 4.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float FleeSpeed = 650.f;
+	// Tirador: sus golpes son proyectiles (jabalinas); retrocede si te acercas a menos de RetreatRange.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") bool bRanged = false;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float RetreatRange = 0.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ProjectileSpeed = 2200.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ProjectileMaxRange = 2600.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ProjectileAimLead = 0.5f;  // 0 = apunta donde estás; 1 = adelanta todo tu movimiento
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ProjectileHitRadius = 45.f;
+	// Carga imparable en línea recta (C en los combos): aviso parado, embestida a ChargeSpeed durante ChargeSeconds.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ChargeTelegraph = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ChargeDamage = 30.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ChargeImpact = 70.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ChargeSeconds = 0.9f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ChargeSpeed = 1300.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float ChargeHitRadius = 70.f;  // Además de las dos cápsulas
+	// Golpe al suelo: los imparables dan en todas direcciones hasta AreaReach (rompemuros).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") bool bUnblockableArea = false;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Plantel") float AreaReach = 320.f;
+	// Élites (5.3): los marca el campamento por ejemplar. Rasgos separados por comas, con su nombre en español.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Elite") bool bElite = false;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Elite") FString EliteTraits;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Elite") float EliteScale = 1.12f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Elite") float WarlordRadius = 1500.f;  // Caudillo: anima a los de su bando en este radio
+	// Cuerpo: Humano (maniquí o cilindro) | Cuadrupedo | Larva. Medidas en cm.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString BodyShape = TEXT("Humano");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float CapsuleRadius = 40.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float CapsuleHalfHeight = 90.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FVector CreatureSize = FVector(120.f, 50.f, 55.f);  // Tronco: largo, ancho, alto
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float CreatureLegLength = 45.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float CreatureHeadSize = 34.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float CreatureStride = 90.f;  // cm por ciclo de paso
+	// Colmillos | Astas | Orejas | (vacío)
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString CreatureExtra;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 LarvaSegments = 4;
+
 private:
 	void BuildBrain();
 	forge::EnemyPerception Perceive(const AForgeCharacter* Hero) const;
@@ -155,6 +213,15 @@ private:
 	void PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f);
 	void UpdateAnimations();
 	UAnimSequence* PickAttackAnim(char Kind, float& OutContact) const;
+	// Hito 8.
+	void ApplyBodyShape();
+	UStaticMeshComponent* AddPart(USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Size);
+	void UpdateCreaturePose(float DeltaSeconds);
+	void ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacter* Hero);
+	void UpdateCharge(AForgeCharacter* Hero);
+	void UpdateRally(float DeltaSeconds);
+	void GiveLoot();
+	forge::IncomingAttack MakeAttack(const forge::EnemyStrike& Spec) const;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Visual;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
@@ -174,6 +241,32 @@ private:
 	forge::EnemyMode LastAnimMode = forge::EnemyMode::Idle;
 	bool bSwingStarted = false;  // Ya suena la animación del golpe en curso
 	int32 AttackAnimCursor = 0;
+
+	// Cuerpo de criatura (hito 8): piezas creadas al empezar según BodyShape.
+	UPROPERTY() TObjectPtr<USceneComponent> CreatureRoot;
+	UPROPERTY() TObjectPtr<USceneComponent> CreatureHeadPivot;
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> CreatureLegs;      // Pivotes en la cadera/hombro
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> CreatureSegments;  // Larva: de la cabeza a la cola
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CreatureParts;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> EliteMark;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EliteMaterial;
+	bool bQuadruped = false;
+	bool bLarva = false;
+	float GaitPhase = 0.f;
+	float HeadLunge = 0.f;    // 1 = cabeza (o larva) lanzada hacia delante al golpear; baja sola
+	FVector ChargeDir = FVector::ForwardVector;
+	bool bChargeHit = false;
+	float RallyTimer = 0.f;
+	FString TraitLabel;
+
+	UPROPERTY() TObjectPtr<UStaticMesh> CubeMeshRef;
+	UPROPERTY() TObjectPtr<UStaticMesh> SphereMeshRef;
+	UPROPERTY() TObjectPtr<UStaticMesh> CylinderMeshRef;
+	UPROPERTY() TObjectPtr<UStaticMesh> ConeMeshRef;
+
+	TWeakObjectPtr<AForgeEnemyCamp> Camp;
+	bool bDormant = false;
+	float ProjectileHideLeft = 0.f;  // Tras lanzar, la jabalina de la mano no se ve un momento
 
 	forge::EnemyBrain Brain;
 	int32 EnemyId = 0;
@@ -207,4 +300,60 @@ class PROJECTFORGE_API AForgeDuelist : public AForgeEnemy
 	GENERATED_BODY()
 public:
 	AForgeDuelist();
+};
+
+// ---- Plantel del hito 8 (GDD 5.4) ----
+
+// Rompemuros: bruto saqueador con armadura pesada y guanteletes grandes; golpes al suelo imparables en área.
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeWallbreaker : public AForgeEnemy
+{
+	GENERATED_BODY()
+public:
+	AForgeWallbreaker();
+};
+
+// Lanzador de jabalinas: tirador saqueador; mantiene la distancia y retrocede si te acercas.
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeJavelineer : public AForgeEnemy
+{
+	GENERATED_BODY()
+public:
+	AForgeJavelineer();
+};
+
+// Jabalí acorazado: bruto territorial; carga imparable en línea recta si invades su terreno.
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeBoar : public AForgeEnemy
+{
+	GENERATED_BODY()
+public:
+	AForgeBoar();
+};
+
+// Lobo de la estepa: ágil cazador en manadas de 3; uno distrae de frente y los otros flanquean.
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeWolf : public AForgeEnemy
+{
+	GENERATED_BODY()
+public:
+	AForgeWolf();
+};
+
+// Ciervo: fauna neutral; huye y no ataca (desuello desde MVP1.1).
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeDeer : public AForgeEnemy
+{
+	GENERATED_BODY()
+public:
+	AForgeDeer();
+};
+
+// Larva de anomalía: enjambre que sale en oleadas junto a la grieta de la mazmorra.
+UCLASS(Config = Game)
+class PROJECTFORGE_API AForgeLarva : public AForgeEnemy
+{
+	GENERATED_BODY()
+public:
+	AForgeLarva();
 };

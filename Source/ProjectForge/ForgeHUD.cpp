@@ -5,6 +5,8 @@
 #include "ForgeCharacter.h"
 #include "EngineUtils.h"
 #include "ForgeCombatant.h"
+#include "ForgeEnemy.h"
+#include "ForgeEnemyCamp.h"
 #include "ForgeGameMode.h"
 #include "ForgeInteractable.h"
 #include "ForgeLootBag.h"
@@ -121,6 +123,7 @@ void AForgeHUD::DrawHUD()
 	}
 
 	DrawAbilityBar(Hero);
+	DrawDifficultyIcons(Hero);
 	DrawTargetInfo(Hero);
 	DrawEnemyWarnings();
 	DrawDungeon(Hero);
@@ -231,6 +234,56 @@ void AForgeHUD::DrawEnemyWarnings()
 		// Barra que se llena hasta el golpe.
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Screen.X - 42.f, Screen.Y - 12.f, 84.f, 8.f);
 		DrawRect(Color, Screen.X - 40.f, Screen.Y - 10.f, 80.f * T, 4.f);
+	}
+}
+
+FLinearColor AForgeHUD::DifficultyColor(const AForgeCharacter* Hero, int32 EnemyLevel)
+{
+	switch (forge::relativeDifficulty(forge::combatLevel(Hero->GetProgression()), EnemyLevel))
+	{
+	case forge::Difficulty::Gray: return FLinearColor(0.55f, 0.55f, 0.55f);
+	case forge::Difficulty::Green: return FLinearColor(0.35f, 0.95f, 0.35f);
+	case forge::Difficulty::White: return FLinearColor(0.95f, 0.95f, 0.95f);
+	case forge::Difficulty::Orange: return FLinearColor(1.f, 0.55f, 0.1f);
+	case forge::Difficulty::Red: return FLinearColor(1.f, 0.15f, 0.15f);
+	}
+	return FLinearColor::White;
+}
+
+void AForgeHUD::DrawDifficultyIcons(const AForgeCharacter* Hero)
+{
+	// Icono de dificultad sobre cada enemigo cercano (5.2): rombo del color de su dificultad relativa a tu nivel de
+	// combate y su nivel al lado; los élites llevan además «ELITE». Así se lee antes de entrar en combate.
+	const AForgeGameMode* Mode = Cast<AForgeGameMode>(UGameplayStatics::GetGameMode(this));
+	const float Range = Mode ? Mode->DifficultyIconRange : 4500.f;
+	for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
+	{
+		const AForgeEnemy* Enemy = *It;
+		if (!Enemy->IsAlive() || Enemy->IsHidden() || Enemy->IsDormant() || Enemy == Hero->GetLockedTarget())
+		{
+			continue;
+		}
+		const float Distance = FVector::Dist(Enemy->GetActorLocation(), Hero->GetActorLocation());
+		if (Distance > Range)
+		{
+			continue;
+		}
+		FVector2D Screen;
+		const float Height = Enemy->GetSimpleCollisionHalfHeight() * 2.f + 45.f;
+		if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(Enemy->GetActorLocation() + FVector(0.f, 0.f, Height), Screen))
+		{
+			continue;
+		}
+		const FLinearColor Color = DifficultyColor(Hero, Enemy->GetLevel());
+		const float Fade = FMath::Clamp((Range - Distance) / (Range * 0.25f), 0.25f, 1.f);
+		FLinearColor C = Color;
+		C.A = Fade;
+		// Rombo: dos rectángulos cruzados.
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f * Fade), Screen.X - 7.f, Screen.Y - 7.f, 14.f, 14.f);
+		DrawRect(C, Screen.X - 5.f, Screen.Y - 5.f, 10.f, 10.f);
+		const FString Label = Enemy->IsElite() ? FString::Printf(TEXT("Nv %d ELITE"), Enemy->GetLevel()) : FString::Printf(TEXT("Nv %d"), Enemy->GetLevel());
+		DrawText(Label, FLinearColor(0.f, 0.f, 0.f, 0.8f * Fade), Screen.X + 10.f, Screen.Y - 7.f, GEngine->GetSmallFont());
+		DrawText(Label, C, Screen.X + 9.f, Screen.Y - 8.f, GEngine->GetSmallFont());
 	}
 }
 
@@ -411,7 +464,8 @@ void AForgeHUD::DrawTargetInfo(const AForgeCharacter* Hero)
 	DrawRect(FLinearColor(0.75f, 0.1f, 0.1f), Screen.X - W * 0.5f, Screen.Y, W * static_cast<float>(Target->GetHealth() / Target->GetMaxHealth()), 8.f);
 	const FLinearColor BreakColor = Break.vulnerable() ? FLinearColor(0.4f, 0.8f, 1.f) : FLinearColor(0.9f, 0.9f, 0.9f);
 	DrawRect(BreakColor, Screen.X - W * 0.5f, Screen.Y + 10.f, W * static_cast<float>(Break.vulnerable() ? 1.0 : Break.fraction()), 6.f);
-	DrawText(FString::Printf(TEXT("%s  Nv %d"), *Target->GetCombatantName(), Target->GetLevel()), FLinearColor::White, Screen.X - W * 0.5f, Screen.Y - 16.f, GEngine->GetSmallFont());
+	DrawText(FString::Printf(TEXT("%s  Nv %d"), *Target->GetCombatantName(), Target->GetLevel()), DifficultyColor(Hero, Target->GetLevel()),
+		Screen.X - W * 0.5f, Screen.Y - 16.f, GEngine->GetSmallFont());
 	if (Break.vulnerable())
 	{
 		DrawText(TEXT("VULNERABLE: remata"), FLinearColor(0.4f, 0.8f, 1.f), Screen.X - 55.f, Screen.Y + 20.f, GEngine->GetSmallFont());
@@ -423,7 +477,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 930.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 1040.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
@@ -516,11 +570,18 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 		Line(FString::Printf(TEXT("Habilidades usadas: %s   |   cambios de arma: %d"), Text.IsEmpty() ? TEXT("ninguna") : *Text, M.count("cambio_arma")));
 	}
 	Y += 6.f;
+	// Zonas de enemigos (hito 8): cuántos quedan y cuándo vuelven.
+	for (TActorIterator<AForgeEnemyCamp> It(GetWorld()); It; ++It)
+	{
+		Line(It->DescribeState(), FLinearColor(1.f, 0.8f, 0.6f));
+	}
+	Y += 6.f;
 	Line(TEXT("Consola (tecla º): ForgeNivel Ataque 30 | ForgePerfil x5"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgePeso 12 (clase media) | ForgeExportar"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMunecos 0/1 (atacan o no) | ForgePatron NNRI"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("Patron: N normal, R rapido, I imparable"), FLinearColor(0.7f, 0.9f, 1.f));
-	Line(TEXT("ForgeFichas 3 | ForgeEnemigos 0/1 | ForgeReaparecer"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeFichas 3 | ForgeEnemigos 0/1 | ForgeReaparecer (todas las zonas)"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeIrA rompemuros | lanzadores | campamento | duelistas | jabalies | lobos | ciervos | larvas | fuera"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMorir | ForgeMateriales 5 | ForgeBolsaTiempo 30"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMazmorra 1/0 (entrada aqui) | ForgeJefe"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeArma espada | ForgeAfinidad 30 | ForgeImpetu 100"), FLinearColor(0.7f, 0.9f, 1.f));

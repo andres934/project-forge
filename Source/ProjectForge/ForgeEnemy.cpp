@@ -13,6 +13,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ForgeCharacter.h"
+#include "ForgeEnemyCamp.h"
+#include "ForgeEnemyProjectile.h"
 #include "ForgeGameMode.h"
 #include "ForgeHandPose.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -23,6 +25,7 @@
 #include "UObject/ConstructorHelpers.h"
 
 #include "forge/Defense.h"
+#include "forge/Loot.h"
 
 namespace
 {
@@ -34,7 +37,16 @@ const FLinearColor UnblockColor(1.f, 0.05f, 0.05f);  // Imparable: rojo que parp
 const FLinearColor StunColor(0.6f, 0.3f, 0.9f);      // Tambaleo o desviado por parry
 const FLinearColor BrokenColor(0.4f, 0.8f, 1.f);     // Ruptura: vulnerable
 const FLinearColor DeadColor(0.12f, 0.12f, 0.12f);
+const FLinearColor EliteColor(1.f, 0.8f, 0.15f);       // Marca de élite: dorado
 int32 NextEnemyId = 1;
+
+forge::Temperament ParseTemperament(const FString& Text)
+{
+	const FString T = Text.TrimStartAndEnd().ToLower();
+	if (T.StartsWith(TEXT("terr"))) return forge::Temperament::Territorial;
+	if (T.StartsWith(TEXT("huid")) || T.StartsWith(TEXT("skit"))) return forge::Temperament::Skittish;
+	return forge::Temperament::Aggressive;
+}
 
 forge::AttackDirector* GetDirector(const UObject* Context)
 {
@@ -91,7 +103,12 @@ AForgeEnemy::AForgeEnemy()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShapeMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	CubeMeshRef = Cube.Object;
+	SphereMeshRef = Sphere.Object;
+	CylinderMeshRef = Cylinder.Object;
+	ConeMeshRef = Cone.Object;
 	if (Cylinder.Succeeded())
 	{
 		Body->SetStaticMesh(Cylinder.Object);
@@ -148,6 +165,7 @@ void AForgeEnemy::BeginPlay()
 			GetMesh()->SetMaterial(Slot, BodyMaterial);
 		}
 	}
+	ApplyBodyShape();
 	SetColor(BodyColor);
 }
 
@@ -163,6 +181,14 @@ void AForgeEnemy::EndPlay(const EEndPlayReason::Type Reason)
 void AForgeEnemy::BuildBrain()
 {
 	forge::EnemyConfig C;
+	C.temperament = ParseTemperament(Temperament);
+	C.territoryRadius = TerritoryRadius;
+	C.territoryLeash = TerritoryLeash;
+	C.fleeSeconds = FleeSeconds;
+	C.ranged = bRanged;
+	C.retreatRange = RetreatRange;
+	C.charge = {ChargeTelegraph, ChargeDamage, ChargeImpact};
+	C.chargeSeconds = ChargeSeconds;
 	C.maxHealth = MaxHealth;
 	C.level = Level;
 	C.tier = Tier;
@@ -197,7 +223,59 @@ void AForgeEnemy::BuildBrain()
 	{
 		C.combos.push_back("N");
 	}
+	// Élite (5.3): normal mejorado con 1–2 rasgos visibles.
+	TraitLabel.Reset();
+	if (bElite)
+	{
+		std::vector<forge::EliteTrait> Traits;
+		TArray<FString> Names;
+		EliteTraits.ParseIntoArray(Names, TEXT(","), true);
+		for (const FString& Name : Names)
+		{
+			forge::EliteTrait Trait;
+			if (forge::parseEliteTrait(TCHAR_TO_UTF8(*Name.TrimStartAndEnd()), Trait))
+			{
+				Traits.push_back(Trait);
+				TraitLabel += (TraitLabel.IsEmpty() ? TEXT("") : TEXT(", ")) + FString(UTF8_TO_TCHAR(forge::eliteTraitName(Trait)));
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[Forge] Rasgo de elite desconocido: %s"), *Name);
+			}
+		}
+		forge::EliteConfig Elite;
+		if (const AForgeGameMode* Mode = Cast<AForgeGameMode>(UGameplayStatics::GetGameMode(this)))
+		{
+			Elite = Mode->GetEliteConfig();
+		}
+		C = forge::makeElite(C, Traits, Elite);
+	}
 	Brain = forge::EnemyBrain(C, 7919ull * static_cast<uint64>(EnemyId) + 17ull);
+}
+
+FString AForgeEnemy::GetCombatantName() const
+{
+	if (!bElite)
+	{
+		return DisplayName;
+	}
+	return TraitLabel.IsEmpty() ? DisplayName + TEXT(" (elite)") : FString::Printf(TEXT("%s (elite: %s)"), *DisplayName, *TraitLabel);
+}
+
+void AForgeEnemy::SetDormant(bool bInDormant)
+{
+	bDormant = bInDormant;
+	if (bDormant)
+	{
+		if (forge::AttackDirector* Director = GetDirector(this))
+		{
+			Director->release(EnemyId);
+		}
+		SetActorHiddenInGame(true);
+		SetActorEnableCollision(false);
+		GetCharacterMovement()->DisableMovement();
+		Tags.Remove(LockOnTag);
+	}
 }
 
 FString AForgeEnemy::GetDebugState() const
@@ -237,6 +315,7 @@ forge::EnemyPerception AForgeEnemy::Perceive(const AForgeCharacter* Hero) const
 	}
 	const FVector To = Hero->GetActorLocation() - GetActorLocation();
 	P.distance = To.Size2D();
+	P.targetDistanceHome = FVector::Dist2D(Hero->GetActorLocation(), Home);
 	if (FMath::Abs(To.Z) > 400.f)
 	{
 		return P;  // En otra altura (escalando una pared, por ejemplo): ni lo ve ni lo alcanza
@@ -270,6 +349,15 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	if (bDormant)
+	{
+		return;
+	}
+	if (ProjectileHideLeft > 0.f)
+	{
+		ProjectileHideLeft -= DeltaSeconds;
+		Weapon->SetVisibility(ProjectileHideLeft <= 0.f);
+	}
 	if (!Brain.alive())
 	{
 		UpdateDeath(DeltaSeconds);
@@ -282,13 +370,14 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	forge::AttackDirector* Director = GetDirector(this);
 	const bool bHasToken = Director && Director->holds(EnemyId);
 
+	UpdateRally(DeltaSeconds);
 	const forge::EnemyCommand Command = Brain.tick(DeltaSeconds, Perceive(Hero), bHasToken);
 
 	if (Director)
 	{
 		if (Command.wantsToken)
 		{
-			Director->request(EnemyId, TokenCost);
+			Director->request(EnemyId, Brain.config().tokenCost);
 		}
 		else
 		{
@@ -304,6 +393,7 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	{
 		Strike(Command.strikeSpec, Hero);
 	}
+	UpdateCharge(Hero);
 
 	Steer(Command, Hero, DeltaSeconds);
 	Face(Command, Hero, DeltaSeconds);
@@ -314,13 +404,36 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 
 void AForgeEnemy::AlertAllies()
 {
+	// Solo a los de su bando: un ciervo que huye no despierta a los jabalíes.
 	for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
 	{
-		if (*It != this && FVector::Dist(It->GetActorLocation(), GetActorLocation()) <= AllyAlertRadius)
+		if (*It != this && It->Faction == Faction && FVector::Dist(It->GetActorLocation(), GetActorLocation()) <= AllyAlertRadius)
 		{
 			It->AlertFromAlly();
 		}
 	}
+}
+
+void AForgeEnemy::UpdateRally(float DeltaSeconds)
+{
+	// Caudillo (5.3): cada medio segundo mira si hay un caudillo vivo de su bando cerca.
+	RallyTimer -= DeltaSeconds;
+	if (RallyTimer > 0.f)
+	{
+		return;
+	}
+	RallyTimer = 0.5f;
+	const AForgeEnemy* Leader = nullptr;
+	for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && It->IsWarlord() && It->IsAlive() && !It->IsDormant() && It->Faction == Faction &&
+			FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) <= It->WarlordRadius)
+		{
+			Leader = *It;
+			break;
+		}
+	}
+	Brain.setRallied(Leader != nullptr, Leader ? Leader->Brain.config().warlordRallyScale : 1.0);
 }
 
 void AForgeEnemy::Steer(const forge::EnemyCommand& Command, const AForgeCharacter* Hero, float DeltaSeconds)
@@ -380,9 +493,23 @@ void AForgeEnemy::Steer(const forge::EnemyCommand& Command, const AForgeCharacte
 		Want = (Home - Me).GetSafeNormal2D();
 		Speed = WalkSpeed;
 		break;
+	case forge::EnemyMove::Retreat:
+		// Tirador: retrocede de cara al jugador, con un poco de lado para no ir siempre en línea.
+		Want = -Dir + FVector(-Dir.Y, Dir.X, 0.f) * CircleSign * 0.4f;
+		Speed = WalkSpeed * 1.4f;
+		break;
+	case forge::EnemyMove::Flee:
+		Want = Hero ? -Dir : (Me - Home).GetSafeNormal2D();
+		Speed = FleeSpeed;
+		break;
+	case forge::EnemyMove::Charge:
+		Want = ChargeDir;
+		Speed = ChargeSpeed;
+		break;
 	case forge::EnemyMove::Hold:
 		// Durante el aviso da un paso hacia el jugador si se ha alejado, hasta que fija la dirección del golpe.
-		if (Brain.telegraphing() && Brain.telegraphLeft() > AimLockTime && Dist > AttackReach * 0.8f)
+		if (Brain.telegraphing() && Brain.telegraphLeft() > AimLockTime && Dist > AttackReach * 0.8f && !bRanged &&
+			Brain.currentKind() != 'C')
 		{
 			Want = Dir;
 			Speed = CircleSpeed;
@@ -392,8 +519,8 @@ void AForgeEnemy::Steer(const forge::EnemyCommand& Command, const AForgeCharacte
 		break;
 	}
 
-	// Separación: que el grupo no se amontone en un mismo punto.
-	if (!Want.IsNearlyZero() || Command.mode == forge::EnemyMode::Circle)
+	// Separación: que el grupo no se amontone en un mismo punto (salvo embistiendo).
+	if (Command.move != forge::EnemyMove::Charge && (!Want.IsNearlyZero() || Command.mode == forge::EnemyMode::Circle))
 	{
 		for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
 		{
@@ -427,12 +554,18 @@ void AForgeEnemy::Face(const forge::EnemyCommand& Command, const AForgeCharacter
 		WantYaw = HomeYaw;
 		break;
 	case forge::EnemyMode::Return:
+	case forge::EnemyMode::Flee:
 		if (!GetVelocity().IsNearlyZero())
 		{
 			WantYaw = GetVelocity().GetSafeNormal2D().Rotation().Yaw;
 		}
 		break;
 	case forge::EnemyMode::Attack:
+		if (Brain.charging())
+		{
+			bTurn = false;  // La embestida va recta: se esquiva a un lado
+			break;
+		}
 		// Sigue al jugador hasta poco antes del golpe; después la dirección queda fija y se puede esquivar a un lado.
 		bTurn = Brain.telegraphing() && Brain.telegraphLeft() > AimLockTime;
 		if (Hero) WantYaw = (Hero->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation().Yaw;
@@ -455,21 +588,91 @@ void AForgeEnemy::Face(const forge::EnemyCommand& Command, const AForgeCharacter
 
 // ---------------------------------------------------------------- Golpes
 
-void AForgeEnemy::Strike(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
+forge::IncomingAttack AForgeEnemy::MakeAttack(const forge::EnemyStrike& Spec) const
 {
-	ArmPitch = -45.f;  // Golpe seco hacia abajo
 	forge::IncomingAttack Attack;
-	Attack.enemyLevel = Level;
+	Attack.enemyLevel = Brain.config().level;
 	Attack.enemyTier = Tier;
 	Attack.damage = Spec.damage;
 	Attack.impact = Spec.impact;
 	Attack.unblockable = Spec.unblockable;
-	// Alcance: distancia y ángulo respecto a hacia dónde mira al soltar el golpe.
+	return Attack;
+}
+
+void AForgeEnemy::Strike(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
+{
+	ArmPitch = -45.f;  // Golpe seco hacia abajo
+	HeadLunge = 1.f;   // Criaturas: mordisco o embestida de cabeza
+	if (Spec.ranged)
+	{
+		ThrowProjectile(Spec, Hero);
+		return;
+	}
+	if (Spec.charge)
+	{
+		// La embestida sale recta hacia donde mira; el golpe se resuelve al chocar (UpdateCharge).
+		ChargeDir = FRotator(0.f, FacingYaw, 0.f).Vector();
+		bChargeHit = false;
+		LaunchCharacter(ChargeDir * ChargeSpeed, true, false);
+		return;
+	}
+	forge::IncomingAttack Attack = MakeAttack(Spec);
 	const FVector To = Hero->GetActorLocation() - GetActorLocation();
-	const FVector Facing = FRotator(0.f, FacingYaw, 0.f).Vector();
-	const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Facing | To.GetSafeNormal2D(), -1.f, 1.f)));
-	Attack.inReach = To.Size2D() <= AttackReach + 42.f && Angle <= AttackHalfAngle && FMath::Abs(To.Z) < 200.f;
+	if (Spec.kind == 'I' && bUnblockableArea)
+	{
+		// Golpe al suelo: alcanza en todas direcciones (hay que esquivar lejos o saltar).
+		Attack.inReach = To.Size2D() <= AreaReach + 42.f && FMath::Abs(To.Z) < 200.f;
+	}
+	else
+	{
+		// Alcance: distancia y ángulo respecto a hacia dónde mira al soltar el golpe.
+		const FVector Facing = FRotator(0.f, FacingYaw, 0.f).Vector();
+		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Facing | To.GetSafeNormal2D(), -1.f, 1.f)));
+		Attack.inReach = To.Size2D() <= AttackReach + 42.f && Angle <= AttackHalfAngle && FMath::Abs(To.Z) < 200.f;
+	}
 	Hero->ReceiveEnemyAttack(Attack, this);
+}
+
+void AForgeEnemy::ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
+{
+	// Sale de la mano (o del hombro) y apunta adonde irá el jugador si sigue igual (solo una parte: se puede esquivar).
+	const FVector From = (bWeaponOnHand ? ArmPivot->GetComponentLocation() : GetActorLocation() + FVector(0.f, 0.f, 60.f));
+	const FVector Target = Hero->GetActorLocation() + FVector(0.f, 0.f, 20.f);
+	const float Time = FVector::Dist(From, Target) / FMath::Max(100.f, ProjectileSpeed);
+	const FVector Aim = Target + Hero->GetVelocity() * FVector(1.f, 1.f, 0.f) * Time * ProjectileAimLead;
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AForgeEnemyProjectile* Projectile = GetWorld()->SpawnActor<AForgeEnemyProjectile>(From, (Aim - From).Rotation(), Params))
+	{
+		Projectile->Launch(this, Hero, MakeAttack(Spec), (Aim - From).GetSafeNormal(), ProjectileSpeed, ProjectileMaxRange,
+			ProjectileHitRadius, WeaponLength, BodyColor * 0.6f);
+	}
+	ProjectileHideLeft = 0.8f;
+	Weapon->SetVisibility(false);
+}
+
+void AForgeEnemy::UpdateCharge(AForgeCharacter* Hero)
+{
+	if (!Brain.charging() || bChargeHit || !Hero || Hero->IsDead())
+	{
+		return;
+	}
+	const FVector To = Hero->GetActorLocation() - GetActorLocation();
+	if (To.Size2D() <= CapsuleRadius + 42.f + ChargeHitRadius && (To.GetSafeNormal2D() | ChargeDir) > 0.1f && FMath::Abs(To.Z) < 150.f)
+	{
+		bChargeHit = true;
+		forge::EnemyStrike Spec;
+		Spec.kind = 'C';
+		Spec.damage = ChargeDamage;
+		Spec.impact = ChargeImpact;
+		Spec.unblockable = true;
+		forge::IncomingAttack Attack = MakeAttack(Spec);
+		Attack.damage = Brain.config().charge.damage;
+		Attack.impact = Brain.config().charge.impact;
+		Attack.inReach = true;
+		Hero->ReceiveEnemyAttack(Attack, this);
+	}
 }
 
 void AForgeEnemy::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection)
@@ -553,10 +756,53 @@ void AForgeEnemy::Die()
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (AForgeCharacter* Hero = Cast<AForgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	GiveLoot();
+	if (AForgeEnemyCamp* MyCamp = Camp.Get())
 	{
-		Hero->OnEnemyKilled(this, DropMaterial, DropCount);
+		MyCamp->OnMemberDied(this);
 	}
+}
+
+void AForgeEnemy::GiveLoot()
+{
+	AForgeCharacter* Hero = Cast<AForgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Hero)
+	{
+		return;
+	}
+	TArray<TPair<FString, int32>> Loot;
+	std::vector<forge::EquipmentLoot> Kit;
+	for (const FString& Line : Equipment)
+	{
+		forge::EquipmentLoot Piece;
+		if (forge::parseEquipmentLoot(TCHAR_TO_UTF8(*Line), Piece))
+		{
+			Kit.push_back(Piece);
+		}
+	}
+	if (Kit.empty())
+	{
+		if (DropCount > 0 && !DropMaterial.IsEmpty())
+		{
+			Loot.Emplace(DropMaterial, DropCount);
+		}
+	}
+	else
+	{
+		// Botín según el equipo que lleva (3.8): cada pieza suelta lo suyo; los élites, más.
+		forge::LootConfig LootSettings;
+		if (const AForgeGameMode* Mode = Cast<AForgeGameMode>(UGameplayStatics::GetGameMode(this)))
+		{
+			LootSettings = Mode->GetLootConfig();
+		}
+		static uint64 KillCounter = 0;
+		forge::Random Rng(104729ull * static_cast<uint64>(EnemyId) + 31ull * ++KillCounter);
+		for (const forge::LootItem& Item : forge::rollLoot(Kit, Rng, bElite, LootSettings))
+		{
+			Loot.Emplace(FString(UTF8_TO_TCHAR(Item.item.c_str())), Item.count);
+		}
+	}
+	Hero->OnEnemyKilled(this, Loot);
 }
 
 bool AForgeEnemy::IsHomeVisibleToPlayer() const
@@ -589,9 +835,9 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	{
 		SetActorHiddenInGame(true);
 	}
-	// Reaparece tras un tiempo de juego, lejos y nunca a la vista (5.1).
+	// Reaparece tras un tiempo de juego, lejos y nunca a la vista (5.1). En un campamento decide el campamento.
 	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (DeadTime >= RespawnSeconds && Hero && FVector::Dist2D(Hero->GetActorLocation(), Home) >= RespawnMinDistance &&
+	if (!Camp.IsValid() && DeadTime >= RespawnSeconds && Hero && FVector::Dist2D(Hero->GetActorLocation(), Home) >= RespawnMinDistance &&
 		!IsHomeVisibleToPlayer())
 	{
 		Respawn();
@@ -600,6 +846,8 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 
 void AForgeEnemy::Respawn()
 {
+	bDormant = false;
+	SetActorEnableCollision(true);
 	Brain.reset();
 	if (forge::AttackDirector* Director = GetDirector(this))
 	{
@@ -615,6 +863,10 @@ void AForgeEnemy::Respawn()
 	DeathLean = 0.f;
 	Tilt = TiltVelocity = FVector2D::ZeroVector;
 	ArmPitch = -60.f;
+	HeadLunge = 0.f;
+	bChargeHit = false;
+	ProjectileHideLeft = 0.f;
+	Weapon->SetVisibility(!(bQuadruped || bLarva));
 	bSwingStarted = false;
 	LastAnimMode = forge::EnemyMode::Idle;
 	if (bHasMannequin)
@@ -869,7 +1121,266 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	Tilt += TiltVelocity * DeltaSeconds;
 	Tilt.X = FMath::Clamp(Tilt.X, -40.f, 40.f);
 	Tilt.Y = FMath::Clamp(Tilt.Y, -40.f, 40.f);
-	Visual->SetRelativeRotation(FRotator(-Tilt.X + DeathLean, 0.f, Tilt.Y));
+	if (bQuadruped || bLarva)
+	{
+		// Las criaturas caen de lado.
+		Visual->SetRelativeRotation(FRotator(-Tilt.X, 0.f, Tilt.Y + DeathLean));
+		UpdateCreaturePose(DeltaSeconds);
+	}
+	else
+	{
+		Visual->SetRelativeRotation(FRotator(-Tilt.X + DeathLean, 0.f, Tilt.Y));
+	}
+	if (EliteMark)
+	{
+		EliteMark->SetVisibility(Brain.alive() && !bDormant);
+		EliteMark->AddLocalRotation(FRotator(0.f, 90.f * DeltaSeconds, 0.f));
+	}
+}
+
+// ---------------------------------------------------------------- Cuerpos del plantel (hito 8)
+
+UStaticMeshComponent* AForgeEnemy::AddPart(USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Size)
+{
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+	Part->SetupAttachment(Parent);
+	Part->SetStaticMesh(Mesh);
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Part->SetCanEverAffectNavigation(false);
+	Part->SetRelativeLocation(Location);
+	Part->SetRelativeScale3D(Size / 100.f);  // Las formas básicas miden 1 m
+	if (BodyMaterial)
+	{
+		Part->SetMaterial(0, BodyMaterial);
+	}
+	Part->RegisterComponent();
+	CreatureParts.Add(Part);
+	return Part;
+}
+
+void AForgeEnemy::ApplyBodyShape()
+{
+	GetCapsuleComponent()->SetCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
+	Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight));
+	const FString Shape = BodyShape.TrimStartAndEnd().ToLower();
+	bQuadruped = Shape.StartsWith(TEXT("cuad"));
+	bLarva = Shape.StartsWith(TEXT("larv"));
+	const float Top = bQuadruped ? CreatureLegLength + CreatureSize.Z + CreatureHeadSize * 0.5f
+					 : (bLarva ? CreatureSize.Z * 1.6f : 185.f * (bHasMannequin ? MeshScale : 1.f));
+
+	if (bQuadruped || bLarva)
+	{
+		Body->SetVisibility(false);
+		Head->SetVisibility(false);
+		Weapon->SetVisibility(false);
+		GetMesh()->SetVisibility(false);
+		CreatureRoot = NewObject<USceneComponent>(this);
+		CreatureRoot->SetupAttachment(Visual);
+		CreatureRoot->RegisterComponent();
+	}
+
+	if (bQuadruped)
+	{
+		const float L = CreatureLegLength;
+		const FVector T = CreatureSize;
+		const float HS = CreatureHeadSize;
+		// Tronco, patas (con pivote en la cadera y el hombro), cabeza con hocico y cola. Todo gris del color del cuerpo.
+		AddPart(CreatureRoot, CubeMeshRef, FVector(0.f, 0.f, L + T.Z * 0.5f), T);
+		const float LegW = FMath::Max(8.f, T.Y * 0.24f);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const bool bFront = i < 2;
+			const float Side = (i % 2 == 0) ? -1.f : 1.f;
+			USceneComponent* Pivot = NewObject<USceneComponent>(this);
+			Pivot->SetupAttachment(CreatureRoot);
+			Pivot->SetRelativeLocation(FVector((bFront ? 1.f : -1.f) * (T.X * 0.5f - LegW), Side * (T.Y * 0.5f - LegW * 0.5f), L + 4.f));
+			Pivot->RegisterComponent();
+			AddPart(Pivot, CubeMeshRef, FVector(0.f, 0.f, -(L + 4.f) * 0.5f), FVector(LegW, LegW, L + 4.f));
+			CreatureLegs.Add(Pivot);
+		}
+		CreatureHeadPivot = NewObject<USceneComponent>(this);
+		CreatureHeadPivot->SetupAttachment(CreatureRoot);
+		CreatureHeadPivot->SetRelativeLocation(FVector(T.X * 0.5f, 0.f, L + T.Z * 0.75f));
+		CreatureHeadPivot->RegisterComponent();
+		AddPart(CreatureHeadPivot, CubeMeshRef, FVector(HS * 0.45f, 0.f, 0.f), FVector(HS * 1.1f, HS * 0.85f, HS * 0.85f));
+		AddPart(CreatureHeadPivot, CubeMeshRef, FVector(HS * 1.15f, 0.f, -HS * 0.15f), FVector(HS * 0.6f, HS * 0.55f, HS * 0.5f));  // Hocico
+		AddPart(CreatureRoot, CubeMeshRef, FVector(-T.X * 0.5f - 6.f, 0.f, L + T.Z * 0.8f), FVector(14.f, 6.f, 6.f));          // Cola
+		const FString Extra = CreatureExtra.ToLower();
+		if (Extra.Contains(TEXT("colmillo")))
+		{
+			for (const float Side : {-1.f, 1.f})
+			{
+				UStaticMeshComponent* Tusk = AddPart(CreatureHeadPivot, ConeMeshRef, FVector(HS * 1.35f, Side * HS * 0.3f, -HS * 0.05f), FVector(5.f, 5.f, 16.f));
+				Tusk->SetRelativeRotation(FRotator(-25.f, 0.f, 0.f));
+			}
+		}
+		if (Extra.Contains(TEXT("coraza")))
+		{
+			// Placas del lomo (jabalí acorazado): dos bloques más oscuros encima del tronco.
+			AddPart(CreatureRoot, CubeMeshRef, FVector(T.X * 0.15f, 0.f, L + T.Z + 6.f), FVector(T.X * 0.4f, T.Y * 1.05f, 12.f));
+			AddPart(CreatureRoot, CubeMeshRef, FVector(-T.X * 0.22f, 0.f, L + T.Z + 4.f), FVector(T.X * 0.35f, T.Y * 1.0f, 10.f));
+		}
+		if (Extra.Contains(TEXT("asta")))
+		{
+			for (const float Side : {-1.f, 1.f})
+			{
+				UStaticMeshComponent* Beam = AddPart(CreatureHeadPivot, CylinderMeshRef, FVector(HS * 0.3f, Side * HS * 0.3f, HS * 0.9f), FVector(4.f, 4.f, HS * 1.6f));
+				Beam->SetRelativeRotation(FRotator(0.f, 0.f, Side * 18.f));
+				UStaticMeshComponent* Tine = AddPart(CreatureHeadPivot, CylinderMeshRef, FVector(HS * 0.55f, Side * HS * 0.45f, HS * 1.2f), FVector(3.f, 3.f, HS * 0.7f));
+				Tine->SetRelativeRotation(FRotator(-40.f, 0.f, Side * 20.f));
+			}
+		}
+		if (Extra.Contains(TEXT("oreja")))
+		{
+			for (const float Side : {-1.f, 1.f})
+			{
+				AddPart(CreatureHeadPivot, ConeMeshRef, FVector(HS * 0.2f, Side * HS * 0.28f, HS * 0.6f), FVector(9.f, 6.f, 16.f));
+			}
+		}
+	}
+	else if (bLarva)
+	{
+		// Larva: segmentos de esfera que menguan hacia la cola; la cabeza lleva mandíbulas.
+		const int32 Count = FMath::Clamp(LarvaSegments, 2, 8);
+		float X = 0.f;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			const float Size = CreatureSize.Z * (1.f - 0.12f * i);
+			USceneComponent* Segment = NewObject<USceneComponent>(this);
+			Segment->SetupAttachment(CreatureRoot);
+			Segment->SetRelativeLocation(FVector(X, 0.f, Size * 0.5f));
+			Segment->RegisterComponent();
+			AddPart(Segment, SphereMeshRef, FVector::ZeroVector, FVector(Size * 1.15f, Size, Size));
+			if (i == 0)
+			{
+				for (const float Side : {-1.f, 1.f})
+				{
+					UStaticMeshComponent* Jaw = AddPart(Segment, ConeMeshRef, FVector(Size * 0.6f, Side * Size * 0.22f, -Size * 0.1f), FVector(6.f, 6.f, Size * 0.45f));
+					Jaw->SetRelativeRotation(FRotator(-90.f, Side * 15.f, 0.f));
+				}
+			}
+			CreatureSegments.Add(Segment);
+			X -= Size * 0.8f;
+		}
+	}
+
+	// Élite: algo más grande y con una marca dorada que gira sobre la cabeza (5.3: rasgos visibles).
+	if (bElite)
+	{
+		Visual->SetRelativeScale3D(FVector(EliteScale));
+		EliteMark = NewObject<UStaticMeshComponent>(this);
+		EliteMark->SetupAttachment(Visual);
+		EliteMark->SetStaticMesh(ConeMeshRef);
+		EliteMark->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		EliteMark->SetRelativeLocation(FVector(0.f, 0.f, Top + 35.f));
+		EliteMark->SetRelativeRotation(FRotator(180.f, 0.f, 0.f));  // Punta hacia abajo
+		EliteMark->SetRelativeScale3D(FVector(0.22f, 0.22f, 0.3f));
+		if (UMaterialInterface* Base = Body->GetMaterial(0))
+		{
+			EliteMaterial = UMaterialInstanceDynamic::Create(Base->GetMaterial(), this);
+			EliteMaterial->SetVectorParameterValue(ColorParam, EliteColor);
+			EliteMark->SetMaterial(0, EliteMaterial);
+		}
+		EliteMark->RegisterComponent();
+	}
+}
+
+void AForgeEnemy::UpdateCreaturePose(float DeltaSeconds)
+{
+	if (!CreatureRoot)
+	{
+		return;
+	}
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	const float Speed = GetVelocity().Size2D();
+	const bool bAlive = Brain.alive();
+	const bool bFast = Brain.charging() || Brain.mode() == forge::EnemyMode::Flee || Speed > RunSpeed * 0.8f;
+	const float Run = bAlive ? FMath::Clamp(Speed / FMath::Max(1.f, RunSpeed), 0.f, 1.3f) : 0.f;
+	GaitPhase = FMath::Fmod(GaitPhase + DeltaSeconds * Speed / FMath::Max(10.f, CreatureStride) * 2.f * PI, 2.f * PI);
+	HeadLunge = FMath::Max(0.f, HeadLunge - DeltaSeconds * 4.f);
+	const bool bTelegraph = Brain.telegraphing();
+	const char Kind = Brain.currentKind();
+	const float Frac = Brain.telegraphFraction();
+
+	if (bQuadruped)
+	{
+		// Paso: al trote las patas van en diagonal; al galope (carga, huida) las de delante juntas y las de detrás juntas.
+		static const float Trot[4] = {0.f, PI, PI, 0.f};       // Delantera izq., delantera der., trasera izq., trasera der.
+		static const float Gallop[4] = {0.f, 0.35f, PI, PI + 0.35f};
+		const float Amp = (bFast ? 42.f : 30.f) * FMath::Min(Run, 1.2f);
+		for (int32 i = 0; i < CreatureLegs.Num(); ++i)
+		{
+			float Pitch = FMath::Sin(GaitPhase + (bFast ? Gallop[i] : Trot[i])) * Amp;
+			if (bTelegraph && Kind == 'C' && i == 0)
+			{
+				Pitch = FMath::Sin(Now * 14.f) * 35.f - 10.f;  // Escarba el suelo antes de cargar
+			}
+			if (!bAlive)
+			{
+				Pitch = (i < 2 ? 25.f : -25.f);  // Patas estiradas al caer
+			}
+			CreatureLegs[i]->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
+		}
+		const float Bob = FMath::Abs(FMath::Sin(GaitPhase)) * (bFast ? 7.f : 3.f) * Run;
+		float BodyPitch = bFast ? FMath::Sin(GaitPhase * 2.f) * 4.f * Run : 0.f;
+		float HeadPitch = 0.f;
+		float HeadForward = 0.f;
+		if (bTelegraph)
+		{
+			if (Kind == 'C')
+			{
+				BodyPitch -= 6.f * Frac;   // Baja la cabeza y se echa atrás
+				HeadPitch = -22.f * Frac;
+				HeadForward = -6.f * Frac;
+			}
+			else
+			{
+				HeadPitch = 18.f * Frac;   // Levanta la cabeza (gruñido) antes del mordisco o la cornada
+				HeadForward = -8.f * Frac;
+			}
+		}
+		else if (Brain.charging())
+		{
+			HeadPitch = -22.f;
+		}
+		else if (bAlive && Brain.mode() == forge::EnemyMode::Idle && Speed < 20.f && FMath::Sin(Now * 0.45f + EnemyId) > 0.35f)
+		{
+			HeadPitch = -40.f;  // Pasta o husmea el suelo
+		}
+		HeadPitch -= 25.f * HeadLunge;
+		HeadForward += CreatureHeadSize * 0.6f * HeadLunge;
+		CreatureRoot->SetRelativeLocation(FVector(0.f, 0.f, Bob));
+		CreatureRoot->SetRelativeRotation(FRotator(BodyPitch, 0.f, 0.f));
+		if (CreatureHeadPivot)
+		{
+			const FVector Base(CreatureSize.X * 0.5f, 0.f, CreatureLegLength + CreatureSize.Z * 0.75f);
+			CreatureHeadPivot->SetRelativeLocation(Base + FVector(HeadForward, 0.f, 0.f));
+			CreatureHeadPivot->SetRelativeRotation(FRotator(HeadPitch, FMath::Sin(Now * 1.3f + EnemyId) * 6.f * (1.f - Run), 0.f));
+		}
+	}
+	else if (bLarva)
+	{
+		// Ondula de lado; más deprisa cuanto más corre. Antes de morder levanta la parte delantera.
+		const float Wiggle = bAlive ? (6.f + 10.f * Run) : 0.f;
+		const float Freq = 6.f + 8.f * Run;
+		float X = 0.f;
+		for (int32 i = 0; i < CreatureSegments.Num(); ++i)
+		{
+			const float Size = CreatureSize.Z * (1.f - 0.12f * i);
+			const float Y = i == 0 ? 0.f : FMath::Sin(Now * Freq - i * 0.9f) * Wiggle;
+			float Z = Size * 0.5f + FMath::Abs(FMath::Sin(Now * Freq * 0.5f - i * 0.9f)) * 3.f * Run;
+			float Pitch = 0.f;
+			if (bTelegraph && i < 2)
+			{
+				Z += Frac * Size * (i == 0 ? 0.9f : 0.45f);
+				Pitch = Frac * (i == 0 ? 35.f : 15.f);
+			}
+			const float Forward = i == 0 ? HeadLunge * Size * 0.9f : HeadLunge * Size * 0.4f / i;
+			CreatureSegments[i]->SetRelativeLocation(FVector(X + Forward, Y, Z));
+			CreatureSegments[i]->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
+			X -= Size * 0.8f;
+		}
+	}
 }
 
 // ---------------------------------------------------------------- Tipos
@@ -888,4 +1399,64 @@ AForgeDuelist::AForgeDuelist()
 	BodyWidth = 0.55f;
 	WeaponLength = 115.f;
 	WeaponThickness = 0.07f;
+}
+
+AForgeWallbreaker::AForgeWallbreaker()
+{
+	DisplayName = TEXT("Rompemuros");
+	Combos = TEXT("N|NI|I");
+	bUnblockableArea = true;
+	MeshScale = 1.15f;
+	BodyWidth = 0.9f;
+	WeaponLength = 30.f;
+	WeaponThickness = 0.35f;
+}
+
+AForgeJavelineer::AForgeJavelineer()
+{
+	DisplayName = TEXT("Lanzador de jabalinas");
+	bRanged = true;
+	RetreatRange = 600.f;
+	WeaponLength = 150.f;
+	WeaponThickness = 0.04f;
+}
+
+AForgeBoar::AForgeBoar()
+{
+	DisplayName = TEXT("Jabali acorazado");
+	Faction = TEXT("Jabalies");
+	Temperament = TEXT("Territorial");
+	Combos = TEXT("C");
+	BodyShape = TEXT("Cuadrupedo");
+	CreatureExtra = TEXT("Colmillos,Coraza");
+	bWeaponInHand = false;
+}
+
+AForgeWolf::AForgeWolf()
+{
+	DisplayName = TEXT("Lobo de la estepa");
+	Faction = TEXT("Lobos");
+	bFlanks = true;
+	Combos = TEXT("R|RR");
+	BodyShape = TEXT("Cuadrupedo");
+	CreatureExtra = TEXT("Orejas");
+	bWeaponInHand = false;
+}
+
+AForgeDeer::AForgeDeer()
+{
+	DisplayName = TEXT("Ciervo");
+	Faction = TEXT("Ciervos");
+	Temperament = TEXT("Huidizo");
+	BodyShape = TEXT("Cuadrupedo");
+	CreatureExtra = TEXT("Astas,Orejas");
+	bWeaponInHand = false;
+}
+
+AForgeLarva::AForgeLarva()
+{
+	DisplayName = TEXT("Larva de anomalia");
+	Faction = TEXT("Larvas");
+	BodyShape = TEXT("Larva");
+	bWeaponInHand = false;
 }

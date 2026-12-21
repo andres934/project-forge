@@ -1,4 +1,5 @@
 """Crea las animaciones de combate a puños (fist_anims.py) para el maniquí de Epic, sin partir de otras animaciones.
+Desde el hito 8 crea también las de ataque de los enemigos humanoides (enemy_anims.py) en /Game/Local/Anims/Enemigos.
 
 Lee la pose de referencia del esqueleto instalado, calcula cada fotograma con forge_pose.py (IK y FK propios) y
 escribe las pistas en /Game/Local/Anims/Forge. Content/Local no se sube: lo que se sube es este script y las
@@ -15,14 +16,17 @@ import unreal
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import importlib  # noqa: E402
 
+import enemy_anims  # noqa: E402
 import fist_anims  # noqa: E402
 import forge_pose as fp  # noqa: E402
 
 importlib.reload(fp)
 importlib.reload(fist_anims)
+importlib.reload(enemy_anims)
 
 MESH = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"
 OUT_DIR = "/Game/Local/Anims/Forge"
+ENEMY_DIR = "/Game/Local/Anims/Enemigos"
 
 lib = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -50,11 +54,11 @@ def read_skeleton(mesh):
     return skel, bones
 
 
-def write_anim(skel, rig, anim):
+def write_anim(skel, rig, anim, out_dir=OUT_DIR):
     fps = anim.get("fps", 60)
     frames, tracks = fp.bake(rig, anim, fps)
     name = anim["name"]
-    path = f"{OUT_DIR}/{name}"
+    path = f"{out_dir}/{name}"
     seq = None
     if lib.does_asset_exist(path):
         seq = unreal.load_asset(path)
@@ -69,7 +73,7 @@ def write_anim(skel, rig, anim):
     if seq is None:
         factory = unreal.AnimSequenceFactory()
         factory.set_editor_property("target_skeleton", skel)
-        seq = tools.create_asset(name, OUT_DIR, unreal.AnimSequence, factory)
+        seq = tools.create_asset(name, out_dir, unreal.AnimSequence, factory)
     ctrl = seq.get_editor_property("controller")
     ctrl.open_bracket(unreal.Text("Forge: " + name), False)
     ctrl.remove_all_bone_tracks(False)
@@ -117,12 +121,13 @@ def main():
     s = fp.Skeleton(bones)
     log(f"esqueleto: {len(s.names)} huesos, error de FK {s.check_fk():.4f} cm")
     rig = fp.Rig(s)
-    lib.make_directory(OUT_DIR)
-    for anim in fist_anims.all_anims():
-        seq, frames, fps = write_anim(skel, rig, anim)
-        log(f"creada {anim['name']}: {frames} fotogramas a {fps} fps ({anim['length']:.2f} s)")
-        check(seq, rig, anim)
-    lib.save_directory(OUT_DIR)
+    for out_dir, anims in ((OUT_DIR, fist_anims.all_anims()), (ENEMY_DIR, enemy_anims.all_anims())):
+        lib.make_directory(out_dir)
+        for anim in anims:
+            seq, frames, fps = write_anim(skel, rig, anim, out_dir)
+            log(f"creada {anim['name']}: {frames} fotogramas a {fps} fps ({anim['length']:.2f} s)")
+            check(seq, rig, anim)
+        lib.save_directory(out_dir)
     log("hecho")
 
 

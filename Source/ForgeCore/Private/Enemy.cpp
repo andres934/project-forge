@@ -420,7 +420,7 @@ void EnemyBrain::reset() {
 const char* eliteTraitName(EliteTrait trait) {
     switch (trait) {
     case EliteTrait::Armored: return "Acorazado";
-    case EliteTrait::Frenzied: return "Frenético";
+    case EliteTrait::Frenzied: return "Frenetico";  // Sin tilde: la fuente del HUD es ASCII por ahora
     case EliteTrait::Immovable: return "Inamovible";
     case EliteTrait::Vengeful: return "Vengativo";
     case EliteTrait::Warlord: return "Caudillo";

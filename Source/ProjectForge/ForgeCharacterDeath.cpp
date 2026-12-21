@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "ForgeCombatant.h"
 #include "ForgeEnemy.h"
+#include "ForgeEnemyCamp.h"
 #include "ForgeGameMode.h"
 #include "ForgeInteractable.h"
 #include "ForgeLootBag.h"
@@ -57,20 +58,32 @@ float AForgeCharacter::GetExitHoldFraction() const
 
 // ---------------------------------------------------------------- Salida y bolsa
 
-void AForgeCharacter::OnEnemyKilled(AActor* Enemy, const FString& Material, int32 Count)
+void AForgeCharacter::OnEnemyKilled(AActor* Enemy, const TArray<TPair<FString, int32>>& Loot)
 {
 	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Enemy);
 	forge::MetricEvent& Event = Metrics.add(SessionTime(), "enemigo_derrotado");
 	const std::string EnemyName = Combatant ? std::string(TCHAR_TO_UTF8(*Combatant->GetCombatantName())) : std::string("?");
 	Event.tags.push_back({"enemigo", EnemyName});
-	if (Count > 0 && !Material.IsEmpty())
+	int32 Total = 0;
+	float Rise = 0.f;
+	for (const TPair<FString, int32>& Item : Loot)
 	{
-		Expedition.collect(TCHAR_TO_UTF8(*Material), Count);
-		Event.values.push_back({"botin", static_cast<double>(Count)});
+		if (Item.Value <= 0 || Item.Key.IsEmpty())
+		{
+			continue;
+		}
+		Expedition.collect(TCHAR_TO_UTF8(*Item.Key), Item.Value);
+		Total += Item.Value;
 		if (Enemy)
 		{
-			ShowFloatingText(Enemy->GetActorLocation() + FVector(0.f, 0.f, 60.f), FString::Printf(TEXT("+%d %s"), Count, *Material), LootColor, 1.4f);
+			// Una línea por objeto, apiladas hacia arriba.
+			ShowFloatingText(Enemy->GetActorLocation() + FVector(0.f, 0.f, 60.f + Rise), FString::Printf(TEXT("+%d %s"), Item.Value, *Item.Key), LootColor, 1.4f);
+			Rise += 35.f;
 		}
+	}
+	if (Total > 0)
+	{
+		Event.values.push_back({"botin", static_cast<double>(Total)});
 	}
 }
 
@@ -404,10 +417,45 @@ void AForgeCharacter::ForgeJefe()
 
 void AForgeCharacter::ForgeReaparecer()
 {
+	// Las zonas reponen a los suyos (las de oleadas vuelven a dormir); los enemigos sueltos, cada uno.
+	for (TActorIterator<AForgeEnemyCamp> It(GetWorld()); It; ++It)
+	{
+		It->ResetCamp();
+	}
 	for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
 	{
-		It->Respawn();
+		if (!It->GetOwner() || !Cast<AForgeEnemyCamp>(It->GetOwner()))
+		{
+			It->Respawn();
+		}
 	}
+}
+
+void AForgeCharacter::ForgeIrA(const FString& Zona)
+{
+	// Te deja a 25 m de la zona, del lado del pueblo, mirando hacia ella. Sin argumento, lista las zonas.
+	const FString Want = Zona.TrimStartAndEnd().ToLower();
+	FString Names;
+	for (TActorIterator<AForgeEnemyCamp> It(GetWorld()); It; ++It)
+	{
+		const FString Name = It->ZoneName.ToLower();
+		Names += (Names.IsEmpty() ? TEXT("") : TEXT(", ")) + It->ZoneName;
+		if (Want.IsEmpty() || !Name.Contains(Want))
+		{
+			continue;
+		}
+		const FVector Center = It->GetActorLocation();
+		const FVector Back = (-Center).GetSafeNormal2D();
+		const FVector Where = Center + Back * 2500.f + FVector(0.f, 0.f, 200.f);
+		SetActorLocation(Where, false, nullptr, ETeleportType::TeleportPhysics);
+		if (Controller)
+		{
+			Controller->SetControlRotation((Center - Where).GetSafeNormal2D().Rotation());
+		}
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), It->ZoneName, SafeColor, 1.5f);
+		return;
+	}
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Zonas: ") + Names, LossColor, 1.2f);
 }
 
 void AForgeCharacter::ForgeFichas(int32 Fichas)

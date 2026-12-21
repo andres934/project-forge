@@ -562,15 +562,34 @@ HIGH_PEAK = (82, -80)    # Montaña alta: hierro, con robles al pie
 CAMP = (40, 88)          # Campamento de saqueadores en la pradera
 RIFT = (112, 10)         # Grieta de anomalía (mazmorra)
 
+# ---- Zonas de enemigos (hito 8, 21 dic, Paola): cada tipo en su zona, lejos del pueblo, donde reaparece ----
+# Posiciones PROVISIONALES (m), todas a 95–130 m del pueblo. (clase, nombre, x, y, miembros, separación, extras)
+ZONES = [
+    ("ForgeRaider", "Campamento de saqueadores", *CAMP, 5, 5, dict(elite_count=1, elite_traits="Caudillo")),
+    ("ForgeJavelineer", "Lanzadores", 5, 112, 3, 6, {}),
+    ("ForgeDuelist", "Duelistas", 76, 62, 2, 3, {}),
+    ("ForgeWallbreaker", "Cantera de rompemuros", -102, -8, 2, 5, {}),
+    ("ForgeBoar", "Jabalies del robledal", -5, -102, 2, 6, {}),
+    ("ForgeWolf", "Lobos", 78, 108, 3, 4, dict(first_distracts=True)),
+    ("ForgeDeer", "Ciervos del pinar", -85, 72, 3, 5, {}),
+    ("ForgeLarva", "Larvas de la grieta", 103, 2, 5, 5,
+     dict(waves=3, wave_delay=6.0, activation_radius=2500.0, respawn_seconds=240.0)),
+    # Fuera de rango (5.2): un rompemuros élite muy por encima del nivel de la zona, apartado de los caminos.
+    ("ForgeWallbreaker", "Fuera de rango", -120, -114, 1, 0,
+     dict(level_override=18, elite_count=1, elite_traits="Acorazado, Inamovible", respawn_seconds=600.0)),
+]
+ZONE_CLEAR = {name: (x, y, 14) for _, name, x, y, *_ in ZONES}  # Claros sin árboles alrededor de cada zona
+
 # ---- Bosques en arboledas (20 dic, Paola): manchas de árboles seguidos con senderos entre medias ----
 # Noroeste: pinar T1 con algún fresno. Este: bosque mixto de fresnos con claro en la grieta.
 # Entre las dos montañas: robledal T2. Los fresnos europeos (nuevos) se mezclan en los tres.
 if has_model("pine") or has_model("oak") or has_model("ash"):
-    n1 = groves("Pinar", [("pine", 3), ("ash", 1)], -124, -40, 15, 120, (13, 20))
+    n1 = groves("Pinar", [("pine", 3), ("ash", 1)], -124, -40, 15, 120, (13, 20),
+                avoid=[ZONE_CLEAR["Ciervos del pinar"], ZONE_CLEAR["Cantera de rompemuros"]])
     n2 = groves("Bosque_Mixto", [("ash", 3), ("pine", 1), ("oak", 1)], 92, 124, -5, 120, (12, 19),
-                avoid=[(*RIFT, 16), (78, 108, 8)])
+                avoid=[(*RIFT, 16), ZONE_CLEAR["Lobos"], ZONE_CLEAR["Larvas de la grieta"]])
     n3 = groves("Robledal", [("oak", 3), ("ash", 1), ("pine", 1)], -45, 30, -124, -82, (12, 18),
-                avoid=[(*LOW_PEAK, 38), (*HIGH_PEAK, 52)])
+                avoid=[(*LOW_PEAK, 38), (*HIGH_PEAK, 52), ZONE_CLEAR["Jabalies del robledal"]])
     unreal.log(f"Arboledas: {n1} + {n2} + {n3} árboles")
 else:
     for i in range(14):
@@ -603,23 +622,27 @@ for i in range(5):
         shape("sphere", f"Roble_{i + 1}_Copa", ox, oy, (5, 5, 4), base_z=4)
 label("Robles (T2)", *OAKS, 11)
 
-# ---- Pradera de enemigos ----
+# ---- Zonas de enemigos (hito 8) ----
+# Cada zona es un AForgeEnemyCamp: saca a sus miembros al empezar la partida y los repone tras un tiempo de juego,
+# con el jugador lejos y sin que lo vea (5.1). Las larvas salen en oleadas al acercarte a la grieta.
 shape("cylinder", "Campamento_Saqueadores", *CAMP, (16, 16, 0.05))
-label("Pradera: campamento de saqueadores", *CAMP, 6)
-# Enemigos con IA (hito 5): un grupo de 4 saqueadores rasos en el campamento y un duelista solo al este.
-# Miran hacia el pueblo (sur). Se colocan a 1 m del suelo; la cápsula cae sola.
-raider_class = unreal.load_class(None, "/Script/ProjectForge.ForgeRaider")
-duelist_class = unreal.load_class(None, "/Script/ProjectForge.ForgeDuelist")
-for i, (dx, dy) in enumerate([(-3, -2), (3, -2), (-3, 3), (3, 3)]):
-    raider = actors.spawn_actor_from_class(raider_class, unreal.Vector((CAMP[0] + dx) * M, (CAMP[1] + dy) * M, 100),
-                                           unreal.Rotator(0, 0, -90))
-    raider.set_actor_label(PREFIX + f"Saqueador_raso_{i + 1}")
-duelist = actors.spawn_actor_from_class(duelist_class, unreal.Vector(74 * M, 64 * M, 100), unreal.Rotator(0, 0, -120))
-duelist.set_actor_label(PREFIX + "Duelista_saqueador")
-label("Duelista", 74, 64, 4)
-label("Lobos", 78, 108, 4)
-label("Jabali", 10, 122, 4)
-
+shape("cylinder", "Cantera_Suelo", -102, -8, (14, 14, 0.05))
+for i, (dx, dy, h) in enumerate([(-6, 4, 2.5), (5, 6, 1.6), (7, -4, 3.2), (-4, -6, 1.2)]):
+    shape("cube", f"Cantera_Bloque_{i + 1}", -102 + dx, -8 + dy, (2.2, 1.8, h), yaw=17 * i)
+camp_class = unreal.load_class(None, "/Script/ProjectForge.ForgeEnemyCamp")
+for class_name, zone, zx, zy, count, spread, extra in ZONES:
+    enemy_class = unreal.load_class(None, f"/Script/ProjectForge.{class_name}")
+    # Miran hacia el pueblo, que está en el origen.
+    yaw = math.degrees(math.atan2(-zy, -zx))
+    camp = actors.spawn_actor_from_class(camp_class, unreal.Vector(zx * M, zy * M, 50), unreal.Rotator(0, 0, yaw))
+    camp.set_actor_label(PREFIX + "Enemigos_" + zone.replace(" ", "_"))
+    camp.set_editor_property("zone_name", zone)
+    camp.set_editor_property("enemy_class", enemy_class)
+    camp.set_editor_property("count", count)
+    camp.set_editor_property("spread_radius", spread * M)
+    for key, value in extra.items():
+        camp.set_editor_property(key, value)
+    label(zone, zx, zy, 5)
 # ---- Grieta de anomalía: muro de 1 × 6 × 9 m con una puerta genérica en el centro (20 dic, Paola) ----
 # El muro se hace en tres piezas (izquierda, derecha y encima) dejando el hueco del marco de la puerta.
 # La puerta (AForgeDoor) se abre y se cierra con E; medidas PROVISIONALES.

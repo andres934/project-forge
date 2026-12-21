@@ -14,6 +14,33 @@ AForgeGameMode::AForgeGameMode()
 	HUDClass = AForgeHUD::StaticClass();
 }
 
+forge::EliteConfig AForgeGameMode::GetEliteConfig() const
+{
+	forge::EliteConfig E;
+	E.healthMultiplier = EliteHealthMultiplier;
+	E.breakMultiplier = EliteBreakMultiplier;
+	E.tokenCost = EliteTokenCost;
+	E.levelBonus = EliteLevelBonus;
+	E.armoredDamageTaken = ArmoredDamageTaken;
+	E.armoredBreakResistance = ArmoredBreakResistance;
+	E.frenziedTelegraphScale = FrenziedTelegraphScale;
+	E.frenziedGapScale = FrenziedGapScale;
+	E.frenziedRecoverScale = FrenziedRecoverScale;
+	E.immovableStabilityBonus = ImmovableStabilityBonus;
+	E.immovableUnblockableChance = ImmovableUnblockableChance;
+	E.vengefulHits = VengefulHits;
+	E.warlordRecoverScale = WarlordRecoverScale;
+	return E;
+}
+
+forge::LootConfig AForgeGameMode::GetLootConfig() const
+{
+	forge::LootConfig L;
+	L.eliteChanceMultiplier = EliteLootChanceMultiplier;
+	L.eliteExtraCount = EliteLootExtraCount;
+	return L;
+}
+
 void AForgeGameMode::BeginPlay()
 {
 	Super::BeginPlay();

@@ -91,8 +91,8 @@ public:
 
 	// Golpe de un enemigo o muñeco (hitos 4 y 5): el núcleo decide bloqueo, parry, esquiva o golpe recibido.
 	void ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From);
-	// Un enemigo ha caído: su botín provisional va a lo recogido en la salida.
-	void OnEnemyKilled(AActor* Enemy, const FString& Material, int32 Count);
+	// Un enemigo ha caído: su botín (según el equipo que llevaba, hito 8) va a lo recogido en la salida.
+	void OnEnemyKilled(AActor* Enemy, const TArray<TPair<FString, int32>>& Loot);
 
 	// ---- Muerte y bolsa recuperable (hito 5, GDD 2.6) ----
 	bool IsDead() const { return MoveState == EForgeMoveState::Dead; }
@@ -154,6 +154,7 @@ public:
 	UFUNCTION(Exec) void ForgeVerHitboxes(int32 Activo);  // Dibuja las hitboxes del arma durante los golpes
 	UFUNCTION(Exec) void ForgeJefe();
 	UFUNCTION(Exec) void ForgeReaparecer();
+	UFUNCTION(Exec) void ForgeIrA(const FString& Zona);  // Hito 8: te lleva junto a una zona de enemigos
 	UFUNCTION(Exec) void ForgeFichas(int32 Fichas);
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
