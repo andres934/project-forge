@@ -22,6 +22,7 @@
 #include "InputModifiers.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -98,6 +99,13 @@ AForgeCharacter::AForgeCharacter()
 		{
 			Part->SetStaticMesh(Cube.Object);
 		}
+	}
+	// Material con parámetro «Color»: el del cubo no lo tiene y la herramienta saldría siempre gris.
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ToolMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (ToolMaterial.Succeeded())
+	{
+		ToolHandleMesh->SetMaterial(0, ToolMaterial.Object);
+		ToolHeadMesh->SetMaterial(0, ToolMaterial.Object);
 	}
 	ToolPivot->SetVisibility(false, true);
 	ToolHandleMesh->SetVisibility(false);

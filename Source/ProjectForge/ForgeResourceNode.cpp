@@ -15,6 +15,8 @@ namespace
 {
 constexpr float ShakeSeconds = 0.25f;
 constexpr float FallenAngle = 87.f;
+constexpr float VeinProbeCm = 600.f;  // Desde dónde se busca la superficie de la roca
+constexpr float VeinDepthCm = 161.f;  // Punto de trabajo, por detrás de donde toca el jugador (VeinStandDistance 165 = a 4 cm)
 
 FLinearColor OreColor(const FString& Id)
 {
@@ -118,13 +120,35 @@ void AForgeResourceNode::BuildStump()
 
 FVector AForgeResourceNode::GetInteractPointFor(const AActor* User) const
 {
-	if (Node.state() != forge::NodeState::Felled || !User)
-	{
-		return GetActorLocation();
-	}
-	// Tronco caído: vale cualquier punto a lo largo.
+	return User ? GetWorkPoint(User, User->GetActorLocation()) : GetActorLocation();
+}
+
+FVector AForgeResourceNode::GetWorkPoint(const AActor* User, const FVector& From) const
+{
 	const FVector Base = GetActorLocation();
-	return FMath::ClosestPointOnSegment(User->GetActorLocation(), Base + FallDirection * 80.f, Base + FallDirection * FallenLength());
+	if (Node.state() == forge::NodeState::Felled)
+	{
+		// Tronco caído: vale cualquier punto a lo largo (desde la base, para no plantarse dentro del tocón).
+		return FMath::ClosestPointOnSegment(From, Base, Base + FallDirection * FallenLength());
+	}
+	UPrimitiveComponent* Rock = !IsTree() && Model ? Model->FindComponentByClass<UPrimitiveComponent>() : nullptr;
+	const FVector Side = (From - Base).GetSafeNormal2D();
+	if (!Rock || Side.IsNearlyZero() || FVector::DistSquared2D(From, Base) > FMath::Square(VeinProbeCm * 2.f))
+	{
+		return Base;
+	}
+	// Las rocas miden entre 1 y 3 m de radio según el modelo y el lado: se busca dónde toca el cuerpo del jugador y se
+	// mide desde ahí, para que ninguna quede fuera de alcance ni el personaje se plante dentro.
+	float Radius = 0.f;
+	float HalfHeight = 0.f;
+	User->GetSimpleCollisionCylinder(Radius, HalfHeight);
+	const FVector Up(0.f, 0.f, HalfHeight + 8.f);
+	FHitResult Hit;
+	if (!Rock->SweepComponent(Hit, Base + Up + Side * VeinProbeCm, Base + Up, FQuat::Identity, FCollisionShape::MakeCapsule(Radius, HalfHeight)))
+	{
+		return Base;
+	}
+	return Base + Side * (FVector::Dist2D(Hit.Location, Base) - VeinDepthCm);
 }
 
 float AForgeResourceNode::FallenLength() const

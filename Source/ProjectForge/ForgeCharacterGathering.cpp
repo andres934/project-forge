@@ -433,8 +433,8 @@ void AForgeCharacter::ForgeRecolectar(const FString& Id)
 	if (!Best->IsInReach(this))
 	{
 		// Del lado del pueblo, que es el despejado.
-		const FVector Point = Best->GetInteractPointFor(this);
-		const FVector Side = (-Point).GetSafeNormal2D();
+		const FVector Side = (-Best->GetInteractPointFor(this)).GetSafeNormal2D();
+		const FVector Point = Best->GetWorkPoint(this, Best->GetInteractPointFor(this) + Side * 500.f);
 		SetActorLocation(Point + Side * Best->GetStandDistance() + FVector(0.f, 0.f, 105.f), false, nullptr, ETeleportType::TeleportPhysics);
 		SetActorRotation((-Side).Rotation());
 		if (Controller)

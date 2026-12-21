@@ -28,6 +28,9 @@ public:
 	virtual bool CanInteract(const AActor* User) const override;
 	virtual void Interact(AActor* User) override;
 
+	// Punto desde el que se mide el alcance si User estuviera en From: tronco, árbol o superficie de la roca.
+	FVector GetWorkPoint(const AActor* User, const FVector& From) const;
+
 	const forge::ResourceDef* GetDef() const { return Def; }
 	forge::NodeState GetState() const { return Node.state(); }
 	bool IsTree() const { return Def && Def->isTree(); }
