@@ -15,6 +15,10 @@ Este resumen basta para saber qué toca.
 
 ## Hitos
 
+**Alcance del primer MVP (Paola, 21 dic):** solo la zona de pruebas, con sus enemigos alrededor y acceso a mazmorras;
+la región completa (hito 12) queda fuera. Paola no prueba cada hito al momento: se sigue desarrollando y ella
+testea progresivamente.
+
 Los hitos 2 a 14 se construyen en la **zona de pruebas del núcleo** (unos 400 × 400 m en gris: pueblo mínimo, campo de
 entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y grieta de la mazmorra) con un panel de pruebas.
 
