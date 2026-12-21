@@ -38,7 +38,8 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 6f | Puerta genérica con E en la entrada de la grieta de anomalía: forge::Door (abrir, cerrar, darse la vuelta a mitad, cierre automático opcional), base AForgeInteractable para todo lo que se use con E, aviso en el HUD, muro en tres piezas con hueco | Hecho (aprobado por Paola el 21 dic; queda como acceso provisional: lo que quiere a futuro es una forma de entrar a las mazmorras, no una puerta en sí; 250 cm, 0,8 s, 100°) |
 | 7 | Progresión por uso en juego, guardado, builds para balance: autoguardado continuo (Saved/Partidas, 3 copias rotativas, formato con versión y migración, se guarda la XP), avisos de subida de nivel, ranuras (ForgeRanura) y builds simuladas (ForgeBuild) en la ranura Pruebas. Interfaz básica en Slate: menú lateral con Tab (Inventario, Progreso, Habilidades) sin pausa, K con armas, afinidad y descripciones, barra 1–4 con arrastre | Hecho (aprobado por Paola el 20 dic; curva con 1,5 % lineal «suave»: nivel 2 ≈ 7–9 min, 5 ≈ 35 min, 10 ≈ 1,7 h, 99 sin cambios; ranuras 86 × 40) |
 | 8 | Plantel de enemigos (GDD 5.4): los 8 enemigos (rompemuros, lanzador de jabalinas, jabalí acorazado, lobo de la estepa, ciervo y larva de anomalía nuevos), cada tipo en su zona lejos del pueblo donde reaparece (AForgeEnemyCamp + forge::SpawnCamp; larvas en oleadas junto a la grieta), élites con rasgos (5.3), iconos de dificultad (5.2), un enemigo fuera de rango, botín según el equipo que llevan (3.8), animaciones de ataque propias (enemy_anims.py) y criaturas grises con animación procedural | Hecho (compilado y comprobado en el editor; Paola pidió subirlo a main el 21 dic sin probarlo aún; cifras y posiciones provisionales) |
-| 9–11 | Recolección, fabricación, inventario y comercio | |
+| 9 | Recolección (GDD 1.2.3 y 4.3): tala y minería con E, golpes automáticos con golpe preciso opcional (clic), pico y hacha de bronce con desgaste y rotura (el acero, por consola hasta el hito 10), requisitos de nivel y herramienta, hallazgos raros, hitos por cantidad, árboles que caen (dañan a los enemigos) y se procesan, reaparición fuera de vista; 13 vetas al pie de las montañas y todos los pinos y robles; animaciones propias (gather_anims.py) | En curso: escrito, pendiente de comprobar en el PC y de la aprobación de Paola. Cifras provisionales |
+| 10–11 | Fabricación, inventario y comercio | |
 | 13–14 | Mazmorra y jefe | |
 | 12 | Región completa (después del 14) | |
 | 15–16 | Arte, animación, sonido y balance final | |
@@ -54,6 +55,14 @@ Aspecto provisional de la zona de pruebas (17 dic, antes del arte del hito 15): 
 si no, deja las formas grises. Los enemigos usan el maniquí teñido con su color, con los mismos colores de aviso.
 El mapa vestido con esos modelos **no se sube** (`Content/Maps/ZonaPruebas.umap` del repo sigue gris): al regenerarlo
 en el PC de Paola queda como cambio local.
+
+## Pendientes de la recolección (hito 9) para los hitos 10 y 11
+
+- El encargo guiado del herrero (GDD 4.1) necesita la fabricación: entra con el hito 10. Las herramientas de acero también.
+- El herrero repone gratis la herramienta de bronce si te quedas sin ninguna (PROVISIONAL, hasta el comerciante).
+- El estado de vetas y árboles no se guarda: al cargar la partida están todos enteros.
+- Unificar «Madera de pino» (botín de los lanzadores) con «Tronco de pino» (tala) al hacer las recetas.
+- Los fresnos no se talan (PROVISIONAL): el catálogo solo tiene pino y roble.
 
 ## Decisiones de diseño de Paola para más adelante
 
@@ -78,5 +87,6 @@ en el PC de Paola queda como cambio local.
 - Habilidades (hito 6): todas reutilizan animaciones del combo; las ondas son una esfera (ki) y una lámina plana (filo); faltan efectos y animaciones propias (Lluvia de puños, Remolino, Tormenta de mil golpes, Juicio del filo, posturas).
 - Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.
 - Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
+- Recolección (hito 9): pico y hacha son cubos grises, el mineral son cubos de color sobre la roca y el tocón un cilindro; faltan modelos, astillas, chispas y sonidos de golpe, caída y rotura.
 - Interfaz (hito 7): iconos de disciplinas, armas, habilidades y objetos (ahora son iniciales sobre un color) y estilo final del menú lateral y la barra.
 - Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.

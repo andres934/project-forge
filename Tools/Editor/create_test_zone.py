@@ -248,7 +248,55 @@ def model(role, label, x, y, size, base_z=0.0, yaw=None, keep_ratio=True, instan
         trunk = shape("cylinder", label + "_Colision", x, y, (0.8, 0.8, size[2] * 0.6), base_z=base_z)
         trunk.set_actor_hidden_in_game(True)
         trunk.static_mesh_component.set_visibility(False)
+        TRUNKS[actor.get_actor_label()] = trunk
     return actor
+
+
+# ---- Recolección (hito 9): la regla la pone un AForgeResourceNode junto al modelo que ya se ve ----
+TRUNKS = {}  # Etiqueta del árbol → su tronco invisible con colisión
+GATHER_TREES = {"pine": "arbol_pino", "oak": "arbol_roble"}  # Los fresnos son decorado (PROVISIONAL)
+_node_class = unreal.load_class(None, "/Script/ProjectForge.ForgeResourceNode")
+node_count = {}
+
+
+def movable(actor):
+    """El árbol cae y la roca tiembla: los actores estáticos no se pueden mover en juego."""
+    if isinstance(actor, unreal.StaticMeshActor):
+        actor.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+
+
+def resource_node(resource_id, x, y, visual, trunk=None, height_m=10.0):
+    """Hace recolectable un modelo ya colocado (roca o árbol) con su base en (x, y)."""
+    movable(visual)
+    node = actors.spawn_actor_from_class(_node_class, unreal.Vector(x * M, y * M, 0))
+    node_count[resource_id] = node_count.get(resource_id, 0) + 1
+    node.set_actor_label(f"{PREFIX}Recurso_{resource_id}_{node_count[resource_id]}")
+    node.set_editor_property("resource_id", resource_id)
+    node.set_editor_property("model", visual)
+    if trunk:
+        node.set_editor_property("trunk", trunk)
+    node.set_editor_property("tree_height", height_m * M)
+    return node
+
+
+def tree(role, label, x, y, size):
+    """Árbol de terceros; si su especie se tala, como actor suelto (para poder caer) y con su recurso."""
+    if role not in GATHER_TREES:
+        return model(role, label, x, y, size)
+    actor = model(role, label, x, y, size, instanced=False)
+    resource_node(GATHER_TREES[role], x, y, actor, TRUNKS[actor.get_actor_label()], size[2])
+    return actor
+
+
+def gray_tree(resource_id, label, x, y, trunk_size, crown_kind, crown_size, crown_base):
+    """Árbol gris: el tronco es el modelo y la colisión; la copa va enganchada y cae con él."""
+    trunk = shape("cylinder", label + "_Tronco", x, y, trunk_size)
+    crown = shape(crown_kind, label + "_Copa", x, y, crown_size, base_z=crown_base)
+    movable(trunk)
+    movable(crown)
+    keep = unreal.AttachmentRule.KEEP_WORLD
+    crown.attach_to_actor(trunk, "", keep, keep, keep, False)
+    resource_node(resource_id, x, y, trunk, trunk, crown_base + crown_size[2])
 
 
 # Sitios sin hierba (x, y, radio en m): edificios del pueblo, plaza y caminos principales.
@@ -400,10 +448,10 @@ def groves(name, role_weights, x0, x1, y0, y1, heights, radius_m=(8, 13), gap_m=
         for i, (px, py) in enumerate(placed):
             # Los del centro de la mancha, algo más altos: la arboleda se ve como un bulto con forma.
             lift = 1.0 + 0.15 * (1 - math.dist((px, py), (cx, cy)) / r)
-            tree = model(_pick_role(roles), f"{name}_{g + 1}_{i + 1}", px, py,
-                         (4, 4, pick_rng.uniform(*heights) * lift))
-            if isinstance(tree, unreal.SkeletalMeshActor):  # Solo si no se pudo pasar a malla estática
-                tree.skeletal_mesh_component.set_component_tick_enabled(False)
+            placed_tree = tree(_pick_role(roles), f"{name}_{g + 1}_{i + 1}", px, py,
+                               (4, 4, pick_rng.uniform(*heights) * lift))
+            if isinstance(placed_tree, unreal.SkeletalMeshActor):  # Solo si no se pudo pasar a malla estática
+                placed_tree.skeletal_mesh_component.set_component_tick_enabled(False)
         count += len(placed)
     return count
 
@@ -493,11 +541,13 @@ scatter("grass", "Hierba_Pradera", 40, 88, 38, 80, 0.6)
 scatter("grass", "Hierba_Norte", -90, -10, 32, 60, 0.5)
 scatter("grass", "Hierba_Oeste", 60, 55, 35, 60, 0.5)
 
-def vein(name, x, y):
-    """Veta de mineral: roca de Megascans si está importada (se distingue por el rótulo); si no, el cubo gris."""
+def vein(resource_id, name, x, y):
+    """Veta de mineral: roca de Megascans si está importada; si no, el cubo gris. El recurso le añade el mineral."""
     if has_model("rock"):
-        return model("rock", f"Veta_{name}", x, y, (2, 2, 1.4), instanced=False)
-    return shape("cube", f"Veta_{name}", x, y, (1.5, 1.5, 1.2))
+        rock = model("rock", f"Veta_{name}", x, y, (2, 2, 1.4), instanced=False)
+    else:
+        rock = shape("cube", f"Veta_{name}", x, y, (1.5, 1.5, 1.2))
+    resource_node(resource_id, x, y, rock)
 
 
 def path_tiles(name, start, end):
@@ -578,6 +628,18 @@ ZONES = [
     ("ForgeWallbreaker", "Fuera de rango", -120, -114, 1, 0,
      dict(level_override=18, elite_count=1, elite_traits="Acorazado, Inamovible", respawn_seconds=600.0)),
 ]
+# ---- Vetas (hito 9): en arco al pie de cada montaña, por fuera de las rocas sueltas. PROVISIONAL ----
+# (recurso, nombre, montaña, radio en m, ángulos en grados). Cobre y estaño se alternan en la cara del pueblo.
+VEIN_ARCS = [
+    ("veta_cobre", "Cobre", LOW_PEAK, 41, (75, 45, 15)),
+    ("veta_estano", "Estano", LOW_PEAK, 41, (60, 30, 0)),
+    ("veta_carbon", "Carbon", LOW_PEAK, 41, (90, -18, -36)),
+    ("veta_hierro", "Hierro", HIGH_PEAK, 59, (150, 170, 190, 205)),
+]
+VEINS = [(rid, f"{name}_{i + 1}", peak[0] + radius * math.cos(math.radians(a)), peak[1] + radius * math.sin(math.radians(a)))
+         for rid, name, peak, radius, angles in VEIN_ARCS for i, a in enumerate(angles)]
+VEIN_CLEAR = [(x, y, 4) for _, _, x, y in VEINS]  # Ningún árbol encima de una veta
+
 ZONE_CLEAR = {name: (x, y, 14) for _, name, x, y, *_ in ZONES}  # Claros sin árboles alrededor de cada zona
 
 # ---- Bosques en arboledas (20 dic, Paola): manchas de árboles seguidos con senderos entre medias ----
@@ -589,13 +651,12 @@ if has_model("pine") or has_model("oak") or has_model("ash"):
     n2 = groves("Bosque_Mixto", [("ash", 3), ("pine", 1), ("oak", 1)], 92, 124, -5, 120, (12, 19),
                 avoid=[(*RIFT, 16), ZONE_CLEAR["Lobos"], ZONE_CLEAR["Larvas de la grieta"]])
     n3 = groves("Robledal", [("oak", 3), ("ash", 1), ("pine", 1)], -45, 30, -124, -82, (12, 18),
-                avoid=[(*LOW_PEAK, 38), (*HIGH_PEAK, 52), ZONE_CLEAR["Jabalies del robledal"]])
+                avoid=[(*LOW_PEAK, 38), (*HIGH_PEAK, 52), ZONE_CLEAR["Jabalies del robledal"], *VEIN_CLEAR])
     unreal.log(f"Arboledas: {n1} + {n2} + {n3} árboles")
 else:
     for i in range(14):
         px, py = -55 + rng.uniform(-14, 14), 45 + rng.uniform(-12, 12)
-        shape("cylinder", f"Pino_{i + 1}_Tronco", px, py, (0.5, 0.5, 6))
-        shape("cone", f"Pino_{i + 1}_Copa", px, py, (3, 3, 5), base_z=4)
+        gray_tree("arbol_pino", f"Pino_{i + 1}", px, py, (0.5, 0.5, 6), "cone", (3, 3, 5), 4)
 label("Bosque de pinos (T1)", -86, 72, 24)
 label("Bosque mixto", 113, 70, 24)
 label("Robledal (T2)", -8, -108, 22)
@@ -603,24 +664,24 @@ label("Robledal (T2)", -8, -108, 22)
 # ---- Montaña baja: cobre, estaño y carbón ----
 mountain("Montana_Baja", *LOW_PEAK, (60, 60, 40))
 label("Montana baja (40 m)", *LOW_PEAK, 44)
-for i, (dx, dy, name) in enumerate([(28, 8, "Cobre"), (26, -8, "Estano"), (18, 24, "Carbon")]):
-    vein(name, LOW_PEAK[0] + dx, LOW_PEAK[1] + dy)
-    label(f"Veta de {name.lower()}", LOW_PEAK[0] + dx, LOW_PEAK[1] + dy, 3)
 
 # ---- Montaña alta: hierro, con robles al pie ----
 mountain("Montana_Alta", *HIGH_PEAK, (90, 90, 80))
 label("Montana alta (80 m)", *HIGH_PEAK, 84)
-vein("Hierro", HIGH_PEAK[0] - 38, HIGH_PEAK[1] + 20)
-label("Veta de hierro (T2)", HIGH_PEAK[0] - 38, HIGH_PEAK[1] + 20, 3)
 OAKS = (HIGH_PEAK[0] - 45, HIGH_PEAK[1] - 10)
 for i in range(5):
     ox, oy = OAKS[0] + rng.uniform(-8, 8), OAKS[1] + rng.uniform(-10, 10)
     if has_model("oak"):
-        model("oak", f"Roble_{i + 1}", ox, oy, (5, 5, rng.uniform(9, 12)))
+        tree("oak", f"Roble_{i + 1}", ox, oy, (5, 5, rng.uniform(9, 12)))
     else:
-        shape("cylinder", f"Roble_{i + 1}_Tronco", ox, oy, (0.9, 0.9, 5))
-        shape("sphere", f"Roble_{i + 1}_Copa", ox, oy, (5, 5, 4), base_z=4)
+        gray_tree("arbol_roble", f"Roble_{i + 1}", ox, oy, (0.9, 0.9, 5), "sphere", (5, 5, 4), 4)
 label("Robles (T2)", *OAKS, 11)
+
+# ---- Vetas de mineral (hito 9) ----
+for rid, name, vx, vy in VEINS:
+    vein(rid, name, vx, vy)
+    label({"veta_cobre": "Cobre", "veta_estano": "Estano", "veta_carbon": "Carbon (Mineria 10)",
+           "veta_hierro": "Hierro (T2)"}[rid], vx, vy, 2.6).text_render.set_world_size(60)
 
 # ---- Zonas de enemigos (hito 8) ----
 # Cada zona es un AForgeEnemyCamp: saca a sus miembros al empezar la partida y los repone tras un tiempo de juego,
@@ -872,5 +933,6 @@ for actor in actors.get_all_level_actors():
         actor.set_actor_location(unreal.Vector(0, -25 * M, 120), False, False)
         actor.set_actor_rotation(unreal.Rotator(0, 0, 90), False)
 
+unreal.log(f"Recursos recolectables: {node_count}")
 level_subsystem.save_current_level()
 unreal.log("Zona de pruebas construida")

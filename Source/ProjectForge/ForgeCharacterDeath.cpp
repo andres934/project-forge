@@ -114,6 +114,10 @@ void AForgeCharacter::UpdateDeathAndOuting(float DeltaSeconds)
 		return;
 	}
 
+	if (IsInSafeZone())
+	{
+		RefillBasicTools();
+	}
 	// Llegar al pueblo pone a salvo lo recogido.
 	if (IsInSafeZone() && forge::totalCount(Expedition.carried()) > 0)
 	{
@@ -145,7 +149,7 @@ AForgeInteractable* AForgeCharacter::FindInteractable() const
 	{
 		if (It->IsInReach(this))
 		{
-			const float Distance = FVector::Dist2D(It->GetInteractPoint(), GetActorLocation());
+			const float Distance = FVector::Dist2D(It->GetInteractPointFor(this), GetActorLocation());
 			if (Distance < BestDistance)
 			{
 				BestDistance = Distance;
@@ -160,6 +164,11 @@ void AForgeCharacter::InteractPressed()
 {
 	if (IsDead())
 	{
+		return;
+	}
+	if (IsGathering())
+	{
+		InterruptGather();  // E otra vez la deja a medias
 		return;
 	}
 	// La bolsa tiene prioridad: si no hay bolsa cerca, E usa lo más cercano (puertas y demás).
@@ -217,6 +226,7 @@ void AForgeCharacter::Die()
 	{
 		CancelAttack();
 	}
+	InterruptGather();
 	Health = 0.0;
 	MoveState = EForgeMoveState::Dead;
 	bSprinting = false;

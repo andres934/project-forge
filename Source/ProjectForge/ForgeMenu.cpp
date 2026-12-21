@@ -562,6 +562,7 @@ private:
 		switch (Hero.GetMenuTab())
 		{
 		case EForgeMenuTab::Inventory:
+			S += Hero.GetToolSummary();
 			for (const forge::InventoryStack& Stack : forge::inventoryStacks(Hero.GetExpedition()))
 			{
 				S += FString::Printf(TEXT("%s:%d:%d;"), *Utf8(Stack.id), Stack.count, static_cast<int32>(Stack.state));
@@ -660,7 +661,11 @@ private:
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 			[
 				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(TextDim)
-				.Text(Txt(FString::Printf(TEXT("Borde naranja: sin asegurar (%d, se pierde en la bolsa si mueres). Borde verde: a salvo en el pueblo. De momento solo hay el botin de los enemigos."), AtRisk)))
+				.Text(Txt(FString::Printf(TEXT("Borde naranja: sin asegurar (%d, se pierde en la bolsa si mueres). Borde verde: a salvo en el pueblo. "), AtRisk)))
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+			[
+				SNew(STextBlock).Font(Font(9)).AutoWrapText(true).ColorAndOpacity(TextMain).Text(Txt(TEXT("Herramientas:  ") + Hero.GetToolSummary()))
 			]
 			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[Grid]];
 	}

@@ -23,6 +23,7 @@ void AForgeCharacter::BlockPressed()
 		return;
 	}
 	bBlockHeld = true;
+	InterruptGather();
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying ||
 		MoveState == EForgeMoveState::Stance || IsDead())
@@ -51,6 +52,7 @@ void AForgeCharacter::BlockReleased()
 
 void AForgeCharacter::ParryPressed()
 {
+	InterruptGather();
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying ||
 		MoveState == EForgeMoveState::Stance || IsDead())
@@ -152,6 +154,7 @@ void AForgeCharacter::StartStagger(float Seconds, const FVector& FromDirection)
 	{
 		EndStance();
 	}
+	InterruptGather();
 	bQueuedLight = false;
 	bDashStrikePending = false;
 	MoveState = EForgeMoveState::Staggered;
@@ -169,6 +172,10 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		return;
 	}
 	SinceCombat = 0.f;
+	if (Attack.inReach)
+	{
+		InterruptGather();  // Un ataque que llega corta la recolección
+	}
 	if (UltimateLeft > 0.f && Attack.inReach)
 	{
 		// Definitiva en curso: el jugador no recibe daño (espectáculo, 1.6; configurable).

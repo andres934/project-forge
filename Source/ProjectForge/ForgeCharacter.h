@@ -14,6 +14,7 @@
 #include "forge/Defense.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
+#include "forge/Gathering.h"
 #include "forge/Save.h"
 #include "forge/Stamina.h"
 #include "forge/Weapons.h"
@@ -29,6 +30,7 @@ class UAnimSequence;
 class ATargetDummy;
 class AForgeLootBag;
 class AForgeInteractable;
+class AForgeResourceNode;
 class USceneComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
@@ -52,6 +54,7 @@ enum class EForgeMoveState : uint8
 	Blocking,
 	Parrying,
 	Staggered,
+	Gathering,  // Talando, picando o procesando un tronco (hito 9)
 	Stance,  // Postura de una habilidad (Hoja vigilante, Postura de flujo)
 	Dead
 };
@@ -109,6 +112,19 @@ public:
 
 	FString GetCurrentAttackName() const { return MoveState == EForgeMoveState::Attacking ? FString(UTF8_TO_TCHAR(CurrentAttack.name.c_str())) : FString(); }
 
+	// ---- Recolección (hito 9, ForgeCharacterGathering.cpp) ----
+	bool StartGather(AForgeResourceNode* Node);
+	bool IsGathering() const { return MoveState == EForgeMoveState::Gathering; }
+	bool IsProcessingTrunk() const { return bGatherProcessing; }
+	const forge::GatherRun& GetGatherRun() const { return GatherRunState; }
+	float GetGatherProgress() const;
+	// Destello del último intento de precisión: 0 si ya pasó; bOutHit dice si acertó.
+	float GetGatherFlash(bool& bOutHit) const { bOutHit = bGatherFlashHit; return GatherFlashLeft; }
+	// Aviso de la tecla E: qué se hace con el recurso o qué falta para poder.
+	FString DescribeGather(const AForgeResourceNode& Node) const;
+	FString GetToolSummary() const;
+	void ShowWorldNotice(const FVector& Location, const FString& Text, const FLinearColor& Color, float Scale) { ShowFloatingText(Location, Text, Color, Scale); }
+
 	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
 	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
 	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
@@ -156,6 +172,11 @@ public:
 	UFUNCTION(Exec) void ForgeReaparecer();
 	UFUNCTION(Exec) void ForgeIrA(const FString& Zona);  // Hito 8: te lleva junto a una zona de enemigos
 	UFUNCTION(Exec) void ForgeFichas(int32 Fichas);
+	// Recolección (hito 9)
+	UFUNCTION(Exec) void ForgeHerramienta(const FString& Id);  // bronce | acero | pico_acero...
+	UFUNCTION(Exec) void ForgeDesgaste(float Usos);            // Desgaste de todas las herramientas (40 = empieza el riesgo)
+	UFUNCTION(Exec) void ForgeRecursos();                      // Vetas y árboles vuelven a estar enteros
+	UFUNCTION(Exec) void ForgeRecolectar(const FString& Id);   // Va al más cercano (cobre, pino...) y empieza
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
 	UFUNCTION(Exec) void ForgeEspada(const FString& Hoja, const FString& Empunadura);
@@ -313,6 +334,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float CounterWindow = 1.0f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") float KnockbackSpeed = 450.f;
 
+	// Recolección (hito 9, GDD 1.2.3 y 4.2).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherStrikeSeconds = 1.1f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherProcessSeconds = 1.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherPreciseBefore = 0.16f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherPreciseAfter = 0.08f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherPreciseProgress = 0.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherStaminaPerStrike = 6.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float ToolBreakPerWear = 0.01f;
+
 	// Muerte y bolsa recuperable (hito 5, GDD 2.6).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DeathScreenSeconds = 4.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float BagLifetimeHours = 24.f;       // Horas de juego jugado
@@ -460,6 +490,16 @@ private:
 	void EnsureTestSlot();
 	void ShowSaveNotice(const FString& Text);
 
+	// Recolección (ForgeCharacterGathering.cpp)
+	forge::GatheringConfig GetGatheringConfig() const;
+	void UpdateGather(float DeltaSeconds);
+	void FinishGather(const forge::ResourceDef& Def, double PreciseShare, const FVector& Where);
+	void InterruptGather();
+	void PressPrecise();
+	void PlayGatherAnim(const TCHAR* Key, float Seconds);
+	void ShowTool(const forge::ToolDef* Tool);  // nullptr: la guarda y vuelve el arma
+	void RefillBasicTools();
+
 	void Die();
 	void Respawn();
 	void UpdateDeathAndOuting(float DeltaSeconds);
@@ -479,6 +519,9 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordBladeMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGuardMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGripMesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ToolPivot;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHandleMesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHeadMesh;
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
 	UPROPERTY() TObjectPtr<UInputAction> MoveAction;
@@ -627,6 +670,18 @@ private:
 	TArray<FLevelBanner> LevelBanners;
 	FString SaveNoticeText;
 	float SaveNoticeLeft = 0.f;
+
+	// Recolección
+	forge::ToolBelt GatherTools = forge::ToolBelt::starting();
+	forge::GatherLog GatherTotals;
+	forge::GatherRun GatherRunState;
+	std::string GatherToolId;
+	TWeakObjectPtr<AForgeResourceNode> GatherTarget;
+	bool bGatherProcessing = false;
+	float GatherElapsed = 0.f;
+	float GatherMoveHeld = 0.f;
+	float GatherFlashLeft = 0.f;
+	bool bGatherFlashHit = false;
 
 	// Muerte, salida y bolsa
 	forge::Expedition Expedition;

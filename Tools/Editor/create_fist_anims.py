@@ -1,5 +1,6 @@
 """Crea las animaciones de combate a puños (fist_anims.py) para el maniquí de Epic, sin partir de otras animaciones.
-Desde el hito 8 crea también las de ataque de los enemigos humanoides (enemy_anims.py) en /Game/Local/Anims/Enemigos.
+Desde el hito 8 crea también las de ataque de los enemigos humanoides (enemy_anims.py) en /Game/Local/Anims/Enemigos
+y desde el hito 9 las de recolección (gather_anims.py) en /Game/Local/Anims/Recoleccion.
 
 Lee la pose de referencia del esqueleto instalado, calcula cada fotograma con forge_pose.py (IK y FK propios) y
 escribe las pistas en /Game/Local/Anims/Forge. Content/Local no se sube: lo que se sube es este script y las
@@ -19,14 +20,17 @@ import importlib  # noqa: E402
 import enemy_anims  # noqa: E402
 import fist_anims  # noqa: E402
 import forge_pose as fp  # noqa: E402
+import gather_anims  # noqa: E402
 
 importlib.reload(fp)
 importlib.reload(fist_anims)
 importlib.reload(enemy_anims)
+importlib.reload(gather_anims)
 
 MESH = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"
 OUT_DIR = "/Game/Local/Anims/Forge"
 ENEMY_DIR = "/Game/Local/Anims/Enemigos"
+GATHER_DIR = "/Game/Local/Anims/Recoleccion"
 
 lib = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -121,7 +125,8 @@ def main():
     s = fp.Skeleton(bones)
     log(f"esqueleto: {len(s.names)} huesos, error de FK {s.check_fk():.4f} cm")
     rig = fp.Rig(s)
-    for out_dir, anims in ((OUT_DIR, fist_anims.all_anims()), (ENEMY_DIR, enemy_anims.all_anims())):
+    for out_dir, anims in ((OUT_DIR, fist_anims.all_anims()), (ENEMY_DIR, enemy_anims.all_anims()),
+                           (GATHER_DIR, gather_anims.all_anims())):
         lib.make_directory(out_dir)
         for anim in anims:
             seq, frames, fps = write_anim(skel, rig, anim, out_dir)

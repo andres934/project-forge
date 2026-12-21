@@ -26,7 +26,7 @@ const FColor WarningColor(255, 170, 60);
 
 // Versión de la configuración de balance: cambia cuando cambian curvas o tasas (sirve para las métricas, 14.5).
 const char* kConfigVersion = "curva-lineal-0.015-dic20";
-const char* kGameVersion = "hito7";
+const char* kGameVersion = "hito9";
 
 FString Utf8(const std::string& Text)
 {
@@ -231,6 +231,10 @@ forge::SaveData AForgeCharacter::CaptureSave() const
 		}
 	}
 
+	Data.hasTools = true;
+	Data.tools = GatherTools.items();
+	Data.gathered = GatherTotals;
+
 	Data.expedition = Expedition.snapshot();
 
 	// Caído, se guarda donde va a reaparecer: cargar no deshace la muerte (14.4).
@@ -268,6 +272,14 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 	{
 		SwordGrip = Utf8(Data.swordGrip);
 	}
+
+	// Herramientas y registro de recolección (hito 9); las partidas anteriores empiezan con pico y hacha de bronce.
+	GatherTools = forge::ToolBelt::starting();
+	if (Data.hasTools)
+	{
+		GatherTools.restore(Data.tools);
+	}
+	GatherTotals = Data.gathered;
 
 	Expedition.restore(Data.expedition);
 	DestroyBag();
@@ -308,6 +320,9 @@ void AForgeCharacter::ResetToNewCharacter()
 	Abilities = forge::AbilityBook(Abilities.config());
 	Expedition = forge::Expedition(Expedition.config());
 	DestroyBag();
+	InterruptGather();
+	GatherTools = forge::ToolBelt::starting();
+	GatherTotals.clear();
 	SaveCount = 0;
 	PlayedSeconds = 0.0;
 	SavedWeaponFamily.Reset();

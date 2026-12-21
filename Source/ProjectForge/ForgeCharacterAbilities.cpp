@@ -75,6 +75,7 @@ void AForgeCharacter::SetupWeapons()
 
 void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
 {
+	InterruptGather();
 	if (MoveState == EForgeMoveState::Attacking)
 	{
 		CancelAttack();
@@ -229,6 +230,7 @@ bool AForgeCharacter::CanCastNow() const
 
 void AForgeCharacter::SlotPressed(int32 Slot)
 {
+	InterruptGather();
 	const forge::AbilityDef* Def = Abilities.slot(ActiveFamily, Slot);
 	if (!Def)
 	{
@@ -251,6 +253,7 @@ void AForgeCharacter::SlotReleased(int32 Slot)
 
 void AForgeCharacter::UltimatePressed()
 {
+	InterruptGather();
 	const forge::AbilityDef* Def = forge::ultimateOf(ActiveFamily);
 	if (!Def || !CanCastNow())
 	{

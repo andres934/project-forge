@@ -9,7 +9,7 @@ using namespace forge;
 
 namespace {
 
-bool near(double a, double b, double eps = 1e-6) { return std::abs(a - b) < eps; }
+bool closeTo(double a, double b, double eps = 1e-6) { return std::abs(a - b) < eps; }
 
 Progression withLevel(Skill s, int level) {
     Progression p(defaultProgressionConfig());
@@ -91,7 +91,7 @@ TEST_CASE("Recolección: el resultado no depende de los fotogramas por segundo")
     GatherRun a(r, *findTool("pico_bronce"), 1);
     const GatherRun::Step whole = a.tick(60.0);
     CHECK(whole.completed && whole.impacts == 8 && whole.strikesStarted == 8);
-    CHECK(near(runSeconds(GatherRun(r, *findTool("pico_bronce"), 1), false, 1.0 / 144), 
+    CHECK(closeTo(runSeconds(GatherRun(r, *findTool("pico_bronce"), 1), false, 1.0 / 144), 
                runSeconds(GatherRun(r, *findTool("pico_bronce"), 1), false, 1.0 / 20), 0.06));
 }
 
@@ -104,11 +104,11 @@ TEST_CASE("Recolección: fallar la precisión no penaliza y solo cuenta un inten
     run.tick(run.strikeSeconds() * run.impactFraction() - 0.1);
     CHECK(run.press() == PreciseResult::Ignored);
     run.tick(0.06);
-    CHECK(near(run.progress(), 1.0 / 8));  // El golpe fallado cuenta igual
+    CHECK(closeTo(run.progress(), 1.0 / 8));  // El golpe fallado cuenta igual
     run.tick(run.strikeSeconds());
     CHECK(run.press() == PreciseResult::Hit);
-    CHECK(near(run.progress(), 2.5 / 8));
-    CHECK(near(run.preciseShare(), 0.5));
+    CHECK(closeTo(run.progress(), 2.5 / 8));
+    CHECK(closeTo(run.preciseShare(), 0.5));
 }
 
 TEST_CASE("Recolección: cancelar corta la secuencia") {
@@ -120,10 +120,10 @@ TEST_CASE("Recolección: cancelar corta la secuencia") {
 }
 
 TEST_CASE("Recolección: la estamina por golpe baja con el nivel hasta cero en el 80") {
-    CHECK(near(gatherStaminaCost(1), 6.0));
+    CHECK(closeTo(gatherStaminaCost(1), 6.0));
     CHECK(gatherStaminaCost(40) < gatherStaminaCost(20));
-    CHECK(near(gatherStaminaCost(80), 0));
-    CHECK(near(gatherStaminaCost(99), 0));
+    CHECK(closeTo(gatherStaminaCost(80), 0));
+    CHECK(closeTo(gatherStaminaCost(99), 0));
 }
 
 TEST_CASE("Herramientas: nunca se rompen antes de su vida garantizada y después acaban rompiéndose") {
@@ -176,7 +176,7 @@ TEST_CASE("Recolección: al completar llegan materiales y XP, con extra por prec
     CHECK(plain.materials.front().id == "Mineral de cobre");
     CHECK(plain.discovery);
     CHECK(total(precise) > total(plain));
-    CHECK(near(t1.wear("pico_bronce"), 1));
+    CHECK(closeTo(t1.wear("pico_bronce"), 1));
     CHECK(!completeGather(r, "pico_bronce", 0, p, t1, l1, r1).discovery || l1.size() > 1);
 }
 
@@ -223,14 +223,14 @@ TEST_CASE("Recurso: el árbol tumbado espera a que lo proceses") {
     ResourceNode n({true, 300, 2500});
     n.fell(0.75);
     CHECK(n.state() == NodeState::Felled);
-    CHECK(near(n.preciseShare(), 0.75));
+    CHECK(closeTo(n.preciseShare(), 0.75));
     n.tick(100, 0, true);
     n.deplete();
     CHECK(n.state() == NodeState::Depleted);
-    CHECK(near(n.respawnLeft(), 300));
+    CHECK(closeTo(n.respawnLeft(), 300));
     n.tick(300, 9000, false);
     CHECK(n.state() == NodeState::Available);
-    CHECK(near(n.preciseShare(), 0));
+    CHECK(closeTo(n.preciseShare(), 0));
 }
 
 TEST_CASE("Partida: guarda herramientas y registro; una partida anterior no trae ninguna") {
@@ -244,7 +244,7 @@ TEST_CASE("Partida: guarda herramientas y registro; una partida anterior no trae
     CHECK(r.data.unknown.empty());
     ToolBelt b;
     b.restore(r.data.tools);
-    CHECK(near(b.wear("pico_bronce"), 12.5));
+    CHECK(closeTo(b.wear("pico_bronce"), 12.5));
     CHECK(!b.has("hacha_bronce"));
     CHECK(r.data.gathered.at("Mineral de cobre") == 34);
     CHECK(!parseSave(serializeSave(SaveData{})).data.hasTools);

@@ -83,7 +83,14 @@ AForgeCharacter::AForgeCharacter()
 	SwordGripMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SwordGrip"));
 	SwordGripMesh->SetupAttachment(SwordPivot);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	for (UStaticMeshComponent* Part : {SwordBladeMesh.Get(), SwordGuardMesh.Get(), SwordGripMesh.Get()})
+	// Pico o hacha gris mientras se recolecta (hito 9): mango y cabeza de cubo, ocultos el resto del tiempo.
+	ToolPivot = CreateDefaultSubobject<USceneComponent>(TEXT("ToolPivot"));
+	ToolPivot->SetupAttachment(GetMesh());
+	ToolHandleMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ToolHandle"));
+	ToolHandleMesh->SetupAttachment(ToolPivot);
+	ToolHeadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ToolHead"));
+	ToolHeadMesh->SetupAttachment(ToolPivot);
+	for (UStaticMeshComponent* Part : {SwordBladeMesh.Get(), SwordGuardMesh.Get(), SwordGripMesh.Get(), ToolHandleMesh.Get(), ToolHeadMesh.Get()})
 	{
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCastShadow(true);
@@ -92,6 +99,9 @@ AForgeCharacter::AForgeCharacter()
 			Part->SetStaticMesh(Cube.Object);
 		}
 	}
+	ToolPivot->SetVisibility(false, true);
+	ToolHandleMesh->SetVisibility(false);
+	ToolHeadMesh->SetVisibility(false);
 }
 
 void AForgeCharacter::BeginPlay()
@@ -220,6 +230,7 @@ FString AForgeCharacter::GetMoveStateName() const
 	case EForgeMoveState::Parrying: return Defense.parryRecoveryLeft() > 0 ? TEXT("Parry fallido: recuperando") : TEXT("Parry");
 	case EForgeMoveState::Staggered: return Defense.guardBrokenLeft() > 0 ? TEXT("GUARDIA ROTA") : TEXT("Tambaleo");
 	case EForgeMoveState::Stance: return TEXT("Postura");
+	case EForgeMoveState::Gathering: return TEXT("Recolectando");
 	case EForgeMoveState::Dead: return TEXT("Caido");
 	}
 	return TEXT("?");
@@ -357,7 +368,7 @@ void AForgeCharacter::Move(const FInputActionValue& Value)
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Attacking || MoveState == EForgeMoveState::Parrying ||
 		MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Stance ||
-		MoveState == EForgeMoveState::Dead || !Controller)
+		MoveState == EForgeMoveState::Gathering || MoveState == EForgeMoveState::Dead || !Controller)
 	{
 		return;
 	}
@@ -384,6 +395,7 @@ void AForgeCharacter::Look(const FInputActionValue& Value)
 
 void AForgeCharacter::JumpPressed()
 {
+	InterruptGather();
 	if (MoveState == EForgeMoveState::Climbing)
 	{
 		// Impulso escalando: gasta estamina y sube un tramo.
@@ -482,6 +494,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	case EForgeMoveState::Dodging: UpdateDodge(DeltaSeconds); break;
 	case EForgeMoveState::Climbing: UpdateClimb(DeltaSeconds); break;
 	case EForgeMoveState::Attacking: UpdateAttack(DeltaSeconds); break;
+	case EForgeMoveState::Gathering: UpdateGather(DeltaSeconds); break;
 	case EForgeMoveState::Blocking:
 	case EForgeMoveState::Parrying:
 	case EForgeMoveState::Staggered:
@@ -581,7 +594,8 @@ void AForgeCharacter::StartDodge()
 	{
 		return;
 	}
-	// La esquiva cancela cualquier golpe en curso y la postura de una habilidad (2.1).
+	// La esquiva cancela cualquier golpe en curso, la recolección y la postura de una habilidad (2.1).
+	InterruptGather();
 	if (MoveState == EForgeMoveState::Attacking)
 	{
 		CancelAttack();

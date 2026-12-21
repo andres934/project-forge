@@ -131,11 +131,15 @@ void AForgeHUD::DrawHUD()
 	{
 		DrawCentered(TEXT("E: recoger tu bolsa"), FLinearColor(1.f, 0.8f, 0.3f), Canvas->ClipY * 0.58f, 1.4f);
 	}
+	else if (Hero->IsGathering())
+	{
+		DrawGathering(Hero);
+	}
 	else if (!Hero->IsDead())
 	{
 		if (const AForgeInteractable* Target = Hero->FindInteractable())
 		{
-			DrawCentered(TEXT("E: ") + Target->GetInteractPrompt(), FLinearColor(0.85f, 0.9f, 1.f), Canvas->ClipY * 0.58f, 1.4f);
+			DrawCentered(TEXT("E: ") + Target->GetInteractPromptFor(Hero), FLinearColor(0.85f, 0.9f, 1.f), Canvas->ClipY * 0.58f, 1.4f);
 		}
 	}
 	DrawDamageNumbers();
@@ -348,6 +352,38 @@ void AForgeHUD::DrawOuting(const AForgeCharacter* Hero, float X, float Y)
 	}
 }
 
+void AForgeHUD::DrawGathering(const AForgeCharacter* Hero)
+{
+	// Avance de la extracción y, debajo, el golpe en curso: una marca recorre la barra y el clic dentro de la franja
+	// verde (cuando la herramienta toca) es un golpe preciso. No acertar no penaliza (1.2.3).
+	const float W = 260.f;
+	const float X = Canvas->ClipX * 0.5f - W * 0.5f;
+	float Y = Canvas->ClipY * 0.62f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X - 2.f, Y - 2.f, W + 4.f, 14.f);
+	DrawRect(FLinearColor(0.95f, 0.7f, 0.2f), X, Y, W * Hero->GetGatherProgress(), 10.f);
+	if (Hero->IsProcessingTrunk())
+	{
+		DrawCentered(TEXT("Procesando el tronco"), FLinearColor(1.f, 0.85f, 0.4f), Y + 18.f, 1.f);
+		return;
+	}
+	const forge::GatherRun& Run = Hero->GetGatherRun();
+	Y += 20.f;
+	const float From = static_cast<float>(Run.windowStart());
+	const float To = static_cast<float>(Run.windowEnd());
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X - 2.f, Y - 2.f, W + 4.f, 18.f);
+	DrawRect(Run.pressedThisStrike() ? FLinearColor(0.35f, 0.4f, 0.35f, 0.8f) : FLinearColor(0.25f, 0.85f, 0.35f, 0.9f), X + W * From, Y, W * (To - From), 14.f);
+	DrawRect(FLinearColor::White, X + W * static_cast<float>(Run.strikeFraction()) - 2.f, Y - 3.f, 4.f, 20.f);
+	bool bHit = false;
+	if (Hero->GetGatherFlash(bHit) > 0.f)
+	{
+		DrawCentered(bHit ? TEXT("PRECISO") : TEXT("Casi"), bHit ? FLinearColor(0.4f, 1.f, 0.5f) : FLinearColor(0.7f, 0.7f, 0.7f), Y + 22.f, bHit ? 1.5f : 1.1f);
+	}
+	else
+	{
+		DrawCentered(TEXT("Clic en la franja verde: golpe preciso   |   E o moverte: dejarlo"), FLinearColor(1.f, 1.f, 1.f, 0.6f), Y + 22.f, 0.8f);
+	}
+}
+
 void AForgeHUD::DrawDungeon(const AForgeCharacter* Hero)
 {
 	const forge::Expedition& Outing = Hero->GetExpedition();
@@ -533,6 +569,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(FString::Printf(TEXT("Defensa: %d bloqueos, %d perfectos, %d parries (%d fallidos)"), Blocks, Perfect, Parries, M.count("parry_fallido")));
 	Line(FString::Printf(TEXT("         %d esquivas (%d perfectas), %d golpes recibidos, %d contraataques"), Dodges + PerfectDodges, PerfectDodges, Taken,
 		static_cast<int>(M.sum("golpe", "contraataque"))));
+	Line(FString::Printf(TEXT("Recoleccion: %d operaciones, %.0f unidades   |   %s"), M.count("recoleccion"), M.sum("recoleccion", "unidades"), *Hero->GetToolSummary()));
 	// Combate real y muerte (hito 5).
 	int Kills = 0;
 	for (const forge::MetricEvent& E : M.events())
@@ -582,6 +619,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("Patron: N normal, R rapido, I imparable"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeFichas 3 | ForgeEnemigos 0/1 | ForgeReaparecer (todas las zonas)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeIrA rompemuros | lanzadores | campamento | duelistas | jabalies | lobos | ciervos | larvas | fuera"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeRecolectar cobre | pino... | ForgeHerramienta acero | ForgeDesgaste 40 | ForgeRecursos"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMorir | ForgeMateriales 5 | ForgeBolsaTiempo 30"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMazmorra 1/0 (entrada aqui) | ForgeJefe"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeArma espada | ForgeAfinidad 30 | ForgeImpetu 100"), FLinearColor(0.7f, 0.9f, 1.f));

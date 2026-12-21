@@ -109,6 +109,11 @@ void AForgeCharacter::AttackPressed()
 	{
 		return;  // El clic es para la interfaz (arrastrar habilidades), no para golpear
 	}
+	if (MoveState == EForgeMoveState::Gathering)
+	{
+		PressPrecise();  // Recolectando, el clic es el golpe preciso
+		return;
+	}
 	bAttackHeld = true;
 	AttackHeldTime = 0.f;
 }

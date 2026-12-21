@@ -1,4 +1,4 @@
-// Base de todo lo que se usa con la tecla E en el mundo (puertas ahora; palancas, cofres, estaciones de
+// Base de todo lo que se usa con la tecla E en el mundo (puertas, vetas y árboles; estaciones de
 // fabricación más adelante). El personaje busca el más cercano a su alcance y el HUD enseña su aviso.
 #pragma once
 
@@ -20,6 +20,9 @@ public:
 	virtual FVector GetInteractPoint() const { return GetActorLocation(); }
 	// Texto del aviso, sin la tecla: «abrir la puerta».
 	virtual FString GetInteractPrompt() const { return TEXT("usar"); }
+	// Lo mismo según quién lo usa: un tronco caído vale en toda su longitud y una veta dice qué te falta.
+	virtual FVector GetInteractPointFor(const AActor* User) const { return GetInteractPoint(); }
+	virtual FString GetInteractPromptFor(const AActor* User) const { return GetInteractPrompt(); }
 	virtual bool CanInteract(const AActor* User) const { return true; }
 	virtual void Interact(AActor* User) {}
 
