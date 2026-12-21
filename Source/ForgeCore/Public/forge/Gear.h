@@ -79,6 +79,7 @@ struct GearItem {
     bool revealed = true;
     bool crafted = false;      // Hecho por el jugador
     double combatSeconds = 0;  // Peleado con el objeto mientras las propiedades siguen ocultas
+    bool stored = false;       // En el almacén del pueblo: hay que sacarlo para equiparlo (3.4)
 };
 
 struct GearConfig {
@@ -92,6 +93,38 @@ struct GearConfig {
 
 FORGECORE_API const char* qualityName(double quality);
 FORGECORE_API double baseMultiplier(const GearItem& item, const GearConfig& cfg = {});
+// Sortea las propiedades que pide la rareza: distintas entre sí y del grupo del objeto (arma o armadura). favoured
+// inclina el sorteo hacia una (Count = ninguna). Quedan ocultas si hay alguna.
+FORGECORE_API void rollProperties(GearItem& item, Random& rng, PropertyType favoured = PropertyType::Count, double favouredWeight = 1.0,
+                                  const GearConfig& cfg = {});
+
+// ---- Equipo que sueltan los enemigos (3.7 y 3.8, hito 11) ----
+
+struct GearDropSource {
+    std::string item;                // Nombre en el botín del enemigo
+    std::vector<std::string> parts;  // Equipo que da
+    bool pickOne = false;            // Solo una de las piezas, todas con la misma probabilidad
+};
+
+struct GearDropConfig {
+    // La espada entera son sus dos piezas; la armadura pesada, una de las tres.
+    std::vector<GearDropSource> sources = {
+        {"Espada corta de bronce", {"hoja_bronce", "empunadura_pino_una_mano"}, false},
+        {"Espada de bronce", {"hoja_bronce", "empunadura_pino_una_mano"}, false},
+        {"Guanteletes grandes de bronce", {"guanteletes_bronce"}, false},
+        {"Armadura pesada de bronce", {"yelmo_bronce", "grebas_bronce", "coraza_bronce"}, true},
+    };
+    // Común a legendario, en pesos: lo que sueltan los enemigos rara vez trae propiedades.
+    std::array<double, 5> rarity{95, 4, 0.8, 0.19, 0.01};
+    std::array<double, 5> rarityElite{80, 15, 4, 0.9, 0.1};
+    double qualityMin = 0.05, qualityMax = 0.60;  // Usado: en general, peor que lo fabricado
+    double uniqueChance = 0.0001;                 // Fija e independiente (3.7)
+    double uniqueQualityMin = 0.75;
+    int uniqueLevelWindow = 20;                   // Solo si el nivel del objeto está a 20 o menos por debajo del tuyo
+};
+// Vacío si ese botín no es una pieza de equipo.
+FORGECORE_API std::vector<GearItem> rollGearDrop(const std::string& lootItem, bool elite, const Progression& p, Random& rng,
+                                                 const GearDropConfig& drops = {}, const GearConfig& cfg = {});
 
 class FORGECORE_API GearBag {
 public:
@@ -102,6 +135,7 @@ public:
     const GearItem* find(int uid) const;
     GearItem* find(int uid);
     const std::vector<GearItem>& items() const { return items_; }
+    bool remove(int uid);  // Vendido; quien llama comprueba antes que no esté puesto
     void restore(std::vector<GearItem> items);
 
 private:
@@ -119,7 +153,7 @@ struct Loadout {
     FORGECORE_API bool wears(int uid) const;
 };
 
-enum class EquipBlock { None, Unknown, Level };
+enum class EquipBlock { None, Unknown, Level, Stored };
 struct EquipCheck {
     EquipBlock block = EquipBlock::Unknown;
     int level = 1;

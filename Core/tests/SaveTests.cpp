@@ -255,3 +255,41 @@ TEST_CASE("Guardado: un objeto retirado se conserva aparte y no estorba a los nu
     sanitizeLoadout(GearBag{}, l);
     CHECK(l[GearSlot::Blade] == 0);
 }
+
+TEST_CASE("Guardado: suministros, monedas, comerciante y conjuntos vuelven igual") {
+    SaveData s = sampleSave();
+    s.gear.front().stored = true;
+    addMaterials(s.supplies.carried, kMinorPotion, 3);
+    addMaterials(s.supplies.stored, planItem("corte_fino_pino"), 1);
+    s.trade = {77, 12.5, {{kMinorPotion, 2}}};
+    s.presets[2].used = true;
+    s.presets[2].family = WeaponFamily::Sword;
+    s.presets[2].loadout[GearSlot::Blade] = 4;
+    s.presets[2].abilities[1][3] = "tajo";
+    const LoadResult r = parseSave(serializeSave(s));
+    CHECK(r.status == LoadStatus::Ok);
+    CHECK(r.data.gear.front().stored);
+    CHECK(countOf(r.data.supplies.carried, kMinorPotion) == 3);
+    CHECK(countOf(r.data.supplies.stored, planItem("corte_fino_pino")) == 1);
+    CHECK(r.data.trade.coins == 77 && r.data.trade.sinceRestock == 12.5 && r.data.trade.bought.at(kMinorPotion) == 2);
+    CHECK(!r.data.presets[0].used && r.data.presets[2].used && r.data.presets[2].family == WeaponFamily::Sword);
+    CHECK(r.data.presets[2].loadout[GearSlot::Blade] == 4 && r.data.presets[2].abilities[1][3] == "tajo");
+}
+
+TEST_CASE("Guardado: una partida del hito 10 pasa las monedas a la bolsa y las piezas enteras a equipo") {
+    const LoadResult r = parseSave(signedSave("forge-partida=2\nequipo=1\nequipo.7=guanteletes_bronce|0.5|0|1|0|0|\npuesto.guanteletes=7\n"
+                                              "asegurado.Monedas=30\nllevado.Monedas=4\nasegurado.Espada de bronce=2\n"
+                                              "llevado.Armadura pesada de bronce=1\nasegurado.Hueso=3\n"));
+    CHECK(r.status == LoadStatus::Migrated && r.warnings.empty());
+    CHECK(r.data.trade.coins == 34);
+    CHECK(totalCount(r.data.expedition.secured) == 3 && r.data.expedition.carried.empty());
+    CHECK(r.data.gear.size() == 6);
+    int stored = 0, blades = 0;
+    for (const GearItem& g : r.data.gear) {
+        stored += g.stored;
+        blades += g.def == "hoja_bronce";
+        CHECK(g.uid >= 7);
+    }
+    CHECK(stored == 5 && blades == 2);
+    CHECK(r.data.loadout[GearSlot::Gauntlets] == 7);
+}

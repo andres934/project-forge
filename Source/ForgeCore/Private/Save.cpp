@@ -93,7 +93,8 @@ bool startsWith(const std::string& s, const char* prefix, std::string& rest) {
     return true;
 }
 
-// Un objeto por línea: «equipo.<uid>=id|calidad|rareza|revelado|hecho|combate|propiedad:valor,…».
+// Un objeto por línea: «equipo.<uid>=id|calidad|rareza|revelado|hecho|combate|propiedad:valor,…|en el almacén».
+// Hasta la versión 2 no había almacén y el último campo no existe.
 std::string gearText(const GearItem& g) {
     std::string out = g.def + "|" + num(g.quality) + "|" + num(static_cast<std::int64_t>(g.rarity)) + "|" + (g.revealed ? "1" : "0") + "|" +
                       (g.crafted ? "1" : "0") + "|" + num(g.combatSeconds) + "|";
@@ -101,7 +102,7 @@ std::string gearText(const GearItem& g) {
         if (i > 0) out += ',';
         out += std::string(propertyDef(g.properties[i].type).key) + ":" + num(g.properties[i].value);
     }
-    return out;
+    return out + "|" + (g.stored ? "1" : "0");
 }
 
 std::vector<std::string> split(const std::string& s, char sep) {
@@ -119,7 +120,7 @@ std::vector<std::string> split(const std::string& s, char sep) {
 bool parseGear(const std::string& text, GearItem& g) {
     const std::vector<std::string> f = split(text, '|');
     std::int64_t rarity = 0;
-    if (f.size() != 7 || !findGear(f[0]) || !parseDouble(f[1], g.quality) || !parseInt(f[2], rarity) || rarity < 0 || rarity > 5 ||
+    if ((f.size() != 7 && f.size() != 8) || !findGear(f[0]) || !parseDouble(f[1], g.quality) || !parseInt(f[2], rarity) || rarity < 0 || rarity > 5 ||
         !parseDouble(f[5], g.combatSeconds)) {
         return false;
     }
@@ -128,6 +129,7 @@ bool parseGear(const std::string& text, GearItem& g) {
     g.rarity = static_cast<Rarity>(rarity);
     g.revealed = f[3] == "1";
     g.crafted = f[4] == "1";
+    g.stored = f.size() == 8 && f[7] == "1";
     if (f[6].empty()) return true;
     for (const std::string& part : split(f[6], ',')) {
         const std::size_t colon = part.find(':');
@@ -145,6 +147,35 @@ bool parseGear(const std::string& text, GearItem& g) {
         g.properties.push_back(p);
     }
     return true;
+}
+
+// «<número>.arma», «<número>.puesto.<ranura>» o «<número>.ranura.<arma>.<posición>».
+bool parsePreset(const std::string& key, const std::string& value, PresetList& presets) {
+    const std::vector<std::string> f = split(key, '.');
+    std::int64_t i = -1;
+    if (f.size() < 2 || !parseInt(f[0], i) || i < 0 || i >= static_cast<std::int64_t>(kPresetCount)) return false;
+    Preset& p = presets[static_cast<std::size_t>(i)];
+    if (f[1] == "arma" && f.size() == 2) {
+        p.used = true;
+        p.family = value == familyName(WeaponFamily::Sword) ? WeaponFamily::Sword : WeaponFamily::Gauntlets;
+        return true;
+    }
+    std::int64_t n = 0;
+    if (f[1] == "puesto" && f.size() == 3 && parseInt(value, n) && n > 0 && n < 1'000'000'000) {
+        for (std::size_t s = 0; s < kGearSlotCount; ++s) {
+            if (f[2] != gearSlotKey(static_cast<GearSlot>(s))) continue;
+            p.loadout.slots[s] = static_cast<int>(n);
+            return true;
+        }
+        return false;
+    }
+    if (f[1] != "ranura" || f.size() != 4 || !parseInt(f[3], n) || n < 0 || n >= 8) return false;
+    for (std::size_t w = 0; w < 2; ++w) {
+        if (f[2] != kFamilyKeys[w]) continue;
+        p.abilities[w][static_cast<std::size_t>(n)] = value;
+        return true;
+    }
+    return false;
 }
 
 // Cambios de formato: cada paso lleva las claves de la versión N a la N+1.
@@ -186,6 +217,43 @@ void migrateSave(std::map<std::string, std::string>& entries, int from) {
             entries["equipo.3"] = gearText(item);
             entries["puesto.empunadura"] = "3";
         }
+    }
+    if (from < 3) {
+        // Hito 11: las monedas dejan de ser un material y las piezas enteras de los enemigos pasan a ser equipo de verdad,
+        // común y en el almacén. Con «una de las tres» se da la última, que es la mejor.
+        const bool hasGear = entries.count("equipo") > 0 && entries["equipo"] == "1";
+        std::int64_t coins = 0, next = 1;
+        for (const auto& [key, value] : entries) {
+            std::int64_t uid = 0;
+            if (key.rfind("equipo.", 0) == 0 && parseInt(key.substr(7), uid)) next = std::max(next, uid + 1);
+        }
+        const GearDropConfig drops;
+        for (const char* prefix : {"llevado.", "mazmorra.botin.", "asegurado.", "bolsa.material.", "bolsa.mazmorra."}) {
+            const auto money = entries.find(std::string(prefix) + kCoinItem);
+            if (money != entries.end()) {
+                std::int64_t n = 0;
+                parseInt(money->second, n);
+                coins += std::max<std::int64_t>(0, n);
+                entries.erase(money);
+            }
+            for (const GearDropSource& source : drops.sources) {
+                const auto whole = entries.find(prefix + source.item);
+                if (whole == entries.end() || !hasGear) continue;
+                std::int64_t n = 0;
+                parseInt(whole->second, n);
+                entries.erase(whole);
+                for (std::int64_t i = 0; i < std::min<std::int64_t>(n, 200); ++i) {
+                    for (std::size_t part = source.pickOne ? source.parts.size() - 1 : 0; part < source.parts.size(); ++part) {
+                        GearItem item;
+                        item.def = source.parts[part];
+                        item.quality = drops.qualityMax;
+                        item.stored = true;
+                        entries["equipo." + num(next++)] = gearText(item);
+                    }
+                }
+            }
+        }
+        if (coins > 0) entries["monedas"] = num(coins);
     }
 }
 
@@ -298,6 +366,30 @@ std::string serializeSave(const SaveData& save) {
         w.put("encargo.aceptado", save.smith.acceptedAt);
         if (save.smith.combinedAt >= 0) w.put("encargo.combinado", save.smith.combinedAt);
         if (save.smith.finished) w.putBool("encargo.terminado", true);
+    }
+
+    w.putMaterials("suministro.", save.supplies.carried);
+    w.putMaterials("almacen.suministro.", save.supplies.stored);
+    w.putInt("monedas", save.trade.coins);
+    w.put("comerciante.tiempo", save.trade.sinceRestock);
+    for (const auto& [id, units] : save.trade.bought) {
+        if (units > 0) w.putInt("comerciante.comprado." + id, units);
+    }
+    for (std::size_t i = 0; i < kPresetCount; ++i) {
+        const Preset& p = save.presets[i];
+        if (!p.used) continue;
+        const std::string prefix = "conjunto." + num(static_cast<std::int64_t>(i)) + ".";
+        w.put(prefix + "arma", std::string(familyName(p.family)));
+        for (std::size_t s = 0; s < kGearSlotCount; ++s) {
+            if (p.loadout.slots[s] > 0) w.putInt(prefix + "puesto." + gearSlotKey(static_cast<GearSlot>(s)), p.loadout.slots[s]);
+        }
+        for (std::size_t f = 0; f < 2; ++f) {
+            for (std::size_t a = 0; a < 8; ++a) {
+                if (!p.abilities[f][a].empty()) {
+                    w.put(prefix + "ranura." + kFamilyKeys[f] + "." + num(static_cast<std::int64_t>(a)), p.abilities[f][a]);
+                }
+            }
+        }
     }
 
     const ExpeditionState& e = save.expedition;
@@ -477,6 +569,12 @@ LoadResult parseSave(const std::string& text) {
                 }
             }
         }
+        else if (startsWith(key, "suministro.", rest)) { int n = 0; if (toCount(key, value, n)) addMaterials(d.supplies.carried, rest, n); }
+        else if (startsWith(key, "almacen.suministro.", rest)) { int n = 0; if (toCount(key, value, n)) addMaterials(d.supplies.stored, rest, n); }
+        else if (key == "monedas") toCount(key, value, d.trade.coins);
+        else if (key == "comerciante.tiempo") toDouble(key, value, d.trade.sinceRestock);
+        else if (startsWith(key, "comerciante.comprado.", rest)) toCount(key, value, d.trade.bought[rest]);
+        else if (startsWith(key, "conjunto.", rest)) known = parsePreset(rest, value, d.presets);
         else if (key == "herramientas") d.hasTools = value == "1";
         else if (startsWith(key, "herramienta.", rest)) toDouble(key, value, d.tools[rest]);
         else if (startsWith(key, "recolectado.", rest)) toCount(key, value, d.gathered[rest]);

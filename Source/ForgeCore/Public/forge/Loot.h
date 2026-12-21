@@ -16,6 +16,10 @@
 
 namespace forge {
 
+// Nombres del botín que no son materiales.
+inline constexpr const char* kCoinItem = "Monedas";                       // Van directas a la bolsa de monedas (9.1)
+inline constexpr const char* kMinorPotion = "Pocion de curacion menor";  // Nombre PROVISIONAL (9.4)
+
 struct LootDrop {
     std::string item;
     int minCount = 1;
