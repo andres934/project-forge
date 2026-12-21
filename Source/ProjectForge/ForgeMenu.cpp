@@ -14,6 +14,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -994,8 +995,9 @@ private:
 		if (Kind != forge::CraftStation::Furnace)
 		{
 			// Material suplementario: uno por objeto; inclina el sorteo de propiedades sin garantizar nada.
-			TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(TextMain).Text(Txt(TEXT("Suplemento:")))];
+			// En varias líneas si no cabe: con los cuatro botones se salía del panel.
+			TSharedRef<SWrapBox> Row = SNew(SWrapBox).UseAllottedSize(true)
+				+ SWrapBox::Slot().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(TextMain).Text(Txt(TEXT("Suplemento:")))];
 			for (const char* Name : {"", "Hueso", "Resina", "Esquirla de cuarzo"})
 			{
 				const std::string Id = Name;
@@ -1011,7 +1013,7 @@ private:
 						Tip += FString::Printf(TEXT(", %s en armadura"), *FString(UTF8_TO_TCHAR(forge::propertyDef(OnArmour).name)).ToLower());
 					}
 				}
-				Row->AddSlot().AutoWidth().Padding(2.f, 0.f)
+				Row->AddSlot().Padding(2.f, 1.f)
 				[
 					SNew(SButton)
 					.IsFocusable(false)
