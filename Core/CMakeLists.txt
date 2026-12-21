@@ -11,6 +11,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(FORGE_CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../Source/ForgeCore)
 add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/DungeonGenerator.cpp
+    ${FORGE_CORE_DIR}/Private/DungeonLayout.cpp
+    ${FORGE_CORE_DIR}/Private/DungeonRun.cpp
     ${FORGE_CORE_DIR}/Private/Skills.cpp
     ${FORGE_CORE_DIR}/Private/Progression.cpp
     ${FORGE_CORE_DIR}/Private/Experience.cpp
@@ -53,6 +55,7 @@ enable_testing()
 add_executable(ForgeCoreTests
     tests/TestMain.cpp
     tests/DungeonGeneratorTests.cpp
+    tests/DungeonRunTests.cpp
     tests/ProgressionTests.cpp
     tests/ExperienceTests.cpp
     tests/AttributeTests.cpp

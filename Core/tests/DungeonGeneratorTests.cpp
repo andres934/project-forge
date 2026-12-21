@@ -46,3 +46,16 @@ TEST_CASE("La validacion detecta una mazmorra sin jefe") {
     }
     CHECK(!validateDungeon(d).ok);
 }
+
+TEST_CASE("Ningun tesoro sale directamente de la entrada") {
+    int treasures = 0;
+    for (std::uint64_t seed = 0; seed < 1000; ++seed) {
+        const Dungeon d = generateDungeon(seed);
+        for (const Room& room : d.rooms) {
+            if (room.type != RoomType::Treasure) continue;
+            ++treasures;
+            CHECK(room.neighbours.front() != 0);
+        }
+    }
+    CHECK(treasures > 300);
+}
