@@ -40,7 +40,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 8 | Plantel de enemigos (GDD 5.4): los 8 enemigos (rompemuros, lanzador de jabalinas, jabalí acorazado, lobo de la estepa, ciervo y larva de anomalía nuevos), cada tipo en su zona lejos del pueblo donde reaparece (AForgeEnemyCamp + forge::SpawnCamp; larvas en oleadas junto a la grieta), élites con rasgos (5.3), iconos de dificultad (5.2), un enemigo fuera de rango, botín según el equipo que llevan (3.8), animaciones de ataque propias (enemy_anims.py) y criaturas grises con animación procedural | Hecho (compilado y comprobado en el editor; Paola pidió subirlo a main el 21 dic sin probarlo aún; cifras y posiciones provisionales) |
 | 9 | Recolección (GDD 1.2.3 y 4.3): tala y minería con E, golpes automáticos con golpe preciso opcional (clic), pico y hacha de bronce con desgaste y rotura (el acero, por consola hasta el hito 10), requisitos de nivel y herramienta, hallazgos raros, hitos por cantidad, árboles que caen (dañan a los enemigos) y se procesan, reaparición fuera de vista; 13 vetas al pie de las montañas y todos los pinos y robles; animaciones propias (gather_anims.py) | Hecho (compilado y comprobado en el editor: 80 pinos, 33 robles, 110–119 FPS, aprobado por Paola el 21 dic sin probarlo aún; cifras provisionales). Sin ver aún en juego: reaparición por tiempo, rotura, daño del árbol a enemigos y que un ataque corte la recolección |
 | 10 | Fabricación (GDD 1.2.4 y 4.1): horno, yunque y banco de carpintero en el pueblo con E; 27 recetas de bronce y acero (lingotes, tablones, herramientas, guanteletes, armadura, hojas y empuñaduras), rareza según la maestría, propiedades ocultas que se revelan con el uso, suplementos, golpe preciso opcional al forjar, equipo en el menú lateral (pestañas Equipo y Estación), encargo guiado del herrero hasta la primera espada, guardado en formato 2 con migración y animaciones propias (craft_anims.py) | Hecho (aprobado por Paola el 21 dic; compilado y comprobado en el editor: encargo completo por consola, 111–116 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: suplementos y ritmo real de 10–15 min |
-| 11 | Inventario y comercio | |
+| 11 | Inventario y comercio (GDD 3.2, 3.4, 3.8 y bloque 9): 40 espacios con pilas de 999 y almacén sin límite en el pueblo, monedas, comerciante (compra al 50 % del valor y vende lo básico con existencias que se reponen), equipo de verdad en el botín de los enemigos, 3 conjuntos guardados que se cambian con X, poción de curación con Z (animación propia, item_anims.py), planos comprables y guardado en formato 3 con migración. La prima por escasez queda para MVP1.5 | Hecho (aprobado por Paola el 22 dic; compilado y comprobado en el editor por consola, 115 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: teclas E, X y Z, botín de enemigos reales y reposición por tiempo |
 | 13–14 | Mazmorra y jefe | |
 | 12 | Región completa (después del 14) | |
 | 15–16 | Arte, animación, sonido y balance final | |
@@ -59,11 +59,11 @@ en el PC de Paola queda como cambio local.
 
 ## Pendientes de la recolección (hito 9)
 
-- El herrero repone gratis la herramienta de bronce si te quedas sin ninguna (PROVISIONAL, hasta el comerciante).
+- El herrero solo regala la herramienta de bronce si no te queda ninguna y no puedes pagarla (hito 11, PROVISIONAL).
 - El estado de vetas y árboles no se guarda: al cargar la partida están todos enteros.
 - Los fresnos no se talan (PROVISIONAL): el catálogo solo tiene pino y roble.
 
-## Elecciones provisionales de la fabricación (hito 10) y pendientes para el hito 11
+## Elecciones provisionales de la fabricación (hito 10)
 
 - La hoja de bronce y la empuñadura de pino de una mano se hacen a nivel 1 (el GDD decía 5 y 3): si no, harían falta
   unos 100 lingotes antes de la primera espada del encargo.
@@ -72,9 +72,27 @@ en el PC de Paola queda como cambio local.
 - Lo fabricado va directo al almacén del pueblo; el equipo solo se cambia fuera de combate; las herramientas no tienen rareza.
 - Las propiedades ocultas se revelan tras 30 s de combate con la pieza, o gratis hablando con el herrero.
 - La habilidad propia de los Únicos está pendiente. Los planos especiales solo se obtienen por consola (`ForgePlano`)
-  hasta la mazmorra y el jefe. No hay propiedad de penetración.
-- Lobos y jabalíes sueltan Hueso. Las armas y armaduras enteras que sueltan los enemigos siguen siendo objetos simples
-  hasta el hito 11, igual que vender, conjuntos guardados y almacén con espacio.
+  hasta la mazmorra y el jefe; los tres planos básicos los vende el comerciante. No hay propiedad de penetración.
+- Lobos y jabalíes sueltan Hueso.
+
+## Elecciones provisionales del inventario y el comercio (hito 11)
+
+- Los materiales pasan solos al almacén al llegar al pueblo y se fabrica y se vende desde allí. El equipo y los
+  suministros se mueven a mano. Lo que llevas puesto, las herramientas y las monedas no ocupan espacio.
+- Si no cabe, el material se queda en el suelo; el equipo y los suministros van al almacén.
+- Al morir no se pierden monedas, equipo ni suministros; solo los materiales de la salida, como hasta ahora.
+- El comerciante repone cada hora jugada (el «día de juego» hasta que haya día y noche). No compra herramientas, ni lo
+  puesto, ni lo que usa un conjunto. Vender una pieza pide un segundo clic.
+- Precios: pico y hacha 40, poción 25 (5), carbón 12 (10), lingote de bronce 30 (10), planos 60, 60 y 120 (1 de cada).
+  Un test vigila que comprar materiales para fabricar y vender nunca dé beneficio.
+- Planos nuevos: Corte fino de pino (1 tronco, 3 tablones), Carbón vegetal (3 troncos, 1 carbón) y Aleación cuidada de
+  bronce (3 lingotes con 1 carbón). Nivel 5.
+- Botín de equipo: común 95 %, poco común 4 %, raro 0,8 %, épico 0,19 %, legendario 0,01 %; élites 80/15/4/0,9/0,1.
+  Calidad del 5 al 60 %, para que lo fabricado siga siendo mejor. Las espadas dan hoja y empuñadura.
+- Con dos o más conjuntos guardados X pasa al siguiente; si no, alterna guanteletes y espada. Tarda 1,2 s y un golpe
+  recibido lo corta. Los conjuntos se guardan fuera de combate.
+- Poción de curación menor (Z): 35 % de la vida, 0,8 s, 12 s de espera; un golpe la corta sin gastarla. También la
+  sueltan a veces saqueadores, lanzadores (5 %) y duelistas (10 %).
 
 ## Decisiones de diseño de Paola para más adelante
 
@@ -101,5 +119,6 @@ en el PC de Paola queda como cambio local.
 - Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
 - Recolección (hito 9): pico y hacha son cubos grises, el mineral son cubos de color sobre la roca y el tocón un cilindro (más ancho que el tronco del pino); en las rocas anchas el pico golpea al aire por encima del borde; faltan modelos, astillas, chispas y sonidos de golpe, caída y rotura.
 - Fabricación (hito 10): el martillo y la sierra son cubos, el horno es un cubo con brasas y el herrero un cilindro; la hoja de la sierra atraviesa el tablero de la mesa (CA_Serrar apunta hacia abajo); faltan modelos, fuelle, chispas, humo, sonidos y que la armadura puesta se vea en el personaje.
+- Comercio (hito 11): el comerciante es un cilindro, la poción no se ve en la mano al beber y faltan sonidos de monedas, compra y poción.
 - Interfaz (hito 7): iconos de disciplinas, armas, habilidades y objetos (ahora son iniciales sobre un color) y estilo final del menú lateral y la barra.
 - Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.

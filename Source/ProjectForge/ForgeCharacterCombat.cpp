@@ -62,6 +62,13 @@ bool AForgeCharacter::GetChargePose(UAnimSequence*& OutAnim, float& OutTime) con
 {
 	OutAnim = nullptr;
 	OutTime = 0.f;
+	// Beber una poción (hito 11): la mano izquierda lleva el frasco a la boca mientras se sigue andando.
+	if (DrinkLeft > 0.f)
+	{
+		OutAnim = NamedAnim(TEXT("beber"));
+		OutTime = OutAnim ? GetDrinkFraction() * OutAnim->GetPlayLength() : 0.f;
+		return OutAnim != nullptr;
+	}
 	if (ActiveFamily == forge::WeaponFamily::Gauntlets)
 	{
 		// Postura de una habilidad (Lectura: «id_postura») encima de la locomoción.
@@ -129,7 +136,7 @@ void AForgeCharacter::AttackReleased()
 	AttackHeldTime = 0.f;
 
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead() || SwapLeft > 0.f)
+		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
 	{
 		return;
 	}
@@ -981,7 +988,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito10", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito11", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

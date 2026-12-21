@@ -21,8 +21,9 @@ const std::vector<RecipeDef>& recipeCatalog() {
     static const std::vector<RecipeDef> catalog = [] {
         std::vector<RecipeDef> c;
         const std::string bronze = "Lingote de bronce", steel = "Lingote de acero", pine = "Tablon de pino", oak = "Tablon de roble";
-        auto material = [&](const char* id, const char* name, CraftStation st, Skill sk, int tier, int level, MaterialList in, const std::string& out, int count) {
-            c.push_back({id, name, st, sk, CraftKind::Processing, tier, level, std::move(in), CraftOutput::Material, out, count, false});
+        auto material = [&](const char* id, const char* name, CraftStation st, Skill sk, int tier, int level, MaterialList in, const std::string& out, int count,
+                            bool plan = false) {
+            c.push_back({id, name, st, sk, CraftKind::Processing, tier, level, std::move(in), CraftOutput::Material, out, count, plan});
         };
         auto tool = [&](const char* id, int tier, int level, MaterialList in) {
             c.push_back({id, findTool(id)->name, CraftStation::Anvil, Skill::Smithing, CraftKind::Equipment, tier, level, std::move(in), CraftOutput::Tool, id, 1, false});
@@ -36,6 +37,10 @@ const std::vector<RecipeDef>& recipeCatalog() {
         };
         material("lingote_bronce", "Lingote de bronce", CraftStation::Furnace, Skill::Smithing, 1, 1, {{"Mineral de cobre", 1}, {"Mineral de estano", 1}}, bronze, 1);
         material("refundir_bronce", "Refundir restos de bronce", CraftStation::Furnace, Skill::Smithing, 1, 1, {{"Restos de bronce", 3}}, bronze, 1);
+        // Planos convencionales básicos que vende el comerciante (hito 11): aprovechan mejor los materiales, pero ninguno hace
+        // falta para avanzar (1.2.4.1).
+        material("aleacion_cuidada", "Aleacion cuidada de bronce", CraftStation::Furnace, Skill::Smithing, 1, 5, {{"Mineral de cobre", 2}, {"Mineral de estano", 2}, {"Carbon", 1}}, bronze, 3, true);
+        material("carbon_vegetal", "Carbon vegetal", CraftStation::Furnace, Skill::Smithing, 1, 5, {{"Tronco de pino", 3}}, "Carbon", 1, true);
         material("lingote_acero", "Lingote de acero", CraftStation::Furnace, Skill::Smithing, 2, 20, {{"Mineral de hierro", 2}, {"Carbon", 1}}, steel, 1);
 
         gear("hoja_bronce", 1, {{bronze, 4}});
@@ -55,6 +60,7 @@ const std::vector<RecipeDef>& recipeCatalog() {
         gear("hoja_anomalia", 30, {{steel, 4}, {"Nucleo de anomalia", 1}}, true);
 
         material("tablones_pino", "Tablones de pino", CraftStation::Bench, Skill::Carpentry, 1, 1, {{"Tronco de pino", 1}}, pine, 2);
+        material("corte_fino_pino", "Corte fino de pino", CraftStation::Bench, Skill::Carpentry, 1, 5, {{"Tronco de pino", 1}}, pine, 3, true);
         material("tablones_roble", "Tablones de roble", CraftStation::Bench, Skill::Carpentry, 2, 20, {{"Tronco de roble", 1}}, oak, 2);
         gear("empunadura_pino_una_mano", 1, {{pine, 2}});
         gear("empunadura_pino_mano_y_media", 6, {{pine, 3}});
@@ -185,27 +191,9 @@ GearItem rollGear(const RecipeDef& r, int level, double preciseShare, const std:
         item.quality = std::clamp(centre + (rng.unit() * 2.0 - 1.0) * cfg.qualitySpread, 0.0, 1.0);
     }
 
-    // Propiedades distintas entre sí, del grupo del objeto; el suplementario solo inclina el sorteo.
+    // El suplementario solo inclina el sorteo de las propiedades.
     const GearDef* def = findGear(r.outputId);
-    const bool armour = def && isArmour(def->slot);
-    const double growth = 1.0 + gear.propertyTierGrowth * ((def ? def->tier : 1) - 1);
-    const PropertyType favoured = supplementProperty(supplement, armour);
-    std::vector<const PropertyDef*> pool;
-    for (const PropertyDef& d : propertyCatalog()) {
-        if (d.weapon != armour) pool.push_back(&d);
-    }
-    for (int n = propertyCount(item.rarity); n > 0 && !pool.empty(); --n) {
-        auto weight = [&](const PropertyDef* d) { return d->type == favoured ? cfg.supplementWeight : 1.0; };
-        double total = 0;
-        for (const PropertyDef* d : pool) total += weight(d);
-        double roll = rng.unit() * total;
-        std::size_t i = 0;
-        while (i + 1 < pool.size() && roll >= weight(pool[i])) roll -= weight(pool[i++]);
-        const PropertyDef& d = *pool[i];
-        item.properties.push_back({d.type, (d.min + (d.max - d.min) * rng.unit()) * growth});
-        pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(i));
-    }
-    item.revealed = item.properties.empty();
+    rollProperties(item, rng, supplementProperty(supplement, def && isArmour(def->slot)), cfg.supplementWeight, gear);
     return item;
 }
 

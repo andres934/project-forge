@@ -65,25 +65,20 @@ void AForgeCharacter::OnEnemyKilled(AActor* Enemy, const TArray<TPair<FString, i
 	const std::string EnemyName = Combatant ? std::string(TCHAR_TO_UTF8(*Combatant->GetCombatantName())) : std::string("?");
 	Event.tags.push_back({"enemigo", EnemyName});
 	int32 Total = 0;
-	float Rise = 0.f;
+	std::vector<forge::LootItem> Drops;
 	for (const TPair<FString, int32>& Item : Loot)
 	{
-		if (Item.Value <= 0 || Item.Key.IsEmpty())
+		if (Item.Value > 0 && !Item.Key.IsEmpty())
 		{
-			continue;
-		}
-		Expedition.collect(TCHAR_TO_UTF8(*Item.Key), Item.Value);
-		Total += Item.Value;
-		if (Enemy)
-		{
-			// Una línea por objeto, apiladas hacia arriba.
-			ShowFloatingText(Enemy->GetActorLocation() + FVector(0.f, 0.f, 60.f + Rise), FString::Printf(TEXT("+%d %s"), Item.Value, *Item.Key), LootColor, 1.4f);
-			Rise += 35.f;
+			Drops.push_back({std::string(TCHAR_TO_UTF8(*Item.Key)), Item.Value});
+			Total += Item.Value;
 		}
 	}
 	if (Total > 0)
 	{
 		Event.values.push_back({"botin", static_cast<double>(Total)});
+		const AForgeEnemy* Foe = Cast<AForgeEnemy>(Enemy);
+		CollectLoot(Drops, Foe && Foe->IsElite(), (Enemy ? Enemy : this)->GetActorLocation() + FVector(0.f, 0.f, 60.f));
 	}
 }
 
@@ -236,6 +231,8 @@ void AForgeCharacter::Die()
 	Defense.endParryStance();
 	UltimateLeft = 0.f;
 	SwapLeft = 0.f;
+	PendingPreset = -1;
+	DrinkLeft = 0.f;
 	bBlockHeld = false;
 	bExitHeld = false;
 	Defense.releaseBlock();

@@ -23,9 +23,12 @@
 #include "forge/Experience.h"
 #include "forge/Gear.h"
 #include "forge/Inventory.h"
+#include "forge/Presets.h"
+#include "forge/Trade.h"
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -482,12 +485,11 @@ public:
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(2.f, 2.f, 2.f, 0.f)
 					[
-						// Solo mientras estás en una estación.
-						SNew(SBox)
-						.Visibility_Lambda([this]() { const AForgeCharacter* Hero = HeroOf(Owner); return Hero && Hero->GetMenuTab() == EForgeMenuTab::Station ? EVisibility::Visible : EVisibility::Collapsed; })
-						[
-							MakeTab(EForgeMenuTab::Station, TEXT("Estacion de fabricacion (E: cerrar)"))
-						]
+						// Solo mientras estás en una estación o en un mostrador.
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Station, TEXT("Estacion de fabricacion (E: cerrar)"))]
+						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Merchant, TEXT("Comerciante (E: cerrar)"))]
+						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Storage, TEXT("Almacen del pueblo (E: cerrar)"))]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
 					[
@@ -530,6 +532,7 @@ public:
 		if (Hero->GetMenuTab() != LastTab)
 		{
 			SelectedFamily = Hero->GetActiveFamily();
+			SellConfirmUid = 0;
 		}
 		// Se rehace el contenido solo cuando cambia lo que enseña (las cifras que cambian a cada momento van con
 		// lambdas), para que la descripción emergente y el arrastre no parpadeen.
@@ -545,6 +548,8 @@ public:
 			case EForgeMenuTab::Skills: Body->SetContent(BuildSkills(*Hero)); break;
 			case EForgeMenuTab::Equipment: Body->SetContent(BuildEquipment(*Hero)); break;
 			case EForgeMenuTab::Station: Body->SetContent(BuildStation(*Hero)); break;
+			case EForgeMenuTab::Merchant: Body->SetContent(BuildMerchant(*Hero)); break;
+			case EForgeMenuTab::Storage: Body->SetContent(BuildStorage(*Hero)); break;
 			default: Body->SetContent(SNullWidget::NullWidget); break;
 			}
 		}
@@ -574,6 +579,100 @@ private:
 			];
 	}
 
+	TSharedRef<SWidget> MakePlaceTab(EForgeMenuTab Tab, const TCHAR* Label)
+	{
+		return SNew(SBox)
+			.Visibility_Lambda([this, Tab]() { const AForgeCharacter* Hero = HeroOf(Owner); return Hero && Hero->GetMenuTab() == Tab ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				MakeTab(Tab, Label)
+			];
+	}
+
+	// Botón pequeño que llama a una acción del personaje.
+	TSharedRef<SWidget> MakeAction(const FString& Label, TFunction<void(AForgeCharacter&)> Action, bool bEnabled = true, const FString& Tip = FString())
+	{
+		return SNew(SButton)
+			.IsFocusable(false)
+			.IsEnabled(bEnabled)
+			.ToolTipText(Txt(Tip))
+			.OnClicked_Lambda([this, Action]()
+			{
+				if (AForgeCharacter* H = HeroOf(Owner))
+				{
+					Action(*H);
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Font(Font(9)).Text(Txt(Label))
+			];
+	}
+
+	// Fila de lista: título, detalle y botones a la derecha.
+	TSharedRef<SWidget> MakeRow(const FString& Title, const FLinearColor& TitleColor, const FString& Detail, const FLinearColor& DetailColor, const TSharedRef<SWidget>& Buttons)
+	{
+		return SNew(SBorder)
+			.BorderImage(White())
+			.BorderBackgroundColor(CardColor)
+			.Padding(FMargin(8.f, 5.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(TitleColor).Text(Txt(Title))]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(DetailColor).Text(Txt(Detail))]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f, 0.f, 0.f)[Buttons]
+			];
+	}
+
+	static TSharedRef<SWidget> MakeHeading(const FString& Text, int32 Size = 13)
+	{
+		return SNew(STextBlock).Font(Font(Size, true)).ColorAndOpacity(Gold).Text(Txt(Text));
+	}
+
+	static TSharedRef<SWidget> MakeNote(const FString& Text, const FLinearColor& Color = TextDim)
+	{
+		return SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(Color).Text(Txt(Text));
+	}
+
+	static FString GearDetail(const forge::GearItem& Item)
+	{
+		return FString::Printf(TEXT("%s, calidad %s (%.0f %%)"), UTF8_TO_TCHAR(forge::rarityName(Item.rarity)), UTF8_TO_TCHAR(forge::qualityName(Item.quality)), Item.quality * 100.0);
+	}
+
+	// Todo lo que se posee, para saber cuándo rehacer una pantalla.
+	static FString BelongingsSignature(const AForgeCharacter& Hero)
+	{
+		FString S;
+		const forge::Belongings Own = Hero.GetBelongings();
+		for (const std::vector<forge::InventoryEntry>& List : {forge::inventoryEntries(Own, Hero.GetInventoryConfig()), forge::storageEntries(Own, Hero.GetInventoryConfig())})
+		{
+			for (const forge::InventoryEntry& Entry : List)
+			{
+				S += FString::Printf(TEXT("%s:%d:%d:%d;"), *Utf8(Entry.id), Entry.uid, Entry.count, static_cast<int32>(Entry.state));
+			}
+			S += TEXT("/");
+		}
+		return S;
+	}
+
+	static FString PresetSignature(const AForgeCharacter& Hero)
+	{
+		FString S = FString::Printf(TEXT("|%d:"), Hero.GetCurrentPreset());
+		for (const forge::Preset& Preset : Hero.GetPresets())
+		{
+			S += FString::Printf(TEXT("%d,%d"), Preset.used ? 1 : 0, static_cast<int32>(Preset.family));
+			for (const int Uid : Preset.loadout.slots)
+			{
+				S += FString::Printf(TEXT(",%d"), Uid);
+			}
+			S += TEXT(";");
+		}
+		return S;
+	}
+
 	FString MakeSignature(const AForgeCharacter& Hero) const
 	{
 		FString S = FString::Printf(TEXT("%d|%d|%d|"), static_cast<int32>(Hero.GetMenuTab()), static_cast<int32>(SelectedFamily),
@@ -581,27 +680,31 @@ private:
 		switch (Hero.GetMenuTab())
 		{
 		case EForgeMenuTab::Inventory:
-			S += Hero.GetToolSummary();
-			for (const forge::InventoryStack& Stack : forge::inventoryStacks(Hero.GetExpedition()))
+			S += Hero.GetToolSummary() + BelongingsSignature(Hero) + FString::FromInt(Hero.GetTrade().coins);
+			break;
+		case EForgeMenuTab::Merchant:
+			S += BelongingsSignature(Hero) + PresetSignature(Hero) + FString::Printf(TEXT("|%d|%d|%d|"), Hero.GetTrade().coins, SellConfirmUid, static_cast<int32>(Hero.GetCraftLog().plans.size()));
+			for (const auto& Pair : Hero.GetTrade().bought)
 			{
-				S += FString::Printf(TEXT("%s:%d:%d;"), *Utf8(Stack.id), Stack.count, static_cast<int32>(Stack.state));
+				S += FString::Printf(TEXT("%s=%d;"), *Utf8(Pair.first), Pair.second);
 			}
+			break;
+		case EForgeMenuTab::Storage:
+			S += BelongingsSignature(Hero) + PresetSignature(Hero);
 			break;
 		case EForgeMenuTab::Equipment:
 			for (const forge::GearItem& Item : Hero.GetGear().items())
 			{
-				S += FString::Printf(TEXT("%d:%d:%d;"), Item.uid, Item.revealed ? 1 : 0, Hero.GetLoadout().wears(Item.uid) ? 1 : 0);
+				S += FString::Printf(TEXT("%d:%d:%d:%d;"), Item.uid, Item.revealed ? 1 : 0, Hero.GetLoadout().wears(Item.uid) ? 1 : 0, Item.stored ? 1 : 0);
 			}
+			S += PresetSignature(Hero);
 			S += FString::Printf(TEXT("%d,%d,%d,%.1f"), Hero.CanEditAbilities() ? 1 : 0, Hero.GetProgression().level(forge::Skill::Attack),
 				Hero.GetProgression().level(forge::Skill::Defence), Hero.GetTotalDefence());
 			break;
 		case EForgeMenuTab::Station:
 			S += (Hero.GetStation() ? Hero.GetStation()->StationId : FString()) + TEXT("|") + Utf8(Supplement);
 			S += FString::Printf(TEXT("|%d,%d|"), Hero.GetProgression().level(forge::Skill::Smithing), Hero.GetProgression().level(forge::Skill::Carpentry));
-			for (const forge::InventoryStack& Stack : forge::inventoryStacks(Hero.GetExpedition()))
-			{
-				S += FString::Printf(TEXT("%s:%d;"), *Utf8(Stack.id), Stack.count);
-			}
+			S += BelongingsSignature(Hero);
 			S += FString::FromInt(static_cast<int32>(Hero.GetCraftLog().plans.size()));
 			break;
 		case EForgeMenuTab::Progress:
@@ -637,42 +740,81 @@ private:
 
 	TSharedRef<SWidget> BuildInventory(const AForgeCharacter& Hero)
 	{
-		const forge::InventoryConfig Config;
-		const std::vector<forge::InventoryStack> Stacks = forge::inventoryStacks(Hero.GetExpedition(), Config);
+		const forge::InventoryConfig& Config = Hero.GetInventoryConfig();
+		const forge::Belongings Own = Hero.GetBelongings();
+		const std::vector<forge::InventoryEntry> Entries = forge::inventoryEntries(Own, Config);
 		constexpr int32 Columns = 5;
-		TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.f)).MinDesiredSlotWidth(80.f).MinDesiredSlotHeight(58.f);
-		const int32 Cells = FMath::Max(Config.slots, static_cast<int32>(Stacks.size()));
+		TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.f)).MinDesiredSlotWidth(80.f).MinDesiredSlotHeight(66.f);
+		const int32 Used = static_cast<int32>(Entries.size());
+		const int32 Cells = FMath::Max(Config.slots, Used);
+		int32 AtRisk = 0;
 		for (int32 i = 0; i < Cells; ++i)
 		{
-			const forge::InventoryStack* Stack = i < static_cast<int32>(Stacks.size()) ? &Stacks[static_cast<std::size_t>(i)] : nullptr;
+			const forge::InventoryEntry* Entry = i < Used ? &Entries[static_cast<std::size_t>(i)] : nullptr;
 			FLinearColor Edge = FLinearColor(0.2f, 0.2f, 0.2f, 0.6f);
-			FString Tip;
-			if (Stack)
+			FLinearColor NameColor = TextMain;
+			FString Name, Count, Tip;
+			if (Entry)
 			{
-				Edge = Stack->state == forge::StackState::Secured ? Safe : Risk;
-				Tip = FString::Printf(TEXT("%s x%d\n%s"), *Utf8(Stack->id), Stack->count,
-					Stack->state == forge::StackState::Secured ? TEXT("A salvo en el pueblo (almacen)")
-					: Stack->state == forge::StackState::Dungeon ? TEXT("Botin de la mazmorra: se asegura al salir con el boton")
-																 : TEXT("Sin asegurar: si mueres se queda en tu bolsa. Llevalo al pueblo."));
+				const bool bRisk = Entry->state != forge::StackState::Kept;
+				AtRisk += bRisk ? Entry->count : 0;
+				Edge = bRisk ? Risk : Safe;
+				Name = Utf8(Entry->id);
+				Count = FString::FromInt(Entry->count);
+				if (const forge::GearItem* Item = Entry->kind == forge::EntryKind::Gear ? Own.gear.find(Entry->uid) : nullptr)
+				{
+					const forge::GearDef* Def = forge::findGear(Item->def);
+					Name = Utf8(Def ? Def->name : Item->def);
+					NameColor = AForgeCharacter::RarityColor(Item->rarity);
+					Count.Reset();
+					Tip = Name + TEXT("\n") + GearDetail(*Item) + TEXT("\nPara ponertelo: pestana Equipo. Vende lo que sobre al comerciante.");
+				}
+				else if (Entry->kind == forge::EntryKind::Supply)
+				{
+					const forge::SupplyDef* Def = forge::findSupply(Entry->id);
+					Tip = FString::Printf(TEXT("%s x%d\n%s"), *Name, Entry->count, Def && Def->kind == forge::SupplyKind::Plan
+						? TEXT("Clic para aprender la receta. El plano se gasta.") : TEXT("Clic o Z para beberla. Un golpe la interrumpe sin gastarla."));
+				}
+				else
+				{
+					Tip = FString::Printf(TEXT("%s x%d\n%s"), *Name, Entry->count, Entry->state == forge::StackState::Dungeon
+						? TEXT("Botin de la mazmorra: se asegura al salir con el boton") : TEXT("Sin asegurar: si mueres se queda en tu bolsa. Llevalo al pueblo."));
+				}
+				if (Entry->overflow)
+				{
+					Tip += TEXT("\nNo cabe: no podras recoger nada nuevo hasta hacer sitio.");
+				}
 			}
+			const std::string Id = Entry && Entry->kind == forge::EntryKind::Supply ? Entry->id : std::string();
 			TSharedRef<SWidget> Cell = SNew(SBorder)
 				.BorderImage(White())
 				.BorderBackgroundColor(Edge)
 				.Padding(1.5f)
+				.OnMouseButtonDown_Lambda([this, Id](const FGeometry&, const FPointerEvent& Event)
+				{
+					AForgeCharacter* H = HeroOf(Owner);
+					if (H && !Id.empty() && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+					{
+						H->UiUseSupply(Id);
+						return FReply::Handled();
+					}
+					return FReply::Unhandled();
+				})
 				[
 					SNew(SBorder)
 					.BorderImage(White())
-					.BorderBackgroundColor(Stack ? CardColor : CardDim)
+					.BorderBackgroundColor(Entry ? CardColor : CardDim)
 					.Padding(4.f)
 					[
 						SNew(SOverlay)
 						+ SOverlay::Slot().VAlign(VAlign_Top)
 						[
-							SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(TextMain).Text(Txt(Stack ? Utf8(Stack->id) : FString()))
+							// Ancho fijo: con AutoWrapText la casilla medía una sola línea y cortaba los nombres largos
+							SNew(STextBlock).Font(Font(8)).WrapTextAt(70.f).ColorAndOpacity(NameColor).Text(Txt(Name))
 						]
 						+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
 						[
-							SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(Gold).Text(Txt(Stack ? FString::FromInt(Stack->count) : FString()))
+							SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(Gold).Text(Txt(Count))
 						]
 					]
 				];
@@ -683,27 +825,258 @@ private:
 			Grid->AddSlot(i % Columns, i / Columns)[Cell];
 		}
 
-		int32 AtRisk = 0;
-		for (const forge::InventoryStack& S : Stacks)
+		FString Stored;
+		for (const forge::InventoryEntry& Entry : forge::storageEntries(Own, Config))
 		{
-			AtRisk += S.state != forge::StackState::Secured ? S.count : 0;
+			const forge::GearDef* Def = Entry.kind == forge::EntryKind::Gear ? forge::findGear(Entry.id) : nullptr;
+			Stored += (Stored.IsEmpty() ? TEXT("") : TEXT(", ")) + Utf8(Def ? Def->name : Entry.id) + (Def ? FString() : FString::Printf(TEXT(" %d"), Entry.count));
 		}
 		return SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
 			[
-				SNew(STextBlock).Font(Font(13, true)).ColorAndOpacity(Gold)
-				.Text(Txt(FString::Printf(TEXT("INVENTARIO   %d / %d espacios"), FMath::Min(static_cast<int32>(Stacks.size()), Config.slots), Config.slots)))
+				MakeHeading(FString::Printf(TEXT("INVENTARIO   %d / %d espacios   |   %d monedas"), Used, Config.slots, Hero.GetTrade().coins))
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 			[
-				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(TextDim)
-				.Text(Txt(FString::Printf(TEXT("Borde naranja: sin asegurar (%d, se pierde en la bolsa si mueres). Borde verde: a salvo en el pueblo. "), AtRisk)))
+				MakeNote(FString::Printf(TEXT("Borde naranja: %d materiales sin asegurar (van a la bolsa si mueres; pasan solos al almacen al llegar al pueblo). Borde verde: no se pierde al morir."), AtRisk))
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 			[
 				SNew(STextBlock).Font(Font(9)).AutoWrapText(true).ColorAndOpacity(TextMain).Text(Txt(TEXT("Herramientas:  ") + Hero.GetToolSummary()))
 			]
-			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[Grid]];
+			+ SVerticalBox::Slot().FillHeight(1.f)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()[Grid]
+				+ SScrollBox::Slot().Padding(0.f, 8.f, 0.f, 0.f)[MakeNote(TEXT("En el almacen: ") + (Stored.IsEmpty() ? FString(TEXT("nada")) : Stored), TextMain)]
+			];
+	}
+
+	// ---- Comerciante (GDD 9.2 y 9.4) ----
+
+	TSharedRef<SWidget> BuildMerchant(const AForgeCharacter& Hero)
+	{
+		const forge::TradeConfig& Config = Hero.GetTradeConfig();
+		const forge::TradeState& State = Hero.GetTrade();
+		const forge::Belongings Own = Hero.GetBelongings();
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		auto Add = [&List](const TSharedRef<SWidget>& Widget, float Top = 2.f)
+		{
+			List->AddSlot().AutoHeight().Padding(0.f, Top, 0.f, 2.f)[Widget];
+		};
+
+		Add(MakeHeading(TEXT("Vende"), 10));
+		for (const forge::Ware& Ware : Config.wares)
+		{
+			const int32 Left = forge::stockLeft(State, Ware);
+			const forge::ToolDef* Tool = Ware.kind == forge::WareKind::Tool ? forge::findTool(Ware.id) : nullptr;
+			const forge::TradeBlock Block = forge::checkBuy(State, Ware, 1, Own, Hero.GetCraftLog());
+			const FString Stock = Left < 0 ? FString(TEXT("siempre hay")) : FString::Printf(TEXT("quedan %d"), Left);
+			FString Detail = FString::Printf(TEXT("%d monedas, %s"), Ware.price, *Stock);
+			if (Block != forge::TradeBlock::None)
+			{
+				Detail += TEXT("  |  ") + Utf8(forge::tradeBlockText(Block));
+			}
+			const std::string Id = Ware.id;
+			TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+			for (const int32 Count : {1, 5})
+			{
+				if (Count == 1 || (Ware.kind != forge::WareKind::Tool && Ware.stock >= 5))
+				{
+					Buttons->AddSlot().AutoWidth().Padding(2.f, 0.f)
+					[
+						MakeAction(Count == 1 ? FString(TEXT("Comprar")) : FString::Printf(TEXT("x%d"), Count), [Id, Count](AForgeCharacter& H) { H.UiBuy(Id, Count); },
+							forge::checkBuy(State, Ware, Count, Own, Hero.GetCraftLog()) == forge::TradeBlock::None)
+					];
+				}
+			}
+			Add(MakeRow(Utf8(Tool ? Tool->name : Ware.id), TextMain, Detail, Block == forge::TradeBlock::None ? Safe : Risk, Buttons));
+		}
+
+		Add(MakeHeading(FString::Printf(TEXT("Compra (al %.0f %% de su valor)"), Config.sellRate * 100.0), 10), 10.f);
+		// Lo que llevas y lo que hay en el almacén, junto.
+		std::map<std::string, int32> Stacks[2];  // Materiales y suministros
+		std::vector<int> GearUids;
+		for (const std::vector<forge::InventoryEntry>& Source : {forge::inventoryEntries(Own, Hero.GetInventoryConfig()), forge::storageEntries(Own, Hero.GetInventoryConfig())})
+		{
+			for (const forge::InventoryEntry& Entry : Source)
+			{
+				if (Entry.kind == forge::EntryKind::Gear)
+				{
+					GearUids.push_back(Entry.uid);
+				}
+				else
+				{
+					Stacks[Entry.kind == forge::EntryKind::Supply ? 1 : 0][Entry.id] += Entry.count;
+				}
+			}
+		}
+		for (const int Uid : GearUids)
+		{
+			const forge::GearItem* Item = Own.gear.find(Uid);
+			const forge::GearDef* Def = Item ? forge::findGear(Item->def) : nullptr;
+			if (!Def)
+			{
+				continue;
+			}
+			const bool bPreset = forge::inPreset(Hero.GetPresets(), Uid);
+			const int32 Price = forge::sellPrice(forge::gearValue(*Item, Config), 1, Config);
+			// Vender una pieza no tiene vuelta atrás: pide un segundo clic.
+			const bool bAsk = SellConfirmUid != Uid;
+			Add(MakeRow(Utf8(Def->name), AForgeCharacter::RarityColor(Item->rarity),
+				GearDetail(*Item) + (bPreset ? TEXT("  |  en un conjunto guardado") : Item->stored ? TEXT("  |  en el almacen") : TEXT("")), TextDim,
+				MakeAction(bAsk ? FString::Printf(TEXT("Vender: %d"), Price) : FString(TEXT("Seguro?")), [this, Uid, bAsk](AForgeCharacter& H)
+				{
+					SellConfirmUid = bAsk ? Uid : 0;
+					if (!bAsk)
+					{
+						H.UiSellGear(Uid);
+					}
+				}, !bPreset)));
+		}
+		for (int32 Kind = 0; Kind < 2; ++Kind)
+		{
+			for (const auto& Pair : Stacks[Kind])
+			{
+				const std::string Id = Pair.first;
+				const int32 Count = Pair.second;
+				const bool bSupply = Kind == 1;
+				const double Value = bSupply ? forge::supplyValue(Id, Config) : forge::materialValue(Id, Config);
+				TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+				std::vector<int32> Lots{1};
+				if (Count > 10)
+				{
+					Lots.push_back(10);
+				}
+				if (Count > 1)
+				{
+					Lots.push_back(Count);
+				}
+				for (const int32 Units : Lots)
+				{
+					const FString Tip = FString::Printf(TEXT("%d por %d monedas"), Units, forge::sellPrice(Value, Units, Config));
+					Buttons->AddSlot().AutoWidth().Padding(2.f, 0.f)
+					[
+						MakeAction(Units == Count && Count > 1 ? FString::Printf(TEXT("Todo (%d)"), Count) : FString::FromInt(Units),
+							[Id, Units, bSupply](AForgeCharacter& H) { H.UiSellStack(Id, Units, bSupply); }, true, Tip)
+					];
+				}
+				Add(MakeRow(FString::Printf(TEXT("%s x%d"), *Utf8(Id), Count), TextMain, FString::Printf(TEXT("todo por %d monedas"), forge::sellPrice(Value, Count, Config)), TextDim, Buttons));
+			}
+		}
+		if (GearUids.empty() && Stacks[0].empty() && Stacks[1].empty())
+		{
+			Add(MakeNote(TEXT("No tienes nada que vender.")));
+		}
+
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[MakeHeading(FString::Printf(TEXT("COMERCIANTE   |   %d monedas"), State.coins))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+			[
+				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(TextDim)
+				.Text_Lambda([this]()
+				{
+					const AForgeCharacter* H = HeroOf(Owner);
+					const double Left = H ? FMath::Max(0.0, H->GetTradeConfig().restockSeconds - H->GetTrade().sinceRestock) : 0.0;
+					return Txt(FString::Printf(TEXT("Repone en %.0f min de juego. Vende tambien lo que tienes en el almacen."), FMath::CeilToDouble(Left / 60.0)));
+				})
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
+	}
+
+	// ---- Almacén (GDD 3.2) ----
+
+	TSharedRef<SWidget> BuildStorage(const AForgeCharacter& Hero)
+	{
+		const forge::Belongings Own = Hero.GetBelongings();
+		const forge::InventoryConfig& Config = Hero.GetInventoryConfig();
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (const bool bToStorage : {true, false})
+		{
+			const std::vector<forge::InventoryEntry> Entries = bToStorage ? forge::inventoryEntries(Own, Config) : forge::storageEntries(Own, Config);
+			List->AddSlot().AutoHeight().Padding(0.f, bToStorage ? 0.f : 10.f, 0.f, 2.f)
+			[
+				MakeHeading(bToStorage ? FString::Printf(TEXT("Llevas encima (%d / %d)"), forge::usedSlots(Own, Config), Config.slots) : FString(TEXT("En el almacen (sin limite)")), 10)
+			];
+			if (Entries.empty())
+			{
+				List->AddSlot().AutoHeight()[MakeNote(TEXT("Nada."))];
+			}
+			for (const forge::InventoryEntry& Entry : Entries)
+			{
+				FString Name = Utf8(Entry.id);
+				FString Detail;
+				FLinearColor Color = TextMain;
+				TSharedRef<SWidget> Buttons = SNullWidget::NullWidget;
+				const FString Label = bToStorage ? TEXT("Guardar") : TEXT("Sacar");
+				if (const forge::GearItem* Item = Entry.kind == forge::EntryKind::Gear ? Own.gear.find(Entry.uid) : nullptr)
+				{
+					const forge::GearDef* Def = forge::findGear(Item->def);
+					Name = Utf8(Def ? Def->name : Item->def);
+					Color = AForgeCharacter::RarityColor(Item->rarity);
+					Detail = GearDetail(*Item) + (forge::inPreset(Hero.GetPresets(), Entry.uid) ? TEXT("  |  la usa un conjunto guardado") : TEXT(""));
+					const int32 Uid = Entry.uid;
+					Buttons = MakeAction(Label, [Uid, bToStorage](AForgeCharacter& H) { H.UiMoveGear(Uid, bToStorage); });
+				}
+				else if (Entry.kind == forge::EntryKind::Supply)
+				{
+					Name += FString::Printf(TEXT(" x%d"), Entry.count);
+					Detail = TEXT("Solo se usa lo que llevas encima");
+					const std::string Id = Entry.id;
+					const int32 Count = Entry.count;
+					Buttons = MakeAction(Label, [Id, Count, bToStorage](AForgeCharacter& H) { H.UiMoveSupply(Id, Count, bToStorage); });
+				}
+				else
+				{
+					Name += FString::Printf(TEXT(" x%d"), Entry.count);
+					Detail = bToStorage ? TEXT("Pasa solo al almacen al estar en el pueblo") : TEXT("Se usa desde aqui al fabricar y al vender");
+				}
+				List->AddSlot().AutoHeight().Padding(0.f, 2.f)[MakeRow(Name, Color, Detail, TextDim, Buttons)];
+			}
+		}
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[MakeHeading(TEXT("ALMACEN"))]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0.f, 0.f, 0.f, 6.f)
+			[
+				MakeAction(TEXT("Guardar el equipo suelto"), [](AForgeCharacter& H) { H.UiStoreLooseGear(); }, true, TEXT("Todo lo que no llevas puesto ni usa un conjunto guardado"))
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
+	}
+
+	// ---- Conjuntos guardados (GDD 3.4) ----
+
+	TSharedRef<SWidget> MakePresets(const AForgeCharacter& Hero)
+	{
+		TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
+		Box->AddSlot().AutoHeight()[MakeHeading(TEXT("Conjuntos (X: pasar al siguiente)"), 10)];
+		const forge::Belongings Own = Hero.GetBelongings();
+		for (int32 i = 0; i < static_cast<int32>(forge::kPresetCount); ++i)
+		{
+			const forge::Preset& Preset = Hero.GetPresets()[static_cast<std::size_t>(i)];
+			const bool bCurrent = Hero.GetCurrentPreset() == i;
+			const forge::PresetCheck Check = forge::checkPreset(Preset, Own.gear, Hero.GetProgression());
+			FString Detail = TEXT("Vacio: guarda aqui el arma, la armadura y las habilidades que llevas");
+			if (Preset.used)
+			{
+				Detail = UTF8_TO_TCHAR(forge::familyTitle(Preset.family));
+				for (const int Uid : Preset.loadout.slots)
+				{
+					const forge::GearItem* Item = Uid != 0 ? Own.gear.find(Uid) : nullptr;
+					const forge::GearDef* Def = Item ? forge::findGear(Item->def) : nullptr;
+					Detail += Def ? TEXT(", ") + Utf8(Def->name) : FString();
+				}
+				Detail += bCurrent ? TEXT("  |  puesto") : !Check.stored.empty() ? TEXT("  |  falta sacar algo del almacen") : !Check.ok() ? TEXT("  |  no esta completo") : TEXT("");
+			}
+			TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)[MakeAction(TEXT("Usar"), [i](AForgeCharacter& H) { H.StartPresetSwap(i); }, Preset.used && !bCurrent)]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)[MakeAction(TEXT("Guardar"), [i](AForgeCharacter& H) { H.UiSavePreset(i); }, Hero.CanEditAbilities(), TEXT("Guarda aqui lo que llevas ahora"))]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(2.f, 0.f)[MakeAction(TEXT("Borrar"), [i](AForgeCharacter& H) { H.UiClearPreset(i); }, Preset.used)];
+			Box->AddSlot().AutoHeight().Padding(0.f, 2.f)
+			[
+				MakeRow(FString::Printf(TEXT("Conjunto %d"), i + 1), bCurrent ? Gold : TextMain, Detail, Preset.used && !Check.ok() ? Risk : TextDim, Buttons)
+			];
+		}
+		return Box;
 	}
 
 	// ---- Equipo: lo puesto, lo que suma y las piezas para cambiar o combinar (GDD 1.2.4 y 3.4) ----
@@ -814,6 +1187,7 @@ private:
 		const FString Totals = FString::Printf(TEXT("Defensa %.0f   |   Vida %.0f   |   Estamina %.0f   |   Clase %s"), Hero.GetTotalDefence(), Hero.GetMaxHealth(), Hero.GetMaxStamina(), Weight);
 
 		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		List->AddSlot().AutoHeight().Padding(0.f, 4.f)[MakePresets(Hero)];
 		for (std::size_t s = 0; s < forge::kGearSlotCount; ++s)
 		{
 			const forge::GearSlot Slot = static_cast<forge::GearSlot>(s);
@@ -821,7 +1195,7 @@ private:
 			for (const forge::GearItem& Item : Bag.items())
 			{
 				const forge::GearDef* Def = forge::findGear(Item.def);
-				if (Def && Def->slot == Slot)
+				if (Def && Def->slot == Slot && !Item.stored)  // Lo del almacén se saca allí
 				{
 					// Lo puesto, lo primero; el resto, de lo más nuevo a lo más viejo.
 					Items.insert(Worn.wears(Item.uid) || Items.empty() || !Worn.wears(Items.front()->uid) ? Items.begin() : Items.begin() + 1, &Item);
@@ -1355,6 +1729,7 @@ private:
 	FString LastSignature;
 	EForgeMenuTab LastTab = EForgeMenuTab::None;
 	forge::WeaponFamily SelectedFamily = forge::WeaponFamily::Gauntlets;
+	int32 SellConfirmUid = 0;  // Pieza que espera el segundo clic para venderse
 	std::string Supplement;  // Elegido en la estación; vacío = ninguno
 };
 } // namespace

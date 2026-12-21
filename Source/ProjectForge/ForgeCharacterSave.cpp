@@ -26,7 +26,7 @@ const FColor WarningColor(255, 170, 60);
 
 // Versión de la configuración de balance: cambia cuando cambian curvas o tasas (sirve para las métricas, 14.5).
 const char* kConfigVersion = "curva-lineal-0.015-dic20";
-const char* kGameVersion = "hito10";
+const char* kGameVersion = "hito11";
 
 FString Utf8(const std::string& Text)
 {
@@ -238,6 +238,9 @@ forge::SaveData AForgeCharacter::CaptureSave() const
 	Data.loadout = Equipped;
 	Data.crafting = CraftTotals;
 	Data.smith = SmithState;
+	Data.supplies = SupplyStock;
+	Data.trade = Trade;
+	Data.presets = Presets;
 
 	Data.expedition = Expedition.snapshot();
 
@@ -287,6 +290,9 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 	}
 	CraftTotals = Data.crafting;
 	SmithState = Data.smith;
+	SupplyStock = Data.supplies;
+	Trade = Data.trade;
+	Presets = Data.presets;
 
 	Expedition.restore(Data.expedition);
 	DestroyBag();

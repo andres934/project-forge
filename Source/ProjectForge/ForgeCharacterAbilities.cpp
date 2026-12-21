@@ -17,6 +17,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
+#include <algorithm>
+
 namespace
 {
 FString Utf8(const std::string& Text)
@@ -206,7 +208,7 @@ bool AForgeCharacter::CanEditAbilities() const
 
 bool AForgeCharacter::CanCastNow() const
 {
-	if (IsDead() || SwapLeft > 0.f)
+	if (IsDead() || HandsBusy())
 	{
 		return false;
 	}
@@ -269,16 +271,25 @@ void AForgeCharacter::UltimatePressed()
 	TryCastAbility(*Def, true);
 }
 
+bool AForgeCharacter::CanStartSwap() const
+{
+	return !IsDead() && !HandsBusy() && (MoveState == EForgeMoveState::Walking || MoveState == EForgeMoveState::Sprinting ||
+		MoveState == EForgeMoveState::Exhausted || MoveState == EForgeMoveState::Blocking);
+}
+
 void AForgeCharacter::SwapPressed()
 {
-	// Cambio de preset (2.4): deliberado, 1–1,5 s sin pausa; no se ataca mientras dura.
-	if (IsDead() || SwapLeft > 0.f)
+	// Cambio de preset (2.4): deliberado, 1–1,5 s sin pausa; no se ataca mientras dura y un golpe recibido lo corta.
+	if (!CanStartSwap())
 	{
 		return;
 	}
-	if (MoveState != EForgeMoveState::Walking && MoveState != EForgeMoveState::Sprinting &&
-		MoveState != EForgeMoveState::Exhausted && MoveState != EForgeMoveState::Blocking)
+	// Con dos o más conjuntos guardados (3.4), X pasa al siguiente; si no, alterna guanteletes y espada.
+	const int32 Used = static_cast<int32>(std::count_if(Presets.begin(), Presets.end(), [](const forge::Preset& P) { return P.used; }));
+	if (Used >= 2)
 	{
+		const int32 Current = GetCurrentPreset();
+		StartPresetSwap(forge::nextPreset(Presets, Current >= 0 ? Current : LastPreset));
 		return;
 	}
 	if (ActiveFamily != forge::WeaponFamily::Sword && !Equipped.swordReady())
@@ -697,10 +708,17 @@ void AForgeCharacter::UpdateAbilities(float DeltaSeconds)
 		if (SwapLeft <= 0.f)
 		{
 			SwapLeft = 0.f;
-			EquipFamily(SwapTo);
-			Metrics.add(SessionTime(), "cambio_arma").tags = {{"arma", forge::familyName(ActiveFamily)}};
-			ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), UTF8_TO_TCHAR(forge::familyTitle(ActiveFamily)),
-				FLinearColor(1.f, 0.9f, 0.5f), 1.4f);
+			if (PendingPreset >= 0)
+			{
+				FinishPresetSwap();
+			}
+			else
+			{
+				EquipFamily(SwapTo);
+				Metrics.add(SessionTime(), "cambio_arma").tags = {{"arma", forge::familyName(ActiveFamily)}};
+				ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), UTF8_TO_TCHAR(forge::familyTitle(ActiveFamily)),
+					FLinearColor(1.f, 0.9f, 0.5f), 1.4f);
+			}
 		}
 	}
 
@@ -719,6 +737,7 @@ void AForgeCharacter::UpdateAbilities(float DeltaSeconds)
 void AForgeCharacter::ForgeArma(const FString& Arma)
 {
 	SwapLeft = 0.f;
+	PendingPreset = -1;
 	EquipFamily(Arma.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 }
 

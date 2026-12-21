@@ -261,6 +261,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 	}
 	if (Taken > 0.0)
 	{
+		InterruptHands();  // Un golpe corta el cambio de conjunto (3.4) y la poción
 		ShakeStrength = FMath::Max(ShakeStrength, FMath::Clamp(static_cast<float>(Attack.impact) / 100.f, 0.15f, 0.6f) * CameraShakeScale);
 	}
 

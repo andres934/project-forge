@@ -116,6 +116,7 @@ void AForgeCharacter::ResetEquipment()
 	Gear = forge::GearBag();
 	Equipped = forge::Loadout();
 	Equipped[forge::GearSlot::Gauntlets] = Gear.add(forge::GearBag::starterGauntlets());
+	ResetTrade();
 	CraftTotals = forge::CraftLog();
 	SmithState = forge::SmithQuest();
 }
@@ -133,6 +134,11 @@ bool AForgeCharacter::UiEquip(int32 Uid)
 		return false;
 	}
 	const forge::EquipCheck Check = forge::equip(Gear, Equipped, Uid, ProgressionModel);
+	if (Check.block == forge::EquipBlock::Stored)
+	{
+		ShowMenuMessage(FString::Printf(TEXT("%s esta en el almacen: sacalo primero"), *GearName(*Item)));
+		return false;
+	}
 	if (!Check.ok())
 	{
 		ShowMenuMessage(FString::Printf(TEXT("%s: necesitas %s %d"), *GearName(*Item), UTF8_TO_TCHAR(forge::skillName(Check.skill)), Check.level));
@@ -244,7 +250,7 @@ bool AForgeCharacter::UiStartCraft(const forge::RecipeDef& Recipe, int32 Units, 
 		ShowMenuMessage(TEXT("Acercate a la estacion"));
 		return false;
 	}
-	if (IsDead() || SwapLeft > 0.f || !GetCharacterMovement()->IsMovingOnGround() ||
+	if (IsDead() || HandsBusy() || !GetCharacterMovement()->IsMovingOnGround() ||
 		(MoveState != EForgeMoveState::Walking && MoveState != EForgeMoveState::Sprinting && MoveState != EForgeMoveState::Exhausted))
 	{
 		return false;
@@ -383,6 +389,13 @@ bool AForgeCharacter::FinishCraftUnit(const FVector& Where)
 		return false;
 	}
 	++CraftDone;
+	// Lo que no cabe en el inventario se queda en el almacén (hito 11).
+	bool bStored = false;
+	if (Out.gearUid != 0 && forge::usedSlots(GetBelongings(), InventorySettings) > InventorySettings.slots)
+	{
+		forge::Belongings Own = GetBelongings();
+		bStored = forge::storeGear(Own, Out.gearUid) == forge::MoveResult::Ok;
+	}
 	const double XpBefore = ProgressionModel.xp(Recipe.skill);
 	ApplyAwards(Out.awards, "fabricacion");
 	const double Gained = ProgressionModel.xp(Recipe.skill) - XpBefore;
@@ -397,7 +410,8 @@ bool AForgeCharacter::FinishCraftUnit(const FVector& Where)
 	const forge::GearItem* Item = Gear.find(Out.gearUid);
 	if (Item)
 	{
-		Say(FString::Printf(TEXT("%s: %s, calidad %s"), *GearName(*Item), UTF8_TO_TCHAR(forge::rarityName(Item->rarity)), UTF8_TO_TCHAR(forge::qualityName(Item->quality))),
+		Say(FString::Printf(TEXT("%s: %s, calidad %s%s"), *GearName(*Item), UTF8_TO_TCHAR(forge::rarityName(Item->rarity)), UTF8_TO_TCHAR(forge::qualityName(Item->quality)),
+			bStored ? TEXT(" (al almacen)") : TEXT("")),
 			RarityColor(Item->rarity), Item->rarity >= forge::Rarity::Epic ? 2.2f : 1.6f);
 	}
 	else if (const forge::ToolDef* Tool = forge::findTool(Out.toolId))
@@ -564,7 +578,7 @@ void AForgeCharacter::ForgeEquipar(const FString& Id)
 	int32 Uid = 0;
 	for (const forge::GearItem& Item : Gear.items())
 	{
-		Uid = Item.def == Wanted ? Item.uid : Uid;
+		Uid = Item.def == Wanted && !Item.stored ? Item.uid : Uid;
 	}
 	if (Uid == 0 || !UiEquip(Uid))
 	{
@@ -577,7 +591,7 @@ void AForgeCharacter::ForgePlano(const FString& Id)
 	const forge::RecipeDef* Recipe = forge::findRecipe(TCHAR_TO_UTF8(*Id.TrimStartAndEnd().ToLower()));
 	if (!Recipe || !Recipe->needsPlan)
 	{
-		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Planos: hoja_anomalia, empunadura_ancestral"), DeniedColor, 1.3f);
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Planos: corte_fino_pino, carbon_vegetal, aleacion_cuidada, hoja_anomalia, empunadura_ancestral"), DeniedColor, 1.3f);
 		return;
 	}
 	EnsureTestSlot();

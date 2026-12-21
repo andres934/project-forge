@@ -8,6 +8,7 @@
 #include "forge/Death.h"
 #include "forge/Progression.h"
 #include "forge/SmithQuest.h"
+#include "forge/Trade.h"
 
 #include <array>
 #include <cstdint>
@@ -18,7 +19,7 @@
 namespace forge {
 
 // Sube cada vez que cambia la forma del archivo; migrateSave() lleva los antiguos al formato nuevo.
-constexpr int kSaveFormatVersion = 2;
+constexpr int kSaveFormatVersion = 3;
 
 struct SavedPose {
     bool valid = false;
@@ -56,6 +57,11 @@ struct SaveData {
     Loadout loadout;
     CraftLog crafting;
     SmithQuest smith;
+
+    // Inventario y comercio (hito 11): suministros, monedas, existencias del comerciante y conjuntos guardados.
+    Supplies supplies;
+    TradeState trade;
+    PresetList presets{};
 
     // Salida en curso: materiales, bolsa recuperable y mazmorra.
     ExpeditionState expedition;

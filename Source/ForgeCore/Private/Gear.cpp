@@ -109,6 +109,61 @@ double baseMultiplier(const GearItem& item, const GearConfig& cfg) {
     return q * (item.rarity == Rarity::Unique ? cfg.uniqueBase : 1.0);
 }
 
+void rollProperties(GearItem& item, Random& rng, PropertyType favoured, double favouredWeight, const GearConfig& cfg) {
+    const GearDef* def = findGear(item.def);
+    const bool armour = def && isArmour(def->slot);
+    const double growth = 1.0 + cfg.propertyTierGrowth * ((def ? def->tier : 1) - 1);
+    std::vector<const PropertyDef*> pool;
+    for (const PropertyDef& d : propertyCatalog()) {
+        if (d.weapon != armour) pool.push_back(&d);
+    }
+    item.properties.clear();
+    for (int n = propertyCount(item.rarity); n > 0 && !pool.empty(); --n) {
+        auto weight = [&](const PropertyDef* d) { return d->type == favoured ? favouredWeight : 1.0; };
+        double total = 0;
+        for (const PropertyDef* d : pool) total += weight(d);
+        double roll = rng.unit() * total;
+        std::size_t i = 0;
+        while (i + 1 < pool.size() && roll >= weight(pool[i])) roll -= weight(pool[i++]);
+        const PropertyDef& d = *pool[i];
+        item.properties.push_back({d.type, (d.min + (d.max - d.min) * rng.unit()) * growth});
+        pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    item.revealed = item.properties.empty();
+}
+
+std::vector<GearItem> rollGearDrop(const std::string& lootItem, bool elite, const Progression& p, Random& rng, const GearDropConfig& drops,
+                                   const GearConfig& cfg) {
+    std::vector<GearItem> out;
+    const auto source = std::find_if(drops.sources.begin(), drops.sources.end(), [&](const GearDropSource& s) { return s.item == lootItem; });
+    if (source == drops.sources.end() || source->parts.empty()) return out;
+    std::vector<std::string> parts = source->parts;
+    if (source->pickOne) parts = {parts[static_cast<std::size_t>(rng.range(0, static_cast<int>(parts.size()) - 1))]};
+
+    for (const std::string& id : parts) {
+        const GearDef* def = findGear(id);
+        if (!def) continue;
+        GearItem item;
+        item.def = id;
+        if (rng.chance(drops.uniqueChance) && def->level >= p.level(equipSkill(def->slot)) - drops.uniqueLevelWindow) {
+            item.rarity = Rarity::Unique;
+            item.quality = drops.uniqueQualityMin + (1.0 - drops.uniqueQualityMin) * rng.unit();
+        } else {
+            const std::array<double, 5>& weights = elite ? drops.rarityElite : drops.rarity;
+            double total = 0;
+            for (double w : weights) total += std::max(0.0, w);
+            double roll = rng.unit() * total;
+            std::size_t i = 0;
+            while (i + 1 < weights.size() && roll >= std::max(0.0, weights[i])) roll -= std::max(0.0, weights[i++]);
+            item.rarity = total > 0 ? static_cast<Rarity>(i) : Rarity::Common;
+            item.quality = drops.qualityMin + (drops.qualityMax - drops.qualityMin) * rng.unit();
+        }
+        rollProperties(item, rng, PropertyType::Count, 1.0, cfg);
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------- Bolsa y equipado
 
 GearItem GearBag::starterGauntlets() {
@@ -133,6 +188,10 @@ const GearItem* GearBag::find(int uid) const {
 
 GearItem* GearBag::find(int uid) { return const_cast<GearItem*>(static_cast<const GearBag*>(this)->find(uid)); }
 
+bool GearBag::remove(int uid) {
+    return uid != 0 && std::erase_if(items_, [&](const GearItem& i) { return i.uid == uid; }) > 0;
+}
+
 void GearBag::restore(std::vector<GearItem> items) {
     items_ = std::move(items);
     std::erase_if(items_, [](const GearItem& i) { return i.uid <= 0 || !findGear(i.def); });
@@ -148,7 +207,7 @@ EquipCheck checkEquip(const GearItem& item, const Progression& p) {
     if (!d) return c;
     c.level = d->level;
     c.skill = equipSkill(d->slot);
-    c.block = p.level(c.skill) < d->level ? EquipBlock::Level : EquipBlock::None;
+    c.block = item.stored ? EquipBlock::Stored : p.level(c.skill) < d->level ? EquipBlock::Level : EquipBlock::None;
     return c;
 }
 
@@ -164,7 +223,7 @@ void sanitizeLoadout(const GearBag& bag, Loadout& loadout) {
     for (std::size_t s = 0; s < kGearSlotCount; ++s) {
         const GearItem* item = bag.find(loadout.slots[s]);
         const GearDef* d = item ? findGear(item->def) : nullptr;
-        if (!d || static_cast<std::size_t>(d->slot) != s) loadout.slots[s] = 0;
+        if (!d || item->stored || static_cast<std::size_t>(d->slot) != s) loadout.slots[s] = 0;
     }
 }
 

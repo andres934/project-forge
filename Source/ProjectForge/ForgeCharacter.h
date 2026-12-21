@@ -17,9 +17,11 @@
 #include "forge/Experience.h"
 #include "forge/Gathering.h"
 #include "forge/Gear.h"
+#include "forge/Inventory.h"
 #include "forge/Save.h"
 #include "forge/SmithQuest.h"
 #include "forge/Stamina.h"
+#include "forge/Trade.h"
 #include "forge/Weapons.h"
 
 #include "ForgeCharacter.generated.h"
@@ -35,6 +37,7 @@ class AForgeLootBag;
 class AForgeInteractable;
 class AForgeResourceNode;
 class AForgeStation;
+class AForgeCounter;
 class USceneComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
@@ -45,7 +48,9 @@ enum class EForgeMenuTab : uint8
 	Progress,
 	Skills,
 	Equipment,  // Lo que llevas puesto y combinar la espada (hito 10)
-	Station     // Recetas de la estación en la que estás
+	Station,    // Recetas de la estación en la que estás
+	Merchant,   // Comprar y vender (hito 11)
+	Storage     // Almacén del pueblo
 };
 
 UENUM(BlueprintType)
@@ -154,6 +159,29 @@ public:
 	bool SmithHasNews() const;
 	static FLinearColor RarityColor(forge::Rarity Rarity);
 
+	// ---- Inventario, comercio y conjuntos (hito 11, ForgeCharacterTrade.cpp) ----
+	forge::Belongings GetBelongings() const;
+	const forge::InventoryConfig& GetInventoryConfig() const { return InventorySettings; }
+	const forge::TradeConfig& GetTradeConfig() const { return TradeSettings; }
+	const forge::TradeState& GetTrade() const { return Trade; }
+	const forge::PresetList& GetPresets() const { return Presets; }
+	int32 GetCurrentPreset() const;  // El que llevas puesto tal cual; -1 si ninguno
+	int32 GetPotionCount() const;
+	float GetPotionCooldown() const { return PotionCooldownLeft; }
+	float GetDrinkFraction() const;  // 0 si no está bebiendo
+	void OpenCounter(AForgeCounter* Counter);
+	AForgeCounter* GetCounter() const;
+	bool UiBuy(const std::string& Id, int32 Count);
+	bool UiSellStack(const std::string& Id, int32 Count, bool bSupply);
+	bool UiSellGear(int32 Uid);
+	bool UiMoveGear(int32 Uid, bool bToStorage);
+	bool UiMoveSupply(const std::string& Id, int32 Count, bool bToStorage);
+	bool UiStoreLooseGear();
+	bool UiUseSupply(const std::string& Id);  // Beber la poción o aprender el plano
+	bool UiSavePreset(int32 Index);
+	bool UiClearPreset(int32 Index);
+	bool StartPresetSwap(int32 Index);
+
 	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
 	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
 	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
@@ -178,7 +206,7 @@ public:
 	bool UiClearSlot(int32 Slot);
 	const FString& GetMenuMessage(float& OutAlpha) const;
 	float GetSwapFraction() const { return SwapLeft > 0.f ? 1.f - SwapLeft / FMath::Max(0.01f, WeaponSwapSeconds) : 0.f; }
-	FString GetSwapTargetName() const { return UTF8_TO_TCHAR(forge::familyTitle(SwapTo)); }
+	FString GetSwapTargetName() const;
 	float GetStanceLeft() const { return MoveState == EForgeMoveState::Stance ? StanceLeft : 0.f; }
 	bool IsUltimateActive() const { return UltimateLeft > 0.f; }
 	bool CanEditAbilities() const;
@@ -212,6 +240,16 @@ public:
 	UFUNCTION(Exec) void ForgePlano(const FString& Id);                     // hoja_anomalia | empunadura_ancestral
 	UFUNCTION(Exec) void ForgeFabricar(const FString& Id, int32 Cantidad);  // Va a su estación y empieza
 	UFUNCTION(Exec) void ForgeHerrero();                                    // Hablar con el herrero
+	// Inventario y comercio (hito 11)
+	UFUNCTION(Exec) void ForgeMonedas(int32 Cantidad);                      // Suma (o resta) monedas
+	UFUNCTION(Exec) void ForgeComerciante();                                // Va al puesto y lo abre
+	UFUNCTION(Exec) void ForgeAlmacen();
+	UFUNCTION(Exec) void ForgeComprar(const FString& Id, int32 Cantidad);   // pocion 2 | carbon 5 | corte...
+	UFUNCTION(Exec) void ForgeVender(const FString& Id, int32 Cantidad);    // hueso 3 | hoja_bronce
+	UFUNCTION(Exec) void ForgeConjunto(int32 Numero, const FString& Accion);  // «1 guardar» o «1» para ponérselo
+	UFUNCTION(Exec) void ForgePocion();
+	UFUNCTION(Exec) void ForgeBotin(const FString& Pieza, int32 Elite);     // Equipo de enemigo: espada | guanteletes | armadura
+	UFUNCTION(Exec) void ForgeReponer();                                    // El comerciante repone ya
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
 	UFUNCTION(Exec) void ForgeEspada(const FString& Hoja, const FString& Empunadura);
@@ -386,6 +424,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") float GearRevealSeconds = 30.f;      // s de combate para revelar propiedades
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Fabricacion") int32 SmithGiftIngots = 1;           // Lingotes que da el herrero al empezar
 
+	// Inventario y comercio (hito 11, GDD bloques 3 y 9).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") int32 InventorySlots = 40;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") int32 InventoryMaxStack = 999;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float SellRate = 0.5f;            // Lo que paga sobre el valor
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float RestockHours = 1.f;         // Horas jugadas entre reposiciones
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") TArray<FString> MerchantPrices;   // «objeto|precio|existencias»
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") TArray<FString> MaterialValues;   // «material|valor»
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float PotionHealShare = 0.35f;    // De la vida máxima
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float PotionDrinkSeconds = 0.8f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float PotionCooldownSeconds = 12.f;
+
 	// Muerte y bolsa recuperable (hito 5, GDD 2.6).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DeathScreenSeconds = 4.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float BagLifetimeHours = 24.f;       // Horas de juego jugado
@@ -557,6 +606,23 @@ private:
 	void ShowCraftTool(const forge::RecipeDef& Recipe);
 	int32 GiveTestGear(const std::string& Id);
 
+	// Inventario, comercio y conjuntos (ForgeCharacterTrade.cpp)
+	void SetupTrade();
+	void ResetTrade();
+	void UpdateTrade(float DeltaSeconds);
+	bool CheckCounter(bool bMerchant);
+	bool FinishSale(const forge::TradeResult& Result, const FString& Name, const std::string& Id, const char* Kind);
+	bool FinishMove(forge::MoveResult Result);
+	void QuickItemPressed();
+	bool CanDrinkNow() const;
+	bool HandsBusy() const { return SwapLeft > 0.f || DrinkLeft > 0.f; }  // Cambiando de arma o bebiendo: no se ataca
+	void InterruptHands();
+	bool CanStartSwap() const;
+	void FinishPresetSwap();
+	void CollectLoot(const std::vector<forge::LootItem>& Loot, bool bElite, const FVector& Where);
+	int32 CollectMaterial(const std::string& Id, int32 Count);  // Devuelve cuántas cabían
+	AForgeCounter* GoToCounter(bool bMerchant);
+
 	void Die();
 	void Respawn();
 	void UpdateDeathAndOuting(float DeltaSeconds);
@@ -596,6 +662,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> SlotActions;
 	UPROPERTY() TObjectPtr<UInputAction> UltimateAction;
 	UPROPERTY() TObjectPtr<UInputAction> SwapAction;
+	UPROPERTY() TObjectPtr<UInputAction> QuickItemAction;
 	UPROPERTY() TObjectPtr<UInputAction> SkillMenuAction;
 	UPROPERTY() TObjectPtr<UInputAction> InventoryMenuAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
@@ -752,6 +819,19 @@ private:
 	TWeakObjectPtr<AForgeStation> ActiveStation;
 	int32 CraftDone = 0;  // Unidades terminadas del lote
 	float CraftElapsed = 0.f;
+
+	// Inventario, comercio y conjuntos
+	forge::InventoryConfig InventorySettings;
+	forge::TradeConfig TradeSettings;
+	forge::PotionConfig PotionSettings;
+	forge::Supplies SupplyStock;
+	forge::TradeState Trade;
+	forge::PresetList Presets{};
+	TWeakObjectPtr<AForgeCounter> ActiveCounter;
+	int32 PendingPreset = -1;  // Conjunto al que se está cambiando; -1 = solo el arma
+	int32 LastPreset = -1;
+	float DrinkLeft = 0.f;
+	float PotionCooldownLeft = 0.f;
 
 	// Muerte, salida y bolsa
 	forge::Expedition Expedition;

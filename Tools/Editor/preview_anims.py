@@ -2,7 +2,7 @@
 
 Necesita el esqueleto de referencia volcado del maniquí (create_fist_anims.py --dump lo escribe en
 Saved/Forge/skeleton_manny.json; no se sube porque son datos de Epic) y Pillow. Uso (Python de escritorio):
-  python Tools/Editor/preview_anims.py <skeleton.json> <carpeta de salida> [nombre de animación | enemigos | recoleccion | fabricacion]
+  python Tools/Editor/preview_anims.py <skeleton.json> <carpeta de salida> [nombre de animación | enemigos | recoleccion | fabricacion | objetos]
 Cada imagen: tres vistas (lateral derecha, frontal, cenital) en columnas de tiempo; la columna del contacto va en
 rojo. Se dibujan el círculo de la cápsula del enemigo a su distancia y las esferas de las hitboxes de manos y pies.
 """
@@ -17,6 +17,7 @@ import enemy_anims
 import fist_anims
 import forge_pose as fp
 import gather_anims
+import item_anims
 
 LINKS = ["pelvis", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "neck_01", "neck_02", "head",
          "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "middle_01_l", "middle_03_l", "thumb_03_l",
@@ -147,8 +148,8 @@ def main():
         print(render_charge(rig, out_dir))
         return
     # «enemigos» como nombre: las de enemy_anims.py (hito 8); «recoleccion»: las de gather_anims.py (hito 9);
-    # «fabricacion»: las de craft_anims.py (hito 10).
-    groups = {"enemigos": enemy_anims, "recoleccion": gather_anims, "fabricacion": craft_anims}
+    # «fabricacion»: las de craft_anims.py (hito 10); «objetos»: las de item_anims.py (hito 11).
+    groups = {"enemigos": enemy_anims, "recoleccion": gather_anims, "fabricacion": craft_anims, "objetos": item_anims}
     anims = groups.get(only, fist_anims).all_anims()
     if only in groups:
         only = None

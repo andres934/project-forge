@@ -1,7 +1,7 @@
 """Crea las animaciones de combate a puños (fist_anims.py) para el maniquí de Epic, sin partir de otras animaciones.
 Desde el hito 8 crea también las de ataque de los enemigos humanoides (enemy_anims.py) en /Game/Local/Anims/Enemigos
 desde el hito 9 las de recolección (gather_anims.py) en /Game/Local/Anims/Recoleccion y desde el hito 10 las de
-fabricación (craft_anims.py) en /Game/Local/Anims/Fabricacion.
+fabricación (craft_anims.py) en /Game/Local/Anims/Fabricacion y las de objetos (item_anims.py) en /Game/Local/Anims/Objetos.
 
 Lee la pose de referencia del esqueleto instalado, calcula cada fotograma con forge_pose.py (IK y FK propios) y
 escribe las pistas en /Game/Local/Anims/Forge. Content/Local no se sube: lo que se sube es este script y las
@@ -19,6 +19,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import importlib  # noqa: E402
 
 import craft_anims  # noqa: E402
+import item_anims  # noqa: E402
 import enemy_anims  # noqa: E402
 import fist_anims  # noqa: E402
 import forge_pose as fp  # noqa: E402
@@ -29,12 +30,14 @@ importlib.reload(fist_anims)
 importlib.reload(enemy_anims)
 importlib.reload(gather_anims)
 importlib.reload(craft_anims)
+importlib.reload(item_anims)
 
 MESH = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"
 OUT_DIR = "/Game/Local/Anims/Forge"
 ENEMY_DIR = "/Game/Local/Anims/Enemigos"
 GATHER_DIR = "/Game/Local/Anims/Recoleccion"
 CRAFT_DIR = "/Game/Local/Anims/Fabricacion"
+ITEM_DIR = "/Game/Local/Anims/Objetos"
 
 lib = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -130,7 +133,8 @@ def main():
     log(f"esqueleto: {len(s.names)} huesos, error de FK {s.check_fk():.4f} cm")
     rig = fp.Rig(s)
     for out_dir, anims in ((OUT_DIR, fist_anims.all_anims()), (ENEMY_DIR, enemy_anims.all_anims()),
-                           (GATHER_DIR, gather_anims.all_anims()), (CRAFT_DIR, craft_anims.all_anims())):
+                           (GATHER_DIR, gather_anims.all_anims()), (CRAFT_DIR, craft_anims.all_anims()),
+                           (ITEM_DIR, item_anims.all_anims())):
         lib.make_directory(out_dir)
         for anim in anims:
             seq, frames, fps = write_anim(skel, rig, anim, out_dir)

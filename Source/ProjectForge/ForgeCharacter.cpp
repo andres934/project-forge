@@ -135,6 +135,7 @@ void AForgeCharacter::BeginPlay()
 		PlaceholderBody->SetVisibility(false);
 	}
 
+	SetupTrade();
 	ResetEquipment();
 	Rng = forge::Random(FPlatformTime::Cycles64());  // Cada sesión tira distinto: rarezas, botín y críticos
 	UpdateSpeed();
@@ -177,7 +178,7 @@ void AForgeCharacter::BeginPlay()
 		}
 	}
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito10", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito11", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
@@ -274,6 +275,7 @@ void AForgeCharacter::BuildInput()
 	}
 	UltimateAction = MakeAction(TEXT("IA_Definitiva"), EInputActionValueType::Boolean);
 	SwapAction = MakeAction(TEXT("IA_CambiarArma"), EInputActionValueType::Boolean);
+	QuickItemAction = MakeAction(TEXT("IA_ConsumibleRapido"), EInputActionValueType::Boolean);
 	SkillMenuAction = MakeAction(TEXT("IA_MenuHabilidades"), EInputActionValueType::Boolean);
 	InventoryMenuAction = MakeAction(TEXT("IA_MenuInventario"), EInputActionValueType::Boolean);
 
@@ -308,13 +310,14 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(ParryAction, EKeys::F);
 	MappingContext->MapKey(InteractAction, EKeys::E);
 	MappingContext->MapKey(ExitAction, EKeys::G);
-	// Habilidades (2.4, provisional): 1–4 y R; X cambia de arma; K abre el menú de habilidades.
+	// Habilidades (2.4, provisional): 1–4 y R; X cambia de conjunto o de arma; Z bebe una poción; K abre las habilidades.
 	MappingContext->MapKey(SlotActions[0], EKeys::One);
 	MappingContext->MapKey(SlotActions[1], EKeys::Two);
 	MappingContext->MapKey(SlotActions[2], EKeys::Three);
 	MappingContext->MapKey(SlotActions[3], EKeys::Four);
 	MappingContext->MapKey(UltimateAction, EKeys::R);
 	MappingContext->MapKey(SwapAction, EKeys::X);
+	MappingContext->MapKey(QuickItemAction, EKeys::Z);
 	MappingContext->MapKey(SkillMenuAction, EKeys::K);
 	// Tab abre el menú lateral (el fijado de objetivo queda en la rueda del ratón).
 	MappingContext->MapKey(InventoryMenuAction, EKeys::Tab);
@@ -364,6 +367,7 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(SlotActions[3], ETriggerEvent::Completed, this, &AForgeCharacter::Slot4Released);
 		Input->BindAction(UltimateAction, ETriggerEvent::Started, this, &AForgeCharacter::UltimatePressed);
 		Input->BindAction(SwapAction, ETriggerEvent::Started, this, &AForgeCharacter::SwapPressed);
+		Input->BindAction(QuickItemAction, ETriggerEvent::Started, this, &AForgeCharacter::QuickItemPressed);
 		Input->BindAction(SkillMenuAction, ETriggerEvent::Started, this, &AForgeCharacter::SkillMenuPressed);
 		Input->BindAction(InventoryMenuAction, ETriggerEvent::Started, this, &AForgeCharacter::InventoryMenuPressed);
 	}
@@ -487,6 +491,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	UpdateDefense(DeltaSeconds);
 	UpdateAbilities(DeltaSeconds);
 	UpdateEquipment(DeltaSeconds);
+	UpdateTrade(DeltaSeconds);
 	Combo.tick(DeltaSeconds);
 	if (bAttackHeld)
 	{
@@ -563,13 +568,17 @@ void AForgeCharacter::UpdateSpeed()
 	{
 		Speed = WalkSpeed;  // Cargando el golpe: se camina despacio
 	}
+	if (DrinkLeft > 0.f)
+	{
+		Speed = WalkSpeed;  // Bebiendo también
+	}
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
 
 void AForgeCharacter::UpdateSprint(float DeltaSeconds)
 {
 	const bool bMoving = GetVelocity().Size2D() > 50.f && GetCharacterMovement()->IsMovingOnGround();
-	const bool bWantsSprint = bShiftHeld && ShiftHeldTime >= SprintHoldThreshold && bMoving;
+	const bool bWantsSprint = bShiftHeld && ShiftHeldTime >= SprintHoldThreshold && bMoving && DrinkLeft <= 0.f;
 
 	if (bWantsSprint && MoveState != EForgeMoveState::Exhausted)
 	{
