@@ -132,7 +132,7 @@ void AForgeHUD::DrawHUD()
 		const int32 Potions = Hero->GetPotionCount();
 		const float Wait = Hero->GetPotionCooldown();
 		DrawText(Wait > 0.f ? FString::Printf(TEXT("Z: pocion x%d (%.0f s)"), Potions, FMath::CeilToFloat(Wait)) : FString::Printf(TEXT("Z: pocion x%d"), Potions),
-			Potions > 0 && Wait <= 0.f ? FLinearColor(0.5f, 1.f, 0.6f) : FLinearColor(0.6f, 0.6f, 0.6f), X + 312.f, Canvas->ClipY - 118.f, GEngine->GetSmallFont());
+			Potions > 0 && Wait <= 0.f ? FLinearColor(0.5f, 1.f, 0.6f) : FLinearColor(0.6f, 0.6f, 0.6f), X, Canvas->ClipY - 216.f, GEngine->GetSmallFont());
 	}
 
 	DrawAbilityBar(Hero);

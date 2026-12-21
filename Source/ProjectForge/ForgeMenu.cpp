@@ -744,7 +744,7 @@ private:
 		const forge::Belongings Own = Hero.GetBelongings();
 		const std::vector<forge::InventoryEntry> Entries = forge::inventoryEntries(Own, Config);
 		constexpr int32 Columns = 5;
-		TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.f)).MinDesiredSlotWidth(80.f).MinDesiredSlotHeight(58.f);
+		TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.f)).MinDesiredSlotWidth(80.f).MinDesiredSlotHeight(66.f);
 		const int32 Used = static_cast<int32>(Entries.size());
 		const int32 Cells = FMath::Max(Config.slots, Used);
 		int32 AtRisk = 0;
@@ -809,7 +809,8 @@ private:
 						SNew(SOverlay)
 						+ SOverlay::Slot().VAlign(VAlign_Top)
 						[
-							SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(NameColor).Text(Txt(Name))
+							// Ancho fijo: con AutoWrapText la casilla medía una sola línea y cortaba los nombres largos
+							SNew(STextBlock).Font(Font(8)).WrapTextAt(70.f).ColorAndOpacity(NameColor).Text(Txt(Name))
 						]
 						+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
 						[
