@@ -1140,11 +1140,11 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 
 // ---------------------------------------------------------------- Cuerpos del plantel (hito 8)
 
-UStaticMeshComponent* AForgeEnemy::AddPart(USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Size)
+UStaticMeshComponent* AForgeEnemy::AddPart(USceneComponent* Parent, UStaticMesh* PartMesh, const FVector& Location, const FVector& Size)
 {
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
 	Part->SetupAttachment(Parent);
-	Part->SetStaticMesh(Mesh);
+	Part->SetStaticMesh(PartMesh);
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Part->SetCanEverAffectNavigation(false);
 	Part->SetRelativeLocation(Location);

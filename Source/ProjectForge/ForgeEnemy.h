@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 
 #include "ForgeCombatant.h"
+#include "forge/Defense.h"
 #include "forge/Enemy.h"
 
 #include "ForgeEnemy.generated.h"
