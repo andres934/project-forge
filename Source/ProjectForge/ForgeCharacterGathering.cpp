@@ -89,9 +89,14 @@ FString AForgeCharacter::DescribeGather(const AForgeResourceNode& Node) const
 bool AForgeCharacter::StartGather(AForgeResourceNode* Node)
 {
 	const forge::ResourceDef* Def = Node ? Node->GetDef() : nullptr;
-	if (!Def || IsDead() || SwapLeft > 0.f || !Node->CanInteract(this) || !GetCharacterMovement()->IsMovingOnGround() ||
+	if (!Def || IsDead() || HandsBusy() || !Node->CanInteract(this) || !GetCharacterMovement()->IsMovingOnGround() ||
 		(MoveState != EForgeMoveState::Walking && MoveState != EForgeMoveState::Sprinting && MoveState != EForgeMoveState::Exhausted))
 	{
+		return false;
+	}
+	if (forge::materialRoom(GetBelongings(), Def->material, InventorySettings) <= 0)
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Inventario lleno: vende o guarda algo en el pueblo"), DeniedColor, 1.3f);
 		return false;
 	}
 	const int32 Level = ProgressionModel.level(Def->skill);
@@ -263,9 +268,17 @@ void AForgeCharacter::FinishGather(const forge::ResourceDef& Def, double Precise
 	Say(FString::Printf(TEXT("+%.0f XP %s"), Gained, UTF8_TO_TCHAR(forge::skillName(Def.skill))), FLinearColor(0.7f, 1.f, 0.7f), 1.2f);
 	for (const forge::MaterialStack& Item : Result.materials)
 	{
-		Expedition.collect(Item.id, Item.count);
+		const int32 Fits = CollectMaterial(Item.id, Item.count);
 		const bool bRare = Item.id == Def.rareMaterial;
-		Say(FString::Printf(TEXT("+%d %s%s"), Item.count, *Utf8(Item.id), bRare ? TEXT("  (hallazgo raro)") : TEXT("")), bRare ? RareColor : GatherColor, 1.5f);
+		if (Fits < Item.count)
+		{
+			Say(FString::Printf(TEXT("Inventario lleno: %d %s se quedan"), Item.count - Fits, *Utf8(Item.id)), DeniedColor, 1.3f);
+		}
+		if (Fits <= 0)
+		{
+			continue;
+		}
+		Say(FString::Printf(TEXT("+%d %s%s"), Fits, *Utf8(Item.id), bRare ? TEXT("  (hallazgo raro)") : TEXT("")), bRare ? RareColor : GatherColor, 1.5f);
 	}
 	if (Result.discovery)
 	{
@@ -293,12 +306,12 @@ void AForgeCharacter::FinishGather(const forge::ResourceDef& Def, double Precise
 
 void AForgeCharacter::RefillBasicTools()
 {
-	// PROVISIONAL hasta el comerciante (hito 11): en el pueblo el herrero repone la herramienta de bronce si no te
-	// queda ninguna que puedas usar, para que una rotura nunca bloquee el avance.
+	// La herramienta de bronce la vende siempre el comerciante (9.4). Si no te queda ninguna que puedas usar y no te
+	// llegan las monedas, el herrero te la da: una rotura nunca bloquea el avance.
 	for (const forge::Skill Skill : {forge::Skill::Mining, forge::Skill::Woodcutting})
 	{
 		const forge::ToolDef* Basic = forge::findTool(Skill, 1);
-		if (Basic && !GatherTools.best(Skill, ProgressionModel.level(Skill)))
+		if (Basic && !GatherTools.best(Skill, ProgressionModel.level(Skill)) && forge::deservesFreeTool(Trade, Basic->id, TradeSettings))
 		{
 			GatherTools.give(Basic->id);
 			ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 150.f), FString::Printf(TEXT("El herrero te da: %s"), *Utf8(Basic->name)), GatherColor, 1.5f);
@@ -318,7 +331,7 @@ FString AForgeCharacter::GetToolSummary() const
 				UTF8_TO_TCHAR(forge::toolConditionName(GatherTools.condition(Entry.first))));
 		}
 	}
-	return Out.IsEmpty() ? FString(TEXT("Sin herramientas: vuelve al pueblo")) : Out;
+	return Out.IsEmpty() ? FString(TEXT("Sin herramientas: compra otras al comerciante")) : Out;
 }
 
 float AForgeCharacter::GetGatherProgress() const

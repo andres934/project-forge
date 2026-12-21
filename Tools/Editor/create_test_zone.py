@@ -584,6 +584,17 @@ def smith(x, y):
     actor.set_actor_label(PREFIX + "Herrero_Encargo")
 
 
+def counter(counter_id, x, y, body=None):
+    """Mostrador que se usa con E (hito 11): comerciante o almacen. Se atiende desde +Y (la plaza). body es dónde
+    queda el cuerpo gris de quien atiende, si lo hay (provisional, hito 15)."""
+    if body:
+        shape("cylinder", f"Mostrador_{counter_id}_Cuerpo", *body, (0.6, 0.6, 1.8))
+    actor = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeCounter"),
+                                          unreal.Vector(x * M, y * M, 0), unreal.Rotator(0, 0, 90))
+    actor.set_actor_label(f"{PREFIX}Mostrador_{counter_id}")
+    actor.set_editor_property("counter_id", counter_id)
+
+
 # ---- Pueblo (0, 0) ----
 label("Pueblo", 0, 0, 9)
 if zone_buildings.available():
@@ -602,6 +613,8 @@ if zone_buildings.available():
     station("banco", 10, 7.3, 85)
     zone_buildings.build(actors, PREFIX, "comerciante", "Comerciante", 0, -10, 180)
     zone_buildings.build(actors, PREFIX, "almacen", "Almacen", 5, -5, 180)
+    counter("comerciante", 0, -9.2, body=(0, -10))
+    counter("almacen", 4.1, -4.2)
 else:
     for i, (hx, hy) in enumerate([(-18, 18), (18, 18), (-18, -18), (18, -18)]):
         shape("cube", f"Casa_{i + 1}", hx, hy, (8, 6, 5))
@@ -617,6 +630,8 @@ else:
     station("banco", 10, 6, 122)
     shape("cube", "Comerciante", 0, -10, (4, 2, 2.5))
     shape("cube", "Almacen", 4, -4, (1, 0.7, 0.7))
+    counter("comerciante", 0, -9.2, body=(2.6, -9.4))
+    counter("almacen", 4, -4)
 label("Forja", -10, 6, 7)
 label("Carpinteria", 10, 6, 5)
 label("Comerciante", 0, -10, 5)

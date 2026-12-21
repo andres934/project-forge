@@ -123,6 +123,18 @@ void AForgeHUD::DrawHUD()
 		DrawText(Hero->GetCurrentAttackName(), FLinearColor::White, Canvas->ClipX * 0.5f - 50.f, Canvas->ClipY * 0.7f, GEngine->GetSmallFont());
 	}
 
+	// Poción (hito 11): bebiendo, en espera o cuántas quedan.
+	if (Hero->GetDrinkFraction() > 0.f)
+	{
+		DrawBar(Canvas->ClipX * 0.5f - 100.f, Canvas->ClipY * 0.65f, 200.f, Hero->GetDrinkFraction(), FLinearColor(0.3f, 0.85f, 0.4f), TEXT("Bebiendo"));
+	}
+	{
+		const int32 Potions = Hero->GetPotionCount();
+		const float Wait = Hero->GetPotionCooldown();
+		DrawText(Wait > 0.f ? FString::Printf(TEXT("Z: pocion x%d (%.0f s)"), Potions, FMath::CeilToFloat(Wait)) : FString::Printf(TEXT("Z: pocion x%d"), Potions),
+			Potions > 0 && Wait <= 0.f ? FLinearColor(0.5f, 1.f, 0.6f) : FLinearColor(0.6f, 0.6f, 0.6f), X + 312.f, Canvas->ClipY - 118.f, GEngine->GetSmallFont());
+	}
+
 	DrawAbilityBar(Hero);
 	DrawDifficultyIcons(Hero);
 	DrawTargetInfo(Hero);
@@ -140,7 +152,8 @@ void AForgeHUD::DrawHUD()
 	{
 		DrawCrafting(Hero);
 	}
-	else if (!Hero->IsDead() && Hero->GetMenuTab() != EForgeMenuTab::Station)
+	else if (!Hero->IsDead() && Hero->GetMenuTab() != EForgeMenuTab::Station &&
+		Hero->GetMenuTab() != EForgeMenuTab::Merchant && Hero->GetMenuTab() != EForgeMenuTab::Storage)
 	{
 		if (const AForgeInteractable* Target = Hero->FindInteractable())
 		{
@@ -356,6 +369,10 @@ void AForgeHUD::DrawOuting(const AForgeCharacter* Hero, float X, float Y)
 		DrawText(FString::Printf(TEXT("Asegurado en el pueblo: %d materiales"), forge::totalCount(Outing.secured())),
 			FLinearColor(0.7f, 0.9f, 0.7f), X, Y + 36.f, GEngine->GetSmallFont());
 	}
+	const int32 Slots = Hero->GetInventoryConfig().slots;
+	const int32 Used = forge::usedSlots(Hero->GetBelongings(), Hero->GetInventoryConfig());
+	DrawText(FString::Printf(TEXT("%d monedas   |   Inventario %d/%d%s"), Hero->GetTrade().coins, Used, Slots, Used >= Slots ? TEXT(" LLENO") : TEXT("")),
+		Used >= Slots ? FLinearColor(1.f, 0.5f, 0.35f) : FLinearColor(1.f, 0.88f, 0.5f), X, Y - 18.f, GEngine->GetSmallFont());
 }
 
 void AForgeHUD::DrawGathering(const AForgeCharacter* Hero)
@@ -571,7 +588,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 1040.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 1090.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
@@ -630,6 +647,8 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(FString::Printf(TEXT("Recoleccion: %d operaciones, %.0f unidades   |   %s"), M.count("recoleccion"), M.sum("recoleccion", "unidades"), *Hero->GetToolSummary()));
 	Line(FString::Printf(TEXT("Fabricacion: %d unidades   |   defensa %.0f, critico %.0f %%"), M.count("fabricacion"), Hero->GetTotalDefence(),
 		(Hero->StatCritChance + Hero->GetEquipStats()[forge::PropertyType::CritChance]) * 100.0));
+	Line(FString::Printf(TEXT("Comercio: %d monedas, cobrado %.0f, gastado %.0f   |   equipo encontrado %d, pociones %d"), Hero->GetTrade().coins, M.sum("venta", "monedas"),
+		M.sum("compra", "monedas"), M.count("equipo_encontrado"), M.count("pocion")));
 	// Combate real y muerte (hito 5).
 	int Kills = 0;
 	for (const forge::MetricEvent& E : M.events())
@@ -686,6 +705,8 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeEspada acero dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeDar cobre 10 | ForgeDar hoja_acero 1 | ForgeEquipar hoja_acero | ForgePlano hoja_anomalia"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeFabricar lingote_bronce 3 (va a su estacion) | ForgeHerrero"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeComerciante | ForgeAlmacen | ForgeMonedas 200 | ForgeReponer | ForgePocion"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeComprar pocion 2 | ForgeVender hueso 1 | ForgeBotin espada 1 | ForgeConjunto 1 guardar"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVerHitboxes 1/0 (dibuja el arma al golpear)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgePartida | ForgeRanura Personaje1 | ForgeBuild tanque 10"), FLinearColor(0.7f, 0.9f, 1.f));
