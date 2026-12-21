@@ -184,6 +184,14 @@ std::string serializeSave(const SaveData& save) {
         }
     }
 
+    if (save.hasTools) {
+        w.putBool("herramientas", true);
+        for (const auto& [id, wear] : save.tools) w.put("herramienta." + id, wear);
+    }
+    for (const auto& [id, units] : save.gathered) {
+        if (units > 0) w.putInt("recolectado." + id, units);
+    }
+
     const ExpeditionState& e = save.expedition;
     w.putMaterials("llevado.", e.carried);
     w.putMaterials("mazmorra.botin.", e.dungeonLoot);
@@ -338,6 +346,9 @@ LoadResult parseSave(const std::string& text) {
                 }
             }
         }
+        else if (key == "herramientas") d.hasTools = value == "1";
+        else if (startsWith(key, "herramienta.", rest)) toDouble(key, value, d.tools[rest]);
+        else if (startsWith(key, "recolectado.", rest)) toCount(key, value, d.gathered[rest]);
         else if (startsWith(key, "llevado.", rest)) { int n = 0; if (toCount(key, value, n)) addMaterials(d.expedition.carried, rest, n); }
         else if (startsWith(key, "mazmorra.botin.", rest)) { int n = 0; if (toCount(key, value, n)) addMaterials(d.expedition.dungeonLoot, rest, n); }
         else if (startsWith(key, "asegurado.", rest)) { int n = 0; if (toCount(key, value, n)) addMaterials(d.expedition.secured, rest, n); }

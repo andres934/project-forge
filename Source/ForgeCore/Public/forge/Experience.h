@@ -58,6 +58,7 @@ struct ExperienceConfig {
     // Recolección: XP base por unidad del tier 1 y factor por tier (1.2.3).
     double gatheringBasePerUnit = 30.0;
     double gatheringTierFactor = 1.6;
+    double gatheringPreciseBonus = 0.25;  // +25 % si todos los golpes son precisos
     // Fabricación: XP base por operación (1.2.4.4).
     double craftProcessing = 12.0, craftComponent = 45.0, craftEquipment = 110.0;
     double craftTierFactor = 1.6;
@@ -114,6 +115,7 @@ struct GatherEvent {
     int resourceTier = 1;
     int units = 1;
     bool perfectExecution = false;  // Precisión opcional, nunca penaliza
+    double preciseShare = 0;        // Parte de los golpes con precisión (0–1); perfectExecution equivale a 1
 };
 
 enum class CraftKind { Processing, Component, Equipment };

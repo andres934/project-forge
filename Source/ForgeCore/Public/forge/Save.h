@@ -43,6 +43,12 @@ struct SaveData {
     std::map<std::string, int> abilityRanks;
     std::array<std::array<std::string, 8>, 2> abilitySlots{};
 
+    // Recolección (hito 9): herramientas con su desgaste y unidades recogidas por material. Una partida anterior no
+    // trae herramientas (hasTools = false) y empieza con las de bronce.
+    bool hasTools = false;
+    std::map<std::string, double> tools;
+    std::map<std::string, int> gathered;
+
     // Salida en curso: materiales, bolsa recuperable y mazmorra.
     ExpeditionState expedition;
     // Dónde estaba el personaje (caído: donde va a reaparecer).

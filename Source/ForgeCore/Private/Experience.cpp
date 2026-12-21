@@ -117,7 +117,8 @@ XpAwards xpForGather(const Progression& p, const GatherEvent& e, const Experienc
     const double base = cfg.gatheringBasePerUnit * tierFactor(cfg.gatheringTierFactor, e.resourceTier) *
                         std::max(0, e.units) * p.levelMultiplierFor(e.skill);
     add(out, cfg, e.skill, base);
-    if (e.perfectExecution) add(out, cfg, e.skill, base * 0.25, XpSource::Execution);
+    const double precise = e.perfectExecution ? 1.0 : std::clamp(e.preciseShare, 0.0, 1.0);
+    add(out, cfg, e.skill, base * cfg.gatheringPreciseBonus * precise, XpSource::Execution);
     return out;
 }
 
