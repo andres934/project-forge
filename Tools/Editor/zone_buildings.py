@@ -211,7 +211,7 @@ def taller_carpintero(b):
             b.pillar(x, y, H, 0.25)
     b.gable_roof(L, W, H, 1.2)
     # Mesa de trabajo de tablón: el SM_Bench del kit es un banco de sentarse, con respaldo.
-    b.box(kit("SM_Plank_5"), -1.3, 1.3, -0.05, 0.65, 0.83, 0.95, piece_yaw=90)
+    b.box(kit("SM_Plank_1"), -1.3, 1.3, -0.05, 0.65, 0.83, 0.95, piece_yaw=90)  # Macizo; el 5 es un marco hueco
     for x in (-1.15, 1.15):
         for y in (0.07, 0.53):
             b.pillar(x, y, 0.83, 0.12)
