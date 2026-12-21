@@ -24,8 +24,22 @@ SaveData sampleSave() {
     s.playedSeconds = 3600.25;
     storeProgression(s, p);
     s.activeFamily = "espada";
-    s.swordBlade = "hoja_hierro";
-    s.swordGrip = "dos_manos";
+    s.hasGear = true;
+    GearItem blade;
+    blade.uid = 4;
+    blade.def = "hoja_acero";
+    blade.quality = 0.123456789;
+    blade.rarity = Rarity::Rare;
+    blade.properties = {{PropertyType::CritChance, 0.0213}, {PropertyType::Impact, 0.07}};
+    blade.revealed = false;
+    blade.crafted = true;
+    blade.combatSeconds = 12.5;
+    s.gear = {blade};
+    s.loadout[GearSlot::Blade] = 4;
+    s.crafting.made["lingote_bronce"] = 12;
+    s.crafting.plans.insert("hoja_anomalia");
+    s.crafting.rarities.insert(3);
+    s.smith = {true, false, 100.5, 700};
     s.abilityRanks["embestida"] = 2;
     s.abilitySlots[0][0] = "embestida";
     s.abilitySlots[0][2] = "rafaga";
@@ -53,7 +67,6 @@ TEST_CASE("Guardado: lo que se escribe se vuelve a leer igual") {
     CHECK(r.data.saveCount == 7);
     CHECK(r.data.playedSeconds == 3600.25);
     CHECK(r.data.activeFamily == "espada");
-    CHECK(r.data.swordGrip == "dos_manos");
     CHECK(r.data.abilityRanks.at("embestida") == 2);
     CHECK(r.data.abilitySlots[0][2] == "rafaga");
     CHECK(totalCount(r.data.expedition.carried) == 3);
@@ -194,4 +207,51 @@ TEST_CASE("Curva: la parte lineal da a los primeros niveles un mínimo de XP sin
         CHECK(levelForXp(blended, xpForLevel(blended, level)) == level);
         if (level > 1) CHECK(levelForXp(blended, xpForLevel(blended, level) - 0.001) == level - 1);
     }
+}
+
+namespace {
+std::string signedSave(const std::string& body) {
+    char hex[32];
+    std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(saveChecksum(body)));
+    return body + "suma=" + hex + "\n";
+}
+} // namespace
+
+TEST_CASE("Guardado: el equipo, las recetas y el encargo vuelven igual") {
+    const LoadResult r = parseSave(serializeSave(sampleSave()));
+    CHECK(r.data.hasGear && r.data.gear.size() == 1);
+    const GearItem& g = r.data.gear.front();
+    CHECK(g.uid == 4 && g.def == "hoja_acero" && g.quality == 0.123456789 && g.rarity == Rarity::Rare);
+    CHECK(g.properties.size() == 2 && g.properties[0].type == PropertyType::CritChance && g.properties[0].value == 0.0213);
+    CHECK(!g.revealed && g.crafted && g.combatSeconds == 12.5);
+    CHECK(r.data.loadout[GearSlot::Blade] == 4 && r.data.loadout[GearSlot::Grip] == 0);
+    CHECK(r.data.crafting.made.at("lingote_bronce") == 12);
+    CHECK(r.data.crafting.plans.count("hoja_anomalia") == 1 && r.data.crafting.rarities.count(3) == 1);
+    CHECK(r.data.smith.accepted && !r.data.smith.finished && r.data.smith.acceptedAt == 100.5 && r.data.smith.combinedAt == 700);
+}
+
+TEST_CASE("Guardado: una partida del hito 9 conserva la espada y junta la madera de pino") {
+    const LoadResult r = parseSave(signedSave("forge-partida=1\narma=espada\nespada.hoja=hoja_hierro\nespada.empunadura=empunadura_dos_manos\n"
+                                              "asegurado.Madera de pino=3\nasegurado.Tronco de pino=4\nllevado.Madera de pino=2\n"));
+    CHECK(r.status == LoadStatus::Migrated);
+    CHECK(r.warnings.empty());
+    CHECK(countOf(r.data.expedition.secured, "Tronco de pino") == 7);
+    CHECK(countOf(r.data.expedition.secured, "Madera de pino") == 0);
+    CHECK(countOf(r.data.expedition.carried, "Tronco de pino") == 2);
+    GearBag bag;
+    bag.restore(r.data.gear);
+    CHECK(bag.items().size() == 3);
+    CHECK(r.data.loadout.swordReady());
+    CHECK(bag.find(r.data.loadout[GearSlot::Blade])->def == "hoja_acero");
+    CHECK(bag.find(r.data.loadout[GearSlot::Grip])->def == "empunadura_pino_dos_manos");
+    CHECK(bag.find(r.data.loadout[GearSlot::Gauntlets])->def == "guanteletes_bronce");
+}
+
+TEST_CASE("Guardado: un objeto retirado se conserva aparte y no estorba a los nuevos") {
+    const LoadResult r = parseSave(signedSave("forge-partida=2\nequipo=1\nequipo.1=hacha_doble|0.5|1|1|0|0|\npuesto.hoja=1\n"));
+    CHECK(r.usable() && r.data.gear.empty());
+    CHECK(r.data.unknown.count("equipo_retirado.1") == 1);
+    Loadout l = r.data.loadout;
+    sanitizeLoadout(GearBag{}, l);
+    CHECK(l[GearSlot::Blade] == 0);
 }

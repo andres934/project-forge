@@ -21,6 +21,7 @@ using MaterialList = std::vector<MaterialStack>;
 FORGECORE_API void addMaterials(MaterialList& list, const std::string& id, int count);
 FORGECORE_API void addMaterials(MaterialList& list, const MaterialList& other);
 FORGECORE_API int totalCount(const MaterialList& list);
+FORGECORE_API int countOf(const MaterialList& list, const std::string& id);
 
 struct WorldPoint {
     double x = 0, y = 0, z = 0;
@@ -80,6 +81,12 @@ public:
 
     // Recoger materiales: dentro de una mazmorra cuentan como botín de la mazmorra.
     void collect(const std::string& id, int count);
+    // Fabricación (hito 10): lo que hay entre lo llevado, el botín y el almacén, y gastarlo (primero lo que está en
+    // riesgo, para no vaciar el almacén). spend() no toca nada si no alcanza.
+    int available(const std::string& id) const;
+    bool spend(const std::string& id, int count);
+    // Guarda directamente en el almacén (lo fabricado en la estación del pueblo ya está a salvo).
+    void store(const std::string& id, int count) { addMaterials(secured_, id, count); }
     // Llegar a un punto seguro: lo recogido queda a salvo. Devuelve cuánto se aseguró.
     int secure();
 

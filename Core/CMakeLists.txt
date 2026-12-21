@@ -30,6 +30,9 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Camp.cpp
     ${FORGE_CORE_DIR}/Private/Loot.cpp
     ${FORGE_CORE_DIR}/Private/Gathering.cpp
+    ${FORGE_CORE_DIR}/Private/Gear.cpp
+    ${FORGE_CORE_DIR}/Private/Crafting.cpp
+    ${FORGE_CORE_DIR}/Private/SmithQuest.cpp
 )
 target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
 if(MSVC)
@@ -64,6 +67,8 @@ add_executable(ForgeCoreTests
     tests/DoorTests.cpp
     tests/RosterTests.cpp
     tests/GatheringTests.cpp
+    tests/GearTests.cpp
+    tests/CraftingTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)
