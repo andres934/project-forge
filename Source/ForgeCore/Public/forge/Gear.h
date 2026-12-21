@@ -116,7 +116,7 @@ struct Loadout {
     int& operator[](GearSlot s) { return slots[static_cast<std::size_t>(s)]; }
     int operator[](GearSlot s) const { return slots[static_cast<std::size_t>(s)]; }
     bool swordReady() const { return (*this)[GearSlot::Blade] != 0 && (*this)[GearSlot::Grip] != 0; }
-    bool wears(int uid) const;
+    FORGECORE_API bool wears(int uid) const;
 };
 
 enum class EquipBlock { None, Unknown, Level };

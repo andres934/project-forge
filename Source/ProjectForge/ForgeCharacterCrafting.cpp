@@ -173,7 +173,7 @@ FString AForgeCharacter::DescribeSwap(int32 Uid) const
 	if (Def->slot == forge::GearSlot::Blade || Def->slot == forge::GearSlot::Grip) Family = forge::WeaponFamily::Sword;
 	const forge::GearConfig Settings = GetGearConfig();
 	// Las propiedades sin revelar no se descuentan aquí: se avisa de que faltan.
-	const bool bHidden = !Item->revealed;
+	const bool bUnrevealed = !Item->revealed;
 
 	FString Out;
 	auto Number = [](double Value, int32 Decimals) { return Decimals > 0 ? FString::Printf(TEXT("%.1f"), Value) : FString::Printf(TEXT("%.0f"), Value); };
@@ -192,7 +192,7 @@ FString AForgeCharacter::DescribeSwap(int32 Uid) const
 		const forge::Weapon Now = forge::buildWeapon(Gear, Equipped, Family, GetGauntletConfig(), Settings, AttributeSettings);
 		const forge::Weapon Then = forge::buildWeapon(Gear, Other, Family, GetGauntletConfig(), Settings, AttributeSettings);
 		Line(TEXT("Dano del arma"), Now.profile.damage, Then.profile.damage, TEXT(""), 1.0, 1);
-		if (!bHidden)
+		if (!bUnrevealed)
 		{
 			Line(TEXT("Velocidad"), Now.speed, Then.speed, TEXT(" %"), 100.0, 0);
 			Line(TEXT("Impacto"), Now.impact, Then.impact, TEXT(" %"), 100.0, 0);
@@ -205,7 +205,7 @@ FString AForgeCharacter::DescribeSwap(int32 Uid) const
 	{
 		const forge::LoadoutStats Now = forge::loadoutStats(Gear, Equipped, Family, Settings);
 		const forge::LoadoutStats Then = forge::loadoutStats(Gear, Other, Family, Settings);
-		if (!bHidden)
+		if (!bUnrevealed)
 		{
 			Line(TEXT("Defensa"), Now.defence, Then.defence, TEXT(""), 1.0, 1);
 		}
