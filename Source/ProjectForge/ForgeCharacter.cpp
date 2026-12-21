@@ -147,6 +147,7 @@ void AForgeCharacter::BeginPlay()
 	DeathSettings.bagLifetime = BagLifetimeHours * 3600.0;
 	DeathSettings.dungeonAttempts = DungeonAttempts;
 	Expedition = forge::Expedition(DeathSettings);
+	SetupDungeon();
 
 	// Partida (hito 7): autoguardado continuo; al empezar se carga la ranura (XP, habilidades, salida y posición).
 	forge::AutosaveConfig AutosaveSettings;
@@ -157,6 +158,7 @@ void AForgeCharacter::BeginPlay()
 	{
 		bLoadedSave = LoadGame();
 	}
+	EnsureDungeonSeed();
 
 	BaseSocketOffset = CameraBoom->SocketOffset;
 	for (const FSoftObjectPath& Path : ComboAnimPaths)
@@ -178,7 +180,7 @@ void AForgeCharacter::BeginPlay()
 		}
 	}
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito11", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito13", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;
@@ -720,6 +722,10 @@ void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 
 bool AForgeCharacter::FindClimbSurface(FHitResult& OutHit) const
 {
+	if (Expedition.inDungeon() && !bClimbInDungeon)
+	{
+		return false;
+	}
 	const FVector Start = GetActorLocation();
 	const FVector Forward = MoveState == EForgeMoveState::Climbing ? -ClimbNormal : GetActorForwardVector();
 	const FVector End = Start + Forward * (GetCapsuleComponent()->GetScaledCapsuleRadius() + ClimbDetectDistance);

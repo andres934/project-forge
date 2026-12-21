@@ -1,5 +1,5 @@
 // HUD provisional de pruebas: vida, estamina, estado, carga del golpe, objetivo con vida y ruptura,
-// números de daño, avisos de ataque enemigo, textos de defensa, salida y bolsa, mazmorra de prueba,
+// números de daño, avisos de ataque enemigo, textos de defensa, salida y bolsa, plano de la mazmorra,
 // pantalla de muerte y panel de pruebas (F10). La interfaz definitiva llega en el hito 15.
 #pragma once
 

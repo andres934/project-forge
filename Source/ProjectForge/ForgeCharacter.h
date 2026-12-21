@@ -13,6 +13,7 @@
 #include "forge/Crafting.h"
 #include "forge/Death.h"
 #include "forge/Defense.h"
+#include "forge/DungeonRun.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
 #include "forge/Gathering.h"
@@ -38,6 +39,8 @@ class AForgeInteractable;
 class AForgeResourceNode;
 class AForgeStation;
 class AForgeCounter;
+class AForgeDungeon;
+class AForgeRift;
 class USceneComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
@@ -182,6 +185,19 @@ public:
 	bool UiClearPreset(int32 Index);
 	bool StartPresetSwap(int32 Index);
 
+	// ---- Mazmorra (hito 13, ForgeCharacterDungeon.cpp) ----
+	forge::DungeonRun& GetDungeonRun() { return DungeonState; }
+	const forge::DungeonRun& GetDungeonRun() const { return DungeonState; }
+	AForgeDungeon* GetDungeonActor() const { return DungeonActor.Get(); }
+	void UseRift(const AForgeRift* Rift);
+	void OpenDungeonChest(int32 Room, const FVector& Where);
+	void OnDungeonRoomEntered(int32 Room);
+	void OnDungeonRoomCleared(int32 Room, bool bCompleted);
+	void ReachBossDoor();
+	void ReturnToDungeonEntry();  // Red de seguridad si se sale del suelo
+	// Trampa: sin bloqueo ni XP; la esquiva la evita.
+	void ReceiveTrapHit(double HealthShare, const FVector& From);
+
 	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
 	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
 	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
@@ -225,7 +241,10 @@ public:
 	UFUNCTION(Exec) void ForgeBolsaTiempo(float Segundos);
 	UFUNCTION(Exec) void ForgeMazmorra(int32 Dentro);
 	UFUNCTION(Exec) void ForgeVerHitboxes(int32 Activo);  // Dibuja las hitboxes del arma durante los golpes
-	UFUNCTION(Exec) void ForgeJefe();
+	UFUNCTION(Exec) void ForgeJefe();                          // A la puerta del jefe, con todo lo anterior limpio
+	UFUNCTION(Exec) void ForgeSemilla(const FString& Semilla);  // Semilla de la próxima mazmorra
+	UFUNCTION(Exec) void ForgeGrieta();                         // La grieta se abre ya
+	UFUNCTION(Exec) void ForgeLimpiar();                        // Limpia la sala en la que estás
 	UFUNCTION(Exec) void ForgeReaparecer();
 	UFUNCTION(Exec) void ForgeIrA(const FString& Zona);  // Hito 8: te lleva junto a una zona de enemigos
 	UFUNCTION(Exec) void ForgeFichas(int32 Fichas);
@@ -443,6 +462,19 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") int32 DungeonAttempts = 3;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DungeonExitHoldSeconds = 1.f;  // Mantener G para salir
 
+	// Mazmorra de anomalía (hito 13, GDD 2.8 y bloque 7). PROVISIONAL.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") int32 DungeonLevel = 4;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") int32 DungeonMinRooms = 6;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") int32 DungeonMaxRooms = 10;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float DungeonReopenSeconds = 600.f;     // Tras completarla
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float DungeonAbandonedSeconds = 120.f;  // Tras salir sin completarla
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float DungeonTrapChance = 0.35f;        // Por pasillo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardGearChance = 0.45f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardWeaponChance = 0.20f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardPlanChance = 0.06f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardCoreChance = 0.35f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") bool bClimbInDungeon = false;  // Trepar un muro dejaría a los enemigos sin poder alcanzarte
+
 	// Guardado (hito 7, GDD 14.4 y 14.5): Saved/Partidas/<ranura>.partida, con copias rotativas.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Partida") FString SaveSlot = TEXT("Personaje1");
 	// Las herramientas de pruebas (ForgeNivel, ForgeAfinidad, ForgePerfil, ForgeBuild) pasan a esta ranura para no tocar la partida.
@@ -631,6 +663,13 @@ private:
 	void ExitPressed();
 	void ExitReleased();
 	void ExitDungeon();
+	void SetupDungeon();
+	void EnsureDungeonSeed();
+	bool EnterDungeon();
+	void RaiseDungeon();   // Construye en el mundo la mazmorra de DungeonState
+	void RemoveDungeon();
+	void MoveHeroTo(const FVector& Where, float Yaw, bool bFade);
+	bool RestoreDungeonPose(const forge::SaveData& Data);
 	void SpawnBag(const FVector& Location);
 	void DestroyBag();
 	bool IsValidTarget(const AActor* Actor) const;
@@ -839,6 +878,11 @@ private:
 	FRotator SafeRotation = FRotator::ZeroRotator;
 	FVector DungeonEntry = FVector::ZeroVector;
 	FVector BossDoor = FVector::ZeroVector;
+	float DungeonEntryYaw = 0.f;
+	float BossDoorYaw = 0.f;
+	forge::DungeonRun DungeonState;
+	forge::DungeonRewardConfig DungeonRewards;
+	TWeakObjectPtr<AForgeDungeon> DungeonActor;
 	forge::RespawnPlace PendingRespawn = forge::RespawnPlace::SafePoint;
 	float DeathTimeLeft = 0.f;
 	float DeathPose = 0.f;

@@ -837,7 +837,7 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	}
 	// Reaparece tras un tiempo de juego, lejos y nunca a la vista (5.1). En un campamento decide el campamento.
 	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (!Camp.IsValid() && DeadTime >= RespawnSeconds && Hero && FVector::Dist2D(Hero->GetActorLocation(), Home) >= RespawnMinDistance &&
+	if (!Camp.IsValid() && !bManagedRespawn && DeadTime >= RespawnSeconds && Hero && FVector::Dist2D(Hero->GetActorLocation(), Home) >= RespawnMinDistance &&
 		!IsHomeVisibleToPlayer())
 	{
 		Respawn();

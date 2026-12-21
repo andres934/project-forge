@@ -747,13 +747,11 @@ for class_name, zone, zx, zy, count, spread, extra in ZONES:
     for key, value in extra.items():
         camp.set_editor_property(key, value)
     label(zone, zx, zy, 5)
-# ---- Grieta de anomalía: muro de 1 × 6 × 9 m con una puerta genérica en el centro (20 dic, Paola) ----
-# El muro se hace en tres piezas (izquierda, derecha y encima) dejando el hueco del marco de la puerta.
-# La puerta (AForgeDoor) se abre y se cierra con E; medidas PROVISIONALES.
+# ---- Grieta de anomalía: el acceso a la mazmorra (hito 13) ----
+# El muro del 20 dic deja un hueco y dentro está la grieta (AForgeRift), que se usa con E. Medidas PROVISIONALES.
 RIFT_YAW = 20
-RIFT_WALL = (1, 6, 9)        # Fondo, ancho y alto del muro (m)
-DOOR_SIZE = (1.8, 3.0)       # Hueco de paso de la puerta (m)
-DOOR_POST = 0.2              # Postes y dintel del marco (m), como en ForgeDoor.cpp
+RIFT_WALL = (1, 9, 9)        # Fondo, ancho y alto del muro (m)
+RIFT_GAP = (4.2, 4.8)        # Hueco para la grieta y su marco de piedra (m)
 
 
 def rift_offset(along):
@@ -762,21 +760,15 @@ def rift_offset(along):
     return RIFT[0] - along * math.sin(a), RIFT[1] + along * math.cos(a)
 
 
-gap_w = DOOR_SIZE[0] + 2 * DOOR_POST
-gap_h = DOOR_SIZE[1] + DOOR_POST
-side_w = (RIFT_WALL[1] - gap_w) / 2
+side_w = (RIFT_WALL[1] - RIFT_GAP[0]) / 2
 for name, sign in (("Izquierda", -1), ("Derecha", 1)):
-    shape("cube", f"Grieta_Anomalia_{name}", *rift_offset(sign * (gap_w + side_w) / 2),
+    shape("cube", f"Grieta_Anomalia_{name}", *rift_offset(sign * (RIFT_GAP[0] + side_w) / 2),
           (RIFT_WALL[0], side_w, RIFT_WALL[2]), yaw=RIFT_YAW)
-shape("cube", "Grieta_Anomalia_Dintel", *RIFT, (RIFT_WALL[0], gap_w, RIFT_WALL[2] - gap_h), base_z=gap_h, yaw=RIFT_YAW)
-door = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeDoor"),
+shape("cube", "Grieta_Anomalia_Dintel", *RIFT, (RIFT_WALL[0], RIFT_GAP[0], RIFT_WALL[2] - RIFT_GAP[1]),
+      base_z=RIFT_GAP[1], yaw=RIFT_YAW)
+rift = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeRift"),
                                      unreal.Vector(RIFT[0] * M, RIFT[1] * M, 0), unreal.Rotator(0, 0, RIFT_YAW))
-door.set_actor_label(PREFIX + "Grieta_Anomalia_Puerta")
-door.set_editor_property("door_width", DOOR_SIZE[0] * M)
-door.set_editor_property("door_height", DOOR_SIZE[1] * M)
-door.set_editor_property("frame_thickness", (RIFT_WALL[0] + 0.2) * M)
-if hasattr(door, "rerun_construction_scripts"):  # set_editor_property ya la reconstruye; por si acaso
-    door.rerun_construction_scripts()
+rift.set_actor_label(PREFIX + "Grieta_Anomalia_Acceso")
 label("Grieta de anomalia (mazmorra)", *RIFT, 12)
 
 

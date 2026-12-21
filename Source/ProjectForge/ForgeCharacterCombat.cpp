@@ -988,7 +988,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito11", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito13", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)
