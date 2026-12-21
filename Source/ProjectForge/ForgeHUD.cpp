@@ -252,7 +252,7 @@ FLinearColor AForgeHUD::DifficultyColor(const AForgeCharacter* Hero, int32 Enemy
 
 void AForgeHUD::DrawDifficultyIcons(const AForgeCharacter* Hero)
 {
-	// Icono de dificultad sobre cada enemigo cercano (5.2): rombo del color de su dificultad relativa a tu nivel de
+	// Icono de dificultad sobre cada enemigo cercano (5.2): cuadrado del color de su dificultad relativa a tu nivel de
 	// combate y su nivel al lado; los élites llevan además «ELITE». Así se lee antes de entrar en combate.
 	const AForgeGameMode* Mode = Cast<AForgeGameMode>(UGameplayStatics::GetGameMode(this));
 	const float Range = Mode ? Mode->DifficultyIconRange : 4500.f;
@@ -278,7 +278,7 @@ void AForgeHUD::DrawDifficultyIcons(const AForgeCharacter* Hero)
 		const float Fade = FMath::Clamp((Range - Distance) / (Range * 0.25f), 0.25f, 1.f);
 		FLinearColor C = Color;
 		C.A = Fade;
-		// Rombo: dos rectángulos cruzados.
+		// Cuadrado de color con borde oscuro.
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f * Fade), Screen.X - 7.f, Screen.Y - 7.f, 14.f, 14.f);
 		DrawRect(C, Screen.X - 5.f, Screen.Y - 5.f, 10.f, 10.f);
 		const FString Label = Enemy->IsElite() ? FString::Printf(TEXT("Nv %d ELITE"), Enemy->GetLevel()) : FString::Printf(TEXT("Nv %d"), Enemy->GetLevel());
