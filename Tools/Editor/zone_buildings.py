@@ -210,7 +210,11 @@ def taller_carpintero(b):
         for y in (-W / 2, W / 2):
             b.pillar(x, y, H, 0.25)
     b.gable_roof(L, W, H, 1.2)
-    b.prop("SM_Bench", 0.0, 0.3, 2.6, 0.7, 1.0)
+    # Mesa de trabajo de tablón: el SM_Bench del kit es un banco de sentarse, con respaldo.
+    b.box(kit("SM_Plank_5"), -1.3, 1.3, -0.05, 0.65, 0.83, 0.95, piece_yaw=90)
+    for x in (-1.15, 1.15):
+        for y in (0.07, 0.53):
+            b.pillar(x, y, 0.83, 0.12)
     plank = kit("SM_Plank_4")
     for i in range(3):
         b.box(plank, -L / 2 - 1.6, -L / 2 - 0.2, -0.6, 0.6, i * 0.12, i * 0.12 + 0.12)

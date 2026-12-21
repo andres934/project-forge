@@ -159,7 +159,7 @@ void AForgeHUD::DrawHUD()
 		DrawText(TEXT("Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 270.f, 20.f, GEngine->GetSmallFont());
 	}
 
-	if (Hero->IsClimbableAhead() && !Hero->IsGathering() && !Hero->IsCrafting())
+	if (Hero->IsClimbableAhead() && !Hero->IsGathering() && !Hero->IsCrafting() && !Hero->FindInteractable())
 	{
 		DrawText(TEXT("Pared escalable: salta hacia ella (Espacio) para agarrarte"), FLinearColor(0.6f, 0.9f, 1.f),
 			Canvas->ClipX * 0.5f - 200.f, Canvas->ClipY * 0.63f, GEngine->GetSmallFont());  // Debajo del aviso de E

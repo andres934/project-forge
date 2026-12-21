@@ -308,7 +308,11 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 		const FVector Where(Data.pose.location.x, Data.pose.location.y, Data.pose.location.z);
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeLoadGround), false, this);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Where + FVector(0.f, 0.f, 500.f), Where - FVector(0.f, 0.f, 3000.f), ECC_Visibility, Params))
+		// Primero justo debajo de donde estaba: desde más arriba, bajo techo se encontraba antes el tejado (hito 10).
+		// Desde 5 m por encima solo si ahí no hay suelo, por si el terreno del mapa ha cambiado de altura.
+		const bool bNear = GetWorld()->LineTraceSingleByChannel(Hit, Where + FVector(0.f, 0.f, 60.f), Where - FVector(0.f, 0.f, 250.f), ECC_Visibility, Params) &&
+			!Hit.bStartPenetrating;
+		if (bNear || GetWorld()->LineTraceSingleByChannel(Hit, Where + FVector(0.f, 0.f, 500.f), Where - FVector(0.f, 0.f, 3000.f), ECC_Visibility, Params))
 		{
 			const FVector Standing = Hit.ImpactPoint + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.f);
 			const FRotator Facing(0.f, static_cast<float>(Data.pose.yaw), 0.f);
