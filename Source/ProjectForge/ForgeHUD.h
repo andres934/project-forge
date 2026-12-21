@@ -8,6 +8,11 @@
 
 #include "ForgeHUD.generated.h"
 
+namespace forge
+{
+class GatherRun;
+}
+
 class AForgeCharacter;
 
 UCLASS()
@@ -43,6 +48,9 @@ private:
 	void DrawDeathScreen(const AForgeCharacter* Hero);
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 	void DrawGathering(const AForgeCharacter* Hero);
+	void DrawCrafting(const AForgeCharacter* Hero);
+	void DrawStrikeBar(const AForgeCharacter* Hero, const forge::GatherRun& Run, float X, float Y, float W);
+	void DrawQuest(const AForgeCharacter* Hero);
 	void DrawProgressNotices(const AForgeCharacter* Hero);
 	void DrawAbilityBar(const AForgeCharacter* Hero);
 	void DrawDifficultyIcons(const AForgeCharacter* Hero);

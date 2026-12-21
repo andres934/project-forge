@@ -166,7 +166,7 @@ void AForgeCharacter::InteractPressed()
 	{
 		return;
 	}
-	if (IsGathering())
+	if (IsGathering() || IsCrafting())
 	{
 		InterruptGather();  // E otra vez la deja a medias
 		return;
@@ -325,8 +325,7 @@ void AForgeCharacter::Respawn()
 	}
 
 	Health = GetMaxHealth();
-	StaminaModel = forge::Stamina(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
-		forge::staminaRegen(ProgressionModel, AttributeSettings).value());
+	StaminaModel = forge::Stamina(GetMaxStamina(), GetStaminaRegen());
 	Defense = forge::DefenseState(Defense.config());
 	StaggerTimeLeft = 0.f;
 	ParryPoseLeft = 0.f;

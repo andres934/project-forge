@@ -564,6 +564,26 @@ def path_tiles(name, start, end):
               yaw=yaw + pick_rng.uniform(-8, 8), keep_ratio=False, collision=False)
 
 
+def station(station_id, x, y, stand_cm, glow_cm=(0, 0, 90), ember_cm=(60, 60, 12), yaw=-90.0):
+    """Hace usable con E una estación de fabricación ya dibujada (hito 10): horno, yunque o banco.
+    yaw es hacia dónde queda quien trabaja (-90 = delante, hacia -Y); stand_cm, a qué distancia del centro."""
+    actor = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeStation"),
+                                          unreal.Vector(x * M, y * M, 0), unreal.Rotator(0, 0, yaw))
+    actor.set_actor_label(f"{PREFIX}Estacion_{station_id}")
+    actor.set_editor_property("station_id", station_id)
+    actor.set_editor_property("stand_distance", stand_cm)
+    actor.set_editor_property("glow_offset", unreal.Vector(*glow_cm))
+    actor.set_editor_property("ember_size", unreal.Vector(*ember_cm))
+
+
+def smith(x, y):
+    """Herrero: cuerpo gris provisional (hito 15) y el actor que da el encargo con E."""
+    shape("cylinder", "Herrero", x, y, (0.6, 0.6, 1.8))
+    actor = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeSmith"),
+                                          unreal.Vector(x * M, y * M, 0))
+    actor.set_actor_label(PREFIX + "Herrero_Encargo")
+
+
 # ---- Pueblo (0, 0) ----
 label("Pueblo", 0, 0, 9)
 if zone_buildings.available():
@@ -574,8 +594,12 @@ if zone_buildings.available():
         zone_buildings.build(actors, PREFIX, kind, f"Casa_{i + 1}", hx, hy, yaw)
     zone_buildings.build(actors, PREFIX, "forja", "Forja", -10, 7, 0)
     shape("cube", "Forja_Yunque", -9, 3.2, (1, 0.5, 0.8))
-    shape("cylinder", "Herrero", -7.3, 3.4, (0.6, 0.6, 1.8))
+    shape("cube", "Forja_Horno", -11.6, 7.0, (1.3, 1.1, 1.1))
+    smith(-7.3, 3.4)
+    station("horno", -11.6, 7.0, 105, (0, 0, 112), (80, 100, 12))
+    station("yunque", -9, 3.2, 72)
     zone_buildings.build(actors, PREFIX, "carpinteria", "Carpinteria", 10, 7, 0)
+    station("banco", 10, 7.3, 85)
     zone_buildings.build(actors, PREFIX, "comerciante", "Comerciante", 0, -10, 180)
     zone_buildings.build(actors, PREFIX, "almacen", "Almacen", 5, -5, 180)
 else:
@@ -585,8 +609,12 @@ else:
     shape("cube", "Forja", -10, 6, (5, 4, 3))
     shape("cylinder", "Forja_Chimenea", -11.5, 7.2, (1, 1, 3), base_z=3)
     shape("cube", "Forja_Yunque", -6.5, 4, (1, 0.5, 0.8))
-    shape("cylinder", "Herrero", -6.5, 6.5, (0.6, 0.6, 1.8))
+    shape("cube", "Forja_Horno", -10, 3.3, (1.3, 1.1, 1.1))
+    smith(-6.5, 6.5)
     shape("cube", "Banco_Carpintero", 10, 6, (3, 1.5, 1))
+    station("horno", -10, 3.3, 105, (0, 0, 112), (80, 100, 12))
+    station("yunque", -6.5, 4, 72)
+    station("banco", 10, 6, 122)
     shape("cube", "Comerciante", 0, -10, (4, 2, 2.5))
     shape("cube", "Almacen", 4, -4, (1, 0.7, 0.7))
 label("Forja", -10, 6, 7)

@@ -109,9 +109,9 @@ void AForgeCharacter::AttackPressed()
 	{
 		return;  // El clic es para la interfaz (arrastrar habilidades), no para golpear
 	}
-	if (MoveState == EForgeMoveState::Gathering)
+	if (MoveState == EForgeMoveState::Gathering || MoveState == EForgeMoveState::Crafting)
 	{
-		PressPrecise();  // Recolectando, el clic es el golpe preciso
+		PressPrecise();  // Recolectando o forjando, el clic es el golpe preciso
 		return;
 	}
 	bAttackHeld = true;
@@ -784,7 +784,9 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	forge::AttackAction Hit = Action;
 	forge::HitContext Context;
 	Context.baseDamage = GetMeleeDamage();
-	Context.statCritChance = StatCritChance;
+	Context.statCritChance = StatCritChance + EquipStats[forge::PropertyType::CritChance];
+	forge::AttributeConfig CritSettings = AttributeSettings;
+	CritSettings.critMultiplier += EquipStats[forge::PropertyType::CritDamage];
 	Context.targetVulnerable = Target->GetBreak().vulnerable();
 	Context.counter = bCounter;
 	Context.targetHealth = Target->GetHealth();
@@ -808,7 +810,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 		Hit.impact *= Passives.dodgeCounterImpact;
 	}
 	Context.damageMultiplier = 1.0 + Bonus;
-	forge::HitOutcome Outcome = forge::resolvePlayerHit(Hit, Context, Rng, AttributeSettings);
+	forge::HitOutcome Outcome = forge::resolvePlayerHit(Hit, Context, Rng, CritSettings);
 
 	const bool bWasVulnerable = Context.targetVulnerable;
 	// Remate marcial (pasiva de guanteletes): un Puño plantado que remata deja pendiente el puño al suelo.
@@ -959,8 +961,7 @@ void AForgeCharacter::ForgeNivel(const FString& Disciplina, int32 Nivel)
 			Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
 			Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
 			RefreshWeaponStats();
-			StaminaModel.setLimits(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
-				forge::staminaRegen(ProgressionModel, AttributeSettings).value());
+			StaminaModel.setLimits(GetMaxStamina(), GetStaminaRegen());
 			Health = GetMaxHealth();
 			SyncWatchedLevels();
 			return;
@@ -980,7 +981,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito7", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito10", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

@@ -26,7 +26,7 @@ const FColor WarningColor(255, 170, 60);
 
 // Versión de la configuración de balance: cambia cuando cambian curvas o tasas (sirve para las métricas, 14.5).
 const char* kConfigVersion = "curva-lineal-0.015-dic20";
-const char* kGameVersion = "hito9";
+const char* kGameVersion = "hito10";
 
 FString Utf8(const std::string& Text)
 {
@@ -219,8 +219,6 @@ forge::SaveData AForgeCharacter::CaptureSave() const
 	forge::storeProgression(Data, ProgressionModel);
 
 	Data.activeFamily = forge::familyName(ActiveFamily);
-	Data.swordBlade = SwordWeapon.bladeId;
-	Data.swordGrip = SwordWeapon.gripId;
 	Data.abilityRanks = Abilities.boughtRanks();
 	for (int32 f = 0; f < 2; ++f)
 	{
@@ -234,6 +232,12 @@ forge::SaveData AForgeCharacter::CaptureSave() const
 	Data.hasTools = true;
 	Data.tools = GatherTools.items();
 	Data.gathered = GatherTotals;
+
+	Data.hasGear = true;
+	Data.gear = Gear.items();
+	Data.loadout = Equipped;
+	Data.crafting = CraftTotals;
+	Data.smith = SmithState;
 
 	Data.expedition = Expedition.snapshot();
 
@@ -264,14 +268,6 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 		Notify(FString::Printf(TEXT("Habilidad guardada que ya no existe: %s (sus puntos vuelven a estar libres)"), *Utf8(Id)), WarningColor, 10.f);
 	}
 	SavedWeaponFamily = Utf8(Data.activeFamily);
-	if (!Data.swordBlade.empty())
-	{
-		SwordBlade = Utf8(Data.swordBlade);
-	}
-	if (!Data.swordGrip.empty())
-	{
-		SwordGrip = Utf8(Data.swordGrip);
-	}
 
 	// Herramientas y registro de recolección (hito 9); las partidas anteriores empiezan con pico y hacha de bronce.
 	GatherTools = forge::ToolBelt::starting();
@@ -280,6 +276,17 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 		GatherTools.restore(Data.tools);
 	}
 	GatherTotals = Data.gathered;
+
+	// Equipo, recetas y encargo del herrero (hito 10).
+	ResetEquipment();
+	if (Data.hasGear)
+	{
+		Gear.restore(Data.gear);
+		Equipped = Data.loadout;
+		forge::sanitizeLoadout(Gear, Equipped);
+	}
+	CraftTotals = Data.crafting;
+	SmithState = Data.smith;
 
 	Expedition.restore(Data.expedition);
 	DestroyBag();
@@ -323,6 +330,8 @@ void AForgeCharacter::ResetToNewCharacter()
 	InterruptGather();
 	GatherTools = forge::ToolBelt::starting();
 	GatherTotals.clear();
+	ResetEquipment();
+	ActiveStation.Reset();
 	SaveCount = 0;
 	PlayedSeconds = 0.0;
 	SavedWeaponFamily.Reset();
@@ -336,10 +345,9 @@ void AForgeCharacter::RefreshAfterProgressChange(bool bAutoEquip)
 		Abilities.autoEquip(forge::WeaponFamily::Gauntlets, ProgressionModel.level(forge::Skill::AffinityGauntlets));
 		Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
 	}
-	StaminaModel = forge::Stamina(forge::maxStamina(ProgressionModel, AttributeSettings).value(),
-		forge::staminaRegen(ProgressionModel, AttributeSettings).value());
+	RefreshEquipment();
+	StaminaModel = forge::Stamina(GetMaxStamina(), GetStaminaRegen());
 	Health = GetMaxHealth();
-	RefreshWeaponStats();
 	SyncWatchedLevels();
 }
 
@@ -438,13 +446,6 @@ void AForgeCharacter::ForgeRanura(const FString& Nombre)
 	SaveSlot = Wanted;
 	ResetToNewCharacter();
 	const bool bLoaded = LoadGame();
-	// La espada guardada en esa ranura (hoja y empuñadura).
-	const std::vector<forge::BladePart> Blades = forge::testBlades();
-	const std::vector<forge::GripPart> Grips = forge::testGrips();
-	const forge::BladePart* Blade = forge::findBlade(Blades, TCHAR_TO_UTF8(*SwordBlade));
-	const forge::GripPart* Grip = forge::findGrip(Grips, TCHAR_TO_UTF8(*SwordGrip));
-	SwordWeapon = forge::combineSword(Blade ? *Blade : Blades[0], Grip ? *Grip : Grips[0]);
-	AttachSwordVisual();
 	RefreshAfterProgressChange(!bLoaded);
 	EquipFamily(SavedWeaponFamily.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 }
@@ -484,6 +485,11 @@ void AForgeCharacter::ForgeBuild(const FString& Perfil, float Horas)
 	Sim.attributes = AttributeSettings;
 	ProgressionModel = forge::progressionAfterCombat(Archetype, FMath::Clamp(Horas, 0.f, 300.f), Sim);
 	ProgressionModel.setProfile(Profile);
+	if (Archetype.affinity == forge::Skill::AffinitySword && !Equipped.swordReady())
+	{
+		Equipped[forge::GearSlot::Blade] = GiveTestGear("hoja_bronce");
+		Equipped[forge::GearSlot::Grip] = GiveTestGear("empunadura_pino_mano_y_media");
+	}
 	RefreshAfterProgressChange(true);
 	EquipFamily(Archetype.affinity == forge::Skill::AffinitySword ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 	SaveGame(forge::SaveTrigger::ZoneChange);

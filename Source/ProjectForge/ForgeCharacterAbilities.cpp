@@ -29,18 +29,6 @@ FString Utf8(const std::string& Text)
 
 void AForgeCharacter::SetupWeapons()
 {
-	forge::GauntletConfig Gauntlets;
-	Gauntlets.damage = WeaponDamage;
-	Gauntlets.strengthWeight = WeaponStrengthWeight;
-	Gauntlets.stability = BlockStability;
-	GauntletWeapon = forge::makeGauntlets(Gauntlets);
-
-	const std::vector<forge::BladePart> Blades = forge::testBlades();
-	const std::vector<forge::GripPart> Grips = forge::testGrips();
-	const forge::BladePart* Blade = forge::findBlade(Blades, TCHAR_TO_UTF8(*SwordBlade));
-	const forge::GripPart* Grip = forge::findGrip(Grips, TCHAR_TO_UTF8(*SwordGrip));
-	SwordWeapon = forge::combineSword(Blade ? *Blade : Blades[0], Grip ? *Grip : Grips[0]);
-
 	for (const FSoftObjectPath& Path : SwordComboAnimPaths)
 	{
 		SwordComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
@@ -67,7 +55,7 @@ void AForgeCharacter::SetupWeapons()
 		Abilities.autoEquip(forge::WeaponFamily::Sword, ProgressionModel.level(forge::Skill::AffinitySword));
 	}
 
-	AttachSwordVisual();
+	RefreshEquipment();
 	// El arma con la que se guardó la partida; si no hay partida, la de DefaultGame.ini.
 	const FString Family = SavedWeaponFamily.IsEmpty() ? StartWeapon : SavedWeaponFamily;
 	EquipFamily(Family.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
@@ -84,8 +72,12 @@ void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
 	{
 		EndStance();
 	}
+	if (Family == forge::WeaponFamily::Sword && !Equipped.swordReady())
+	{
+		Family = forge::WeaponFamily::Gauntlets;  // Sin hoja y empuñadura no hay espada que empuñar
+	}
 	ActiveFamily = Family;
-	ActiveWeapon = Family == forge::WeaponFamily::Sword ? SwordWeapon : GauntletWeapon;
+	ActiveWeapon = GetWeaponOf(Family);
 	Moveset = forge::movesetOf(Family);
 	Moveset.comboResetTime *= AttackTimeScale;
 	Combo.setMoveset(&Moveset);
@@ -97,9 +89,13 @@ void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
 void AForgeCharacter::RefreshWeaponStats()
 {
 	Passives = Abilities.passives(ActiveFamily, GetAffinityLevel());
+	EquipStats = forge::loadoutStats(Gear, Equipped, ActiveFamily, GetGearConfig());
+	Health = FMath::Min(Health, GetMaxHealth());
+	StaminaModel.setLimits(GetMaxStamina(), GetStaminaRegen());
 	// La empuñadura y Hoja firme amplían la ventana de parry (1.2.4, 1.6.1).
 	forge::DefenseConfig Config = Defense.config();
 	Config.parryWindow = ParryWindow + ActiveWeapon.parryWindow + Passives.parryWindow;
+	Config.playerStability = PlayerStability + EquipStats[forge::PropertyType::Poise];
 	Defense.setConfig(Config);
 }
 
@@ -285,6 +281,11 @@ void AForgeCharacter::SwapPressed()
 	{
 		return;
 	}
+	if (ActiveFamily != forge::WeaponFamily::Sword && !Equipped.swordReady())
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("No tienes espada: forja una hoja y haz su empunadura"), FLinearColor(1.f, 0.7f, 0.35f), 1.3f);
+		return;
+	}
 	SwapTo = ActiveFamily == forge::WeaponFamily::Sword ? forge::WeaponFamily::Gauntlets : forge::WeaponFamily::Sword;
 	SwapLeft = FMath::Max(0.01f, WeaponSwapSeconds);
 }
@@ -466,7 +467,7 @@ bool AForgeCharacter::TryCastAbility(const forge::AbilityDef& Def, bool bUltimat
 	}
 	if (!bNoCooldowns)
 	{
-		AbilityCooldowns.start(Def.id, forge::rankedCooldown(Def, Rank, Abilities.config()));
+		AbilityCooldowns.start(Def.id, forge::rankedCooldown(Def, Rank, Abilities.config()) * (1.0 - EquipStats[forge::PropertyType::Cooldown]));
 	}
 	forge::MetricEvent& Event = Metrics.add(SessionTime(), "habilidad");
 	Event.tags.push_back({"habilidad", Def.id});
@@ -723,28 +724,22 @@ void AForgeCharacter::ForgeArma(const FString& Arma)
 
 void AForgeCharacter::ForgeEspada(const FString& Hoja, const FString& Empunadura)
 {
-	// Combinar desde el inventario (1.2.4) hasta que llegue el inventario: hoja y empuñadura de prueba.
-	const std::vector<forge::BladePart> Blades = forge::testBlades();
-	const std::vector<forge::GripPart> Grips = forge::testGrips();
-	const forge::BladePart* Blade = forge::findBlade(Blades, TCHAR_TO_UTF8(*Hoja));
-	const forge::GripPart* Grip = forge::findGrip(Grips, TCHAR_TO_UTF8(*Empunadura));
+	// Espada de pruebas: hace la hoja y la empuñadura pedidas y se las pone, sin pedir nivel.
+	const forge::BladePart* Blade = forge::findBlade(forge::bladeCatalog(), TCHAR_TO_UTF8(*Hoja));
+	const forge::GripPart* Grip = forge::findGrip(forge::gripCatalog(), TCHAR_TO_UTF8(*Empunadura));
 	if (!Blade || !Grip)
 	{
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Orange,
-				TEXT("Hojas: bronce, hierro. Empunaduras: unamano, manoymedia, dosmanos"));
+				TEXT("Hojas: bronce, acero, anomalia. Empunaduras: unamano, manoymedia, dosmanos, roble_dos_manos, ancestral"));
 		}
 		return;
 	}
-	SwordWeapon = forge::combineSword(*Blade, *Grip);
-	SwordBlade = Utf8(Blade->id);
-	SwordGrip = Utf8(Grip->id);
-	AttachSwordVisual();
-	if (ActiveFamily == forge::WeaponFamily::Sword)
-	{
-		EquipFamily(forge::WeaponFamily::Sword);
-	}
+	EnsureTestSlot();
+	Equipped[forge::GearSlot::Blade] = GiveTestGear(Blade->id);
+	Equipped[forge::GearSlot::Grip] = GiveTestGear(Grip->id);
+	RefreshEquipment();
 	if (GEngine)
 	{
 		// La postura de manos (la izquierda en el mango) llega con las animaciones de espada; ahora cambian
