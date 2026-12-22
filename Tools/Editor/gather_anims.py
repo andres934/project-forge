@@ -49,26 +49,36 @@ def key(hand, handle, edge, **changes):
     return d
 
 
-def mine():
+def mine(name="GA_Picar", low=0.0):
     # Pico: sube por encima del hombro derecho con la espalda arqueada y cae delante doblando las rodillas.
+    # low: cm que baja el golpe (rocas anchas, bajas por el borde); se agacha más para llegar. Sin bajar, la punta
+    # queda a 60 cm del suelo y 70 cm por delante (PickTipHeights y PickTipForward en DefaultGame.ini).
     length = 1.1
     hit = length * CONTACT
     rest = pose(V(36, 8, 112), V(0.6, 0.05, 0.8), V(0.8, 0, -0.6))
-    return {"name": "GA_Picar", "length": length, "contact": hit, "weapon": 62, "keys": [
+    return {"name": name, "length": length, "contact": hit, "weapon": 62, "keys": [
         (0.0, rest),
         (0.18, key(V(30, 12, 142), V(0.1, 0.1, 1), V(1, 0, 0), spine_rot=(6, -2, 0), pelvis_pos=V(-2, 0, -6))),
         (0.40, key(V(10, 14, 174), V(-0.75, 0.1, 0.65), V(0.65, 0, 0.75), pelvis_pos=V(-5, 0, -4), pelvis_rot=(16, -3, 0),
                    spine_rot=(12, -14, 0), head_rot=(-20, 4, 0), clav_r=(0, 10), clav_l=(6, 8),
                    elbow_l=V(0.2, -1, -0.2), elbow_r=V(0, 1, -0.1))),
         (0.50, key(V(12, 14, 176), V(-0.85, 0.1, 0.5), V(0.5, 0, 0.85), spine_rot=(12, -16, 0))),
-        (hit, dict(key(V(50, 5, 112), V(0.96, 0, -0.28), V(-0.28, 0, -0.96), pelvis_pos=V(5, 0, -17), pelvis_rot=(2, 10, 0),
-                       spine_rot=(-4, 26, 0), head_rot=(2, -14, 0), clav_r=(12, 0), clav_l=(8, 0),
+        (hit, dict(key(V(50, 5, 112 - low), V(0.96, 0, -0.28), V(-0.28, 0, -0.96), pelvis_pos=V(5, 0, -17 - low * 0.5),
+                       pelvis_rot=(2, 10 + low * 0.2, 0), spine_rot=(-4, 26 + low * 0.4, 0), head_rot=(2, -14, 0), clav_r=(12, 0), clav_l=(8, 0),
                        elbow_l=V(-0.3, -1, -0.6), elbow_r=V(-0.2, 1, -0.6)), _snap=True)),
-        (hit + 0.06, key(V(49, 5, 109), V(0.95, 0, -0.32), V(-0.32, 0, -0.95), pelvis_pos=V(5, 0, -18))),
-        (0.88, key(V(44, 6, 114), V(0.85, 0, 0.3), V(0.3, 0, -0.85), pelvis_pos=V(3, 0, -12), pelvis_rot=(5, 4, 0),
+        (hit + 0.06, key(V(49, 5, 109 - low), V(0.95, 0, -0.32), V(-0.32, 0, -0.95), pelvis_pos=V(5, 0, -18 - low * 0.5))),
+        (0.88, key(V(44, 6, 114 - low * 0.4), V(0.85, 0, 0.3), V(0.3, 0, -0.85), pelvis_pos=V(3, 0, -12 - low * 0.2), pelvis_rot=(5, 4, 0),
                    spine_rot=(0, 16, 0), head_rot=(-4, -6, 0), clav_r=(4, 0), clav_l=(3, 0))),
         (length, rest),
     ]}
+
+
+def mine_mid():
+    return mine("GA_PicarMedio", 20.0)
+
+
+def mine_low():
+    return mine("GA_PicarBajo", 40.0)
 
 
 def chop():
@@ -144,7 +154,7 @@ def follow_arc(anim):
     return dict(anim, keys=out)
 
 
-ALL = [mine, chop, process]
+ALL = [mine, mine_mid, mine_low, chop, process]
 
 
 def all_anims():

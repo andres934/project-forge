@@ -247,7 +247,17 @@ void AForgeCharacter::UpdateGather(float DeltaSeconds)
 	}
 	if (Step.strikesStarted > 0)
 	{
-		PlayGatherAnim(Def->isTree() ? TEXT("talar") : TEXT("picar"), static_cast<float>(GatherRunState.strikeSeconds()));
+		const TCHAR* Key = TEXT("talar");
+		if (!Def->isTree())
+		{
+			// Las rocas anchas son bajas por el borde: se mira qué altura tienen donde cae la punta y se pica más abajo.
+			const FVector Tip = Point + Away * (Node->GetStandDistance() - PickTipForward);
+			const TCHAR* const Keys[] = {TEXT("picar"), TEXT("picar_medio"), TEXT("picar_bajo")};
+			const int32 Pick = forge::strikeForSurface(Node->GetRockHeightAt(Tip), std::vector<double>(PickTipHeights.GetData(), PickTipHeights.GetData() + PickTipHeights.Num()));
+			Key = Keys[FMath::Clamp(Pick, 0, static_cast<int32>(UE_ARRAY_COUNT(Keys)) - 1)];
+			Key = NamedAnim(Key) ? Key : Keys[0];  // Sin regenerar las animaciones, la de siempre
+		}
+		PlayGatherAnim(Key, static_cast<float>(GatherRunState.strikeSeconds()));
 	}
 }
 

@@ -91,22 +91,23 @@ def smelt():
 
 def saw():
     # Sierra: la izquierda aprieta el tablón contra el banco; tira larga hacia delante y vuelta, cuatro veces.
+    # La mano va siempre a la misma altura y con la hoja tumbada: los dientes corren a ras del tablero (95 cm) sin hundirse.
     length = 3.0
     hold = left(V(42, -24, 96), V(0, 0.1, -1), V(1, 0.2, 0))
 
     def at(fwd, up):
-        return tool(V(fwd, 15, up), V(0.35, 0, 0.95), V(0.95, 0, -0.35))
+        return tool(V(fwd, 15, up), V(-0.21, 0, 0.98), V(0.98, 0, 0.21))
 
     back = dict(spine_rot=(12, 24, 0), pelvis_pos=V(-2, 0, -11), pelvis_rot=(12, 6, 0), head_rot=(-16, 0, 0), clav_r=(-6, 0),
                 elbow_r=V(-1, 0.5, 0.1))
     front = dict(spine_rot=(-6, 32, 0), pelvis_pos=V(4, 0, -13), pelvis_rot=(4, 8, 0), head_rot=(8, -6, 0), clav_r=(12, 0),
                  elbow_r=V(-0.8, 0.8, -0.2))
-    rest = pose(at(20, 112), hold, **back)
+    rest = pose(at(20, 112.5), hold, **back)
     keys = [(0.0, rest)]
     for i in range(4):
         t = i * length / 4
-        keys.append((t + 0.34, key(at(46, 101), **front)))
-        keys.append((t + 0.75, rest if i == 3 else key(at(18, 111), **back)))
+        keys.append((t + 0.34, key(at(46, 112.5), **front)))
+        keys.append((t + 0.75, rest if i == 3 else key(at(18, 112.5), **back)))
     return {"name": "CA_Serrar", "length": length, "contact": 0.0, "weapon": 0, "keys": keys}
 
 

@@ -110,8 +110,9 @@ void AForgeResourceNode::BuildStump()
 {
 	if (!Stump)
 	{
+		const float Width = FMath::Clamp(TreeHeight * (ResourceId == TEXT("arbol_pino") ? PineStumpShare : OakStumpShare), 15.f, 120.f);
 		Stump = AddPiece(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), GetActorLocation() + FVector(0.f, 0.f, 18.f), FRotator::ZeroRotator,
-			FVector(62.f, 62.f, 40.f), FLinearColor(0.23f, 0.13f, 0.06f));
+			FVector(Width, Width, 40.f), FLinearColor(0.23f, 0.13f, 0.06f));
 	}
 	Stump->SetVisibility(true);
 }
@@ -149,6 +150,16 @@ FVector AForgeResourceNode::GetWorkPoint(const AActor* User, const FVector& From
 		return Base;
 	}
 	return Base + Side * (FVector::Dist2D(Hit.Location, Base) - VeinDepthCm);
+}
+
+float AForgeResourceNode::GetRockHeightAt(const FVector& Where) const
+{
+	UPrimitiveComponent* Rock = !IsTree() && Model ? Model->FindComponentByClass<UPrimitiveComponent>() : nullptr;
+	const float Floor = GetActorLocation().Z;
+	const FVector Foot(Where.X, Where.Y, Floor);
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeRockHeight), /*bTraceComplex=*/true);
+	return Rock && Rock->LineTraceComponent(Hit, Foot + FVector(0.f, 0.f, 400.f), Foot, Params) ? static_cast<float>(Hit.ImpactPoint.Z) - Floor : 0.f;
 }
 
 float AForgeResourceNode::FallenLength() const

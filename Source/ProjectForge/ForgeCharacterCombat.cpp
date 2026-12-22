@@ -383,7 +383,9 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	if (Action.gapClose > 0.0)
 	{
 		// Acercamiento: recorre durante la preparación la distancia hasta el objetivo (2.3, contraataque).
-		if (AActor* Target = FindGapCloseTarget(Action.gapClose))
+		// Una habilidad (remate de la Ráfaga) solo va a por el que ya tiene delante: no se da la vuelta hacia otro.
+		AActor* Ahead = Faced && DistanceTo2D(Faced) <= Action.gapClose ? Faced : nullptr;
+		if (AActor* Target = Ability ? Ahead : FindGapCloseTarget(Action.gapClose))
 		{
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 			AttackTarget = Target;

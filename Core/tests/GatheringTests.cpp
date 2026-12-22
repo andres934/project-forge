@@ -249,3 +249,13 @@ TEST_CASE("Partida: guarda herramientas y registro; una partida anterior no trae
     CHECK(r.data.gathered.at("Mineral de cobre") == 34);
     CHECK(!parseSave(serializeSave(SaveData{})).data.hasTools);
 }
+
+TEST_CASE("Recoleccion: el pico elige la altura del golpe segun la roca que tiene delante") {
+    const std::vector<double> tips = {60, 40, 20};
+    CHECK(strikeForSurface(140, tips) == 0);  // Pared: el golpe de siempre
+    CHECK(strikeForSurface(58, tips) == 0);
+    CHECK(strikeForSurface(45, tips) == 1);
+    CHECK(strikeForSurface(24, tips) == 2);
+    CHECK(strikeForSurface(0, tips) == 2);    // Borde muy bajo: el más bajo que haya
+    CHECK(strikeForSurface(50, {}) == 0);
+}

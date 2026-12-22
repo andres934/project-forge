@@ -41,6 +41,7 @@ private:
 	forge::IncomingAttack Attack;
 	forge::ShockWave Wave;
 	bool bLaunched = false;
+	float Collapse = 0.f;
 };
 
 UCLASS()
@@ -61,4 +62,5 @@ private:
 	TWeakObjectPtr<AForgeCharacter> Hero;
 	forge::CrackField Field{1};
 	bool bOpen = false;
+	float Collapse = 0.f;
 };

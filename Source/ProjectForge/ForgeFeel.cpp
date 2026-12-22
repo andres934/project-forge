@@ -449,7 +449,7 @@ bool AForgeFeel::FloorUnder(const FVector& Above, const AActor* Ignored, FVector
 		}
 	}
 	OutSurface = forge::surfaceFromName(TCHAR_TO_UTF8(*Names));
-	if (OutSurface == forge::Surface::Grass)
+	if (OutSurface == forge::Surface::Grass || OutSurface == forge::Surface::Dirt)
 	{
 		for (const FPaintedGround& Paint : PaintedGround)
 		{
@@ -457,7 +457,7 @@ bool AForgeFeel::FloorUnder(const FVector& Above, const AActor* Ignored, FVector
 			{
 				continue;
 			}
-			const FTransform& Where = Paint.Mesh->GetComponentTransform();
+			const FTransform& Where = Paint.Where;
 			if (FMath::Abs(Where.GetLocation().Z - OutPoint.Z) > 20.0)
 			{
 				continue;
@@ -475,14 +475,32 @@ bool AForgeFeel::FloorUnder(const FVector& Above, const AActor* Ignored, FVector
 
 void AForgeFeel::FindPaintedGround()
 {
+	TArray<FPaintedGround> Slabs;
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		TInlineComponentArray<UStaticMeshComponent*> Meshes(*It);
 		for (UStaticMeshComponent* Mesh : Meshes)
 		{
 			const bool bSolid = It->GetActorEnableCollision() && Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
-			if (bSolid || !Mesh->GetStaticMesh() || !Mesh->GetMaterial(0) || Mesh->IsA<UInstancedStaticMeshComponent>())
+			if (bSolid || !Mesh->GetStaticMesh() || !Mesh->GetMaterial(0))
 			{
+				continue;
+			}
+			if (const UInstancedStaticMeshComponent* Group = Cast<UInstancedStaticMeshComponent>(Mesh))
+			{
+				const FString Name = Mesh->GetStaticMesh()->GetName();
+				if (!StoneFloorMeshes.ContainsByPredicate([&Name](const FString& Part) { return !Part.IsEmpty() && Name.Contains(Part); }))
+				{
+					continue;
+				}
+				for (int32 i = 0; i < Group->GetInstanceCount(); ++i)
+				{
+					FTransform Where;
+					if (Group->GetInstanceTransform(i, Where, /*bWorldSpace=*/true))
+					{
+						Slabs.Add({Mesh, Where, Mesh->GetStaticMesh()->GetBoundingBox(), false, forge::Surface::Stone});
+					}
+				}
 				continue;
 			}
 			const FVector Half = Mesh->Bounds.BoxExtent;
@@ -493,10 +511,12 @@ void AForgeFeel::FindPaintedGround()
 			const forge::Surface Surface = forge::surfaceFromName(TCHAR_TO_UTF8(*Mesh->GetMaterial(0)->GetName()));
 			if (Surface != forge::Surface::Grass)
 			{
-				PaintedGround.Add({Mesh, Mesh->GetStaticMesh()->GetBoundingBox(), Mesh->GetStaticMesh()->GetName().Contains(TEXT("Cylinder")), Surface});
+				PaintedGround.Add({Mesh, Mesh->GetComponentTransform(), Mesh->GetStaticMesh()->GetBoundingBox(), Mesh->GetStaticMesh()->GetName().Contains(TEXT("Cylinder")), Surface});
 			}
 		}
 	}
+	UE_LOG(LogTemp, Log, TEXT("[Forge] Suelos para las pisadas: %d losas de piedra y %d pintados"), Slabs.Num(), PaintedGround.Num());
+	PaintedGround.Insert(Slabs, 0);
 }
 
 void AForgeFeel::Step(const FVector& Above, const AActor* Walker, float Volume, float Size)

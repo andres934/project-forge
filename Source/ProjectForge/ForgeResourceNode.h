@@ -38,6 +38,9 @@ public:
 	// Distancia (cm) a la que se planta el personaje para golpear.
 	float GetStandDistance() const { return IsTree() ? TreeStandDistance : VeinStandDistance; }
 
+	// Altura (cm sobre la base) de la roca en ese punto, con la forma que se ve; 0 si ahí no hay roca.
+	float GetRockHeightAt(const FVector& Where) const;
+
 	// Un golpe de la herramienta ha llegado: el modelo tiembla.
 	void OnToolImpact();
 	// Secuencia de golpes completada: la veta se agota; el árbol cae hacia el lado contrario al jugador.
@@ -56,6 +59,9 @@ public:
 	// ---- Ajustes (DefaultGame.ini) ----
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float TreeStandDistance = 110.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float VeinStandDistance = 165.f;
+	// Tocón: diámetro como fracción de la altura del árbol (el del tronco del modelo). Medido en los Megaplants del mapa.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float PineStumpShare = 0.025f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float OakStumpShare = 0.04f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float FallSeconds = 1.6f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float FallDamage = 60.f;    // A los enemigos que pille debajo
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float FallImpact = 120.f;
