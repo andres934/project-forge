@@ -123,8 +123,9 @@ en el PC de Paola queda como cambio local.
 - Las grietas del salto duran 6 s y quitan el 5 % de la vida cada medio segundo a quien las pisa, sin tambalear.
 - No se la puede lanzar al aire ni empujar. Al morir el jugador vuelve entera, dormida en el centro.
 - Botín: 1 núcleo de anomalía seguro, 4–6 esquirlas, 30–50 monedas y a veces una poción. El cofre sigue aparte.
-- Con espada el personaje se planta más cerca (`SwordAttackSpacing` 0,5): usa las animaciones de puños y desde su
-  distancia anterior la hoja no llegaba a la bestia ni a un saqueador. Revisarlo cuando tenga animaciones propias.
+- Con espada el personaje se planta más cerca (`SwordAttackSpacing` 0,35): usa las animaciones de puños y desde su
+  distancia anterior la hoja no llegaba a la bestia ni a un saqueador. Aun así solo conectan el revés y el tajo
+  descendente: los otros dos golpes usan animaciones de la mano izquierda. Revisarlo cuando tenga animaciones propias.
 - El cuerpo son formas básicas movidas por nuestra propia animación por código (`forge/BossRig.h`); la malla
   definitiva, los sonidos y la música son del hito 15.
 

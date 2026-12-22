@@ -15,6 +15,9 @@ class UInstancedStaticMeshComponent;
 
 namespace ForgeBossRing
 {
+// Rojo casi puro: el resplandor aclara el «Danger» de la mazmorra hasta naranja en estas superficies grandes.
+const FLinearColor Hazard(1.f, 0.02f, 0.01f);
+
 // Anillo de cubos a ras de suelo: vacío al crearlo; Lay lo ajusta a un radio.
 void Fill(UInstancedStaticMeshComponent* Mesh, int32 Pieces);
 void Lay(UInstancedStaticMeshComponent* Mesh, float Radius, float Thickness, float Height);

@@ -192,7 +192,7 @@ void AForgeBoss::ApplyBodyShape()
 	}
 
 	LandingRing->SetStaticMesh(CubeMeshRef);
-	LandingRing->SetMaterial(0, ForgeDungeonLook::Glow(this, ForgeDungeonLook::Danger, 1.4f));
+	LandingRing->SetMaterial(0, ForgeDungeonLook::Glow(this, ForgeBossRing::Hazard, 0.5f));
 	ForgeBossRing::Fill(LandingRing, LandingPieces);
 	ForgeBossRing::Lay(LandingRing, LeapRadius, 18.f, 4.f);
 	Pose = forge::bossPose({});

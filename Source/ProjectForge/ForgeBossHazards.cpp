@@ -78,7 +78,7 @@ void AForgeShockWave::Launch(AActor* InSource, AForgeCharacter* InHero, const fo
 	Hero = InHero;
 	Attack = InAttack;
 	Wave = forge::ShockWave(Config);
-	DressHazard(Ring, TEXT("Cube"), ForgeDungeonLook::Danger, 1.4f);
+	DressHazard(Ring, TEXT("Cube"), ForgeBossRing::Hazard, 0.5f);
 	ForgeBossRing::Fill(Ring, WavePieces);
 	bLaunched = true;
 }
@@ -129,7 +129,7 @@ void AForgeCracks::Open(AForgeCharacter* InHero, uint64 Seed, const forge::Crack
 {
 	Hero = InHero;
 	Field = forge::CrackField(Seed, Config);
-	DressHazard(Strips, TEXT("Cube"), ForgeDungeonLook::Danger, 1.2f);
+	DressHazard(Strips, TEXT("Cube"), ForgeBossRing::Hazard, 0.5f);
 	DressHazard(Spikes, TEXT("Cone"), ForgeDungeonLook::Anomaly, 2.5f);
 	ForgeBossRing::Fill(Strips, static_cast<int32>(Field.cracks().size()));
 	ForgeBossRing::Fill(Spikes, static_cast<int32>(Field.cracks().size()) * SpikesPerCrack);
