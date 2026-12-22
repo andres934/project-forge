@@ -262,6 +262,11 @@ FString AForgeEnemy::GetCombatantName() const
 	return TraitLabel.IsEmpty() ? DisplayName + TEXT(" (elite)") : FString::Printf(TEXT("%s (elite: %s)"), *DisplayName, *TraitLabel);
 }
 
+void AForgeEnemy::SetCamp(AForgeEnemyCamp* InCamp)
+{
+	Camp = InCamp;
+}
+
 void AForgeEnemy::SetDormant(bool bInDormant)
 {
 	bDormant = bInDormant;

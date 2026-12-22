@@ -61,7 +61,7 @@ public:
 	void SetAIEnabled(bool bEnabled);
 	bool HoldsToken() const;
 	// Campamentos (hito 8): el campamento decide cuándo reaparece; dormido = oculto y sin IA hasta su oleada.
-	void SetCamp(AForgeEnemyCamp* InCamp) { Camp = InCamp; }
+	void SetCamp(AForgeEnemyCamp* InCamp);
 	void SetDormant(bool bInDormant);
 	bool IsDormant() const { return bDormant; }
 	// Mazmorra (hito 13): nunca reaparece por su cuenta; decide AForgeDungeon.
