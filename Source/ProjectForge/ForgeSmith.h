@@ -1,4 +1,4 @@
-// Herrero del pueblo (hito 10, GDD 4.1): da el encargo guiado de la primera espada y revela gratis las propiedades
+// Herrero del pueblo (hito 10, GDD 4.1): da el encargo guiado de la primera arma, a elegir, y revela gratis las propiedades
 // ocultas del equipo. El cuerpo es la forma gris del mapa hasta que haya personajes (hito 15).
 #pragma once
 

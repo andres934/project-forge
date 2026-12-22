@@ -166,7 +166,7 @@ void AForgeHUD::DrawHUD()
 		DrawCrafting(Hero);
 	}
 	else if (!Hero->IsDead() && Hero->GetMenuTab() != EForgeMenuTab::Station &&
-		Hero->GetMenuTab() != EForgeMenuTab::Merchant && Hero->GetMenuTab() != EForgeMenuTab::Storage)
+		Hero->GetMenuTab() != EForgeMenuTab::Merchant && Hero->GetMenuTab() != EForgeMenuTab::Storage && Hero->GetMenuTab() != EForgeMenuTab::Smith)
 	{
 		if (const AForgeInteractable* Target = Hero->FindInteractable())
 		{
@@ -857,7 +857,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeArma espada | ForgeAfinidad 30 | ForgeImpetu 100"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeEspada acero dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeDar cobre 10 | ForgeDar hoja_acero 1 | ForgeEquipar hoja_acero | ForgePlano hoja_anomalia"), FLinearColor(0.7f, 0.9f, 1.f));
-	Line(TEXT("ForgeFabricar lingote_bronce 3 (va a su estacion) | ForgeHerrero"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeFabricar lingote_bronce 3 (va a su estacion) | ForgeHerrero | ForgePrimerArma guanteletes"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeComerciante | ForgeAlmacen | ForgeMonedas 200 | ForgeReponer | ForgePocion"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeComprar pocion 2 | ForgeVender hueso 1 | ForgeBotin espada 1 | ForgeConjunto 1 guardar"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));

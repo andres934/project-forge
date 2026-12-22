@@ -12,6 +12,6 @@ void AForgeSmith::Interact(AActor* User)
 {
 	if (AForgeCharacter* Hero = Cast<AForgeCharacter>(User))
 	{
-		Hero->TalkToSmith();
+		Hero->TalkToSmith(this);
 	}
 }

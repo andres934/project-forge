@@ -39,7 +39,7 @@ SaveData sampleSave() {
     s.crafting.made["lingote_bronce"] = 12;
     s.crafting.plans.insert("hoja_anomalia");
     s.crafting.rarities.insert(3);
-    s.smith = {true, false, 100.5, 700};
+    s.smith = {true, false, WeaponFamily::Gauntlets, 100.5, 700};
     s.abilityRanks["embestida"] = 2;
     s.abilitySlots[0][0] = "embestida";
     s.abilitySlots[0][2] = "rafaga";
@@ -227,7 +227,13 @@ TEST_CASE("Guardado: el equipo, las recetas y el encargo vuelven igual") {
     CHECK(r.data.loadout[GearSlot::Blade] == 4 && r.data.loadout[GearSlot::Grip] == 0);
     CHECK(r.data.crafting.made.at("lingote_bronce") == 12);
     CHECK(r.data.crafting.plans.count("hoja_anomalia") == 1 && r.data.crafting.rarities.count(3) == 1);
-    CHECK(r.data.smith.accepted && !r.data.smith.finished && r.data.smith.acceptedAt == 100.5 && r.data.smith.combinedAt == 700);
+    CHECK(r.data.smith.accepted && !r.data.smith.finished && r.data.smith.acceptedAt == 100.5 && r.data.smith.equippedAt == 700);
+    CHECK(r.data.smith.weapon == WeaponFamily::Gauntlets);
+}
+
+TEST_CASE("Guardado: un encargo de antes de poder elegir arma sigue siendo el de la espada") {
+    const LoadResult r = parseSave(signedSave("forge-partida=2\nequipo=1\nencargo.aceptado=30\n"));
+    CHECK(r.usable() && r.data.smith.accepted && r.data.smith.weapon == WeaponFamily::Sword);
 }
 
 TEST_CASE("Guardado: una partida del hito 9 conserva la espada y junta la madera de pino") {

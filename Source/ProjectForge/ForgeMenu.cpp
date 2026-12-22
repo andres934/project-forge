@@ -490,6 +490,7 @@ public:
 						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Station, TEXT("Estacion de fabricacion (E: cerrar)"))]
 						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Merchant, TEXT("Comerciante (E: cerrar)"))]
 						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Storage, TEXT("Almacen del pueblo (E: cerrar)"))]
+						+ SVerticalBox::Slot().AutoHeight()[MakePlaceTab(EForgeMenuTab::Smith, TEXT("Herrero (E: cerrar)"))]
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
 					[
@@ -550,6 +551,7 @@ public:
 			case EForgeMenuTab::Station: Body->SetContent(BuildStation(*Hero)); break;
 			case EForgeMenuTab::Merchant: Body->SetContent(BuildMerchant(*Hero)); break;
 			case EForgeMenuTab::Storage: Body->SetContent(BuildStorage(*Hero)); break;
+			case EForgeMenuTab::Smith: Body->SetContent(BuildSmith(*Hero)); break;
 			default: Body->SetContent(SNullWidget::NullWidget); break;
 			}
 		}
@@ -688,6 +690,9 @@ private:
 			{
 				S += FString::Printf(TEXT("%s=%d;"), *Utf8(Pair.first), Pair.second);
 			}
+			break;
+		case EForgeMenuTab::Smith:
+			S += FString::Printf(TEXT("%d,%d|"), Hero.GetSmithQuest().accepted ? 1 : 0, static_cast<int32>(Hero.GetSmithQuest().weapon)) + BelongingsSignature(Hero);
 			break;
 		case EForgeMenuTab::Storage:
 			S += BelongingsSignature(Hero) + PresetSignature(Hero);
@@ -1412,6 +1417,53 @@ private:
 		}
 		Box->AddSlot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
 		return Box;
+	}
+
+	// ---- Herrero: elegir la primera arma (GDD 4.1). Se puede cambiar mientras no esté hecha ----
+
+	TSharedRef<SWidget> BuildSmith(const AForgeCharacter& Hero)
+	{
+		const forge::SmithQuest& Quest = Hero.GetSmithQuest();
+		auto Info = [](const FString& Text, const FLinearColor& Color, int32 Size)
+		{
+			return SNew(STextBlock).Font(Font(Size)).AutoWrapText(true).ColorAndOpacity(Color).Text(Txt(Text));
+		};
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (const forge::FirstWeapon& Weapon : forge::firstWeapons())
+		{
+			const forge::WeaponFamily Family = Weapon.family;
+			const bool bCurrent = Quest.accepted && Quest.weapon == Family;
+			FString Needs;
+			for (const forge::MaterialStack& M : forge::firstWeaponCost(Weapon))
+			{
+				Needs += FString::Printf(TEXT("%s%s %d/%d"), Needs.IsEmpty() ? TEXT("") : TEXT("   "), *Utf8(M.id), Hero.GetExpedition().available(M.id), M.count);
+			}
+			List->AddSlot().AutoHeight().Padding(0.f, 4.f)
+			[
+				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(CardColor).Padding(FMargin(10.f, 8.f))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(12, true)).ColorAndOpacity(bCurrent ? Gold : TextMain).Text(Txt(UTF8_TO_TCHAR(forge::familyTitle(Family))))]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f)[Info(Utf8(Weapon.summary), TextMain, 9)]
+						+ SVerticalBox::Slot().AutoHeight()[Info(TEXT("Materiales: ") + Needs, TextDim, 9)]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 0.f, 0.f, 0.f)
+					[
+						MakeAction(bCurrent ? TEXT("Elegida") : Quest.accepted ? TEXT("Cambiar") : TEXT("Elegir"), [Family](AForgeCharacter& H) { H.UiChooseFirstWeapon(Family); }, !bCurrent)
+					]
+				]
+			];
+		}
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[SNew(STextBlock).Font(Font(13, true)).ColorAndOpacity(Gold).Text(Txt(TEXT("TU PRIMERA ARMA")))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
+			[
+				Info(Quest.accepted ? TEXT("Ahora: ") + Hero.GetQuestText() : FString(TEXT("Que arma quieres aprender a hacer? Te guiare paso a paso. Podras cambiar de idea hasta que la tengas, y hacer las demas despues.")), TextMain, 9)
+			]
+			+ SVerticalBox::Slot().AutoHeight()[List];
 	}
 
 	// ---- Progreso: cada disciplina con su nivel y el máximo (referencia: captura de Paola del 20 dic) ----

@@ -26,6 +26,7 @@
 #include "forge/Trade.h"
 #include "forge/Weapons.h"
 
+#include "ForgeGauntletVisual.h"
 #include "ForgeCharacter.generated.h"
 
 class UCameraComponent;
@@ -39,6 +40,7 @@ class AForgeLootBag;
 class AForgeInteractable;
 class AForgeResourceNode;
 class AForgeStation;
+class AForgeSmith;
 class AForgeCounter;
 class AForgeBoss;
 class AForgeDungeon;
@@ -57,7 +59,8 @@ enum class EForgeMenuTab : uint8
 	Equipment,  // Lo que llevas puesto y combinar la espada (hito 10)
 	Station,    // Recetas de la estación en la que estás
 	Merchant,   // Comprar y vender (hito 11)
-	Storage     // Almacén del pueblo
+	Storage,    // Almacén del pueblo
+	Smith       // Elegir la primera arma con el herrero (4.1)
 };
 
 UENUM(BlueprintType)
@@ -161,7 +164,9 @@ public:
 	double GetMaxStamina() const;
 	double GetStaminaRegen() const;
 	FString DescribeSwap(int32 Uid) const;  // Qué mejora o empeora si te lo pones
-	void TalkToSmith();
+	void TalkToSmith(AForgeSmith* Smith = nullptr);
+	bool UiChooseFirstWeapon(forge::WeaponFamily Family);
+	const forge::SmithQuest& GetSmithQuest() const { return SmithState; }
 	FString GetQuestText() const;           // Vacío: encargo terminado
 	bool SmithHasNews() const;
 	static FLinearColor RarityColor(forge::Rarity Rarity);
@@ -269,6 +274,8 @@ public:
 	UFUNCTION(Exec) void ForgeEquipar(const FString& Id);                   // hoja_acero | coraza_bronce...
 	UFUNCTION(Exec) void ForgePlano(const FString& Id);                     // hoja_anomalia | empunadura_ancestral
 	UFUNCTION(Exec) void ForgeFabricar(const FString& Id, int32 Cantidad);  // Va a su estación y empieza
+	UFUNCTION(Exec) void ForgePrimerArma(const FString& Arma);              // guanteletes | espada: elegirla en el encargo
+	UFUNCTION(Exec) void ForgeGuantelete(const FString& Medida, float Valor);  // Ajustar el modelo: holgura, dedos, dorso, ancho, alto, largo, vuelo
 	UFUNCTION(Exec) void ForgeHerrero();                                    // Hablar con el herrero
 	// Inventario y comercio (hito 11)
 	UFUNCTION(Exec) void ForgeMonedas(int32 Cantidad);                      // Suma (o resta) monedas
@@ -410,6 +417,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") TArray<FString> AbilityAnims;
 	// Espada en la mano: postura calculada con los nudillos del maniquí, o la de abajo si está desactivada.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") bool bSwordAutoPose = true;
+	// Guantelete «Articulado» en las manos: medidas en cm sobre el cuerpo y colores por objeto.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletClearance = 0.35f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletFingerRadius = 0.95f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletHandHeight = 1.55f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletWristWidth = 3.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletWristHeight = 2.4f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletCuffLength = 14.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float GauntletCuffFlare = 3.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") TArray<FString> GauntletLooks;  // «objeto|metal r,g,b|remates r,g,b|rugosidad»
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FVector SwordOffset = FVector::ZeroVector;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") FRotator SwordRotation = FRotator::ZeroRotator;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Armas") float SwordVisualLength = 95.f;  // cm de hoja
@@ -625,6 +641,7 @@ private:
 	void UpdateAbilities(float DeltaSeconds);
 	void FireVolley();
 	void AttachSwordVisual();
+	void RefreshGauntletVisual();
 	void AddMomentum(double Amount);
 	double SessionTime() const;
 	FString ExportMetrics();
@@ -670,7 +687,7 @@ private:
 	forge::GauntletConfig GetGauntletConfig() const;
 	void RefreshEquipment();  // Rehace armas y cifras con lo que hay puesto
 	void ResetEquipment();    // Personaje nuevo
-	void CheckSwordCombined();
+	void CheckFirstWeapon();
 	void UpdateEquipment(float DeltaSeconds);
 	void UpdateCraft(float DeltaSeconds);
 	bool FinishCraftUnit(const FVector& Where);
@@ -721,6 +738,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordBladeMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGuardMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGripMesh;
+	UPROPERTY() FForgeGauntletVisual GauntletVisual;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ToolPivot;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHandleMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHeadMesh;
@@ -914,6 +932,7 @@ private:
 	forge::LoadoutStats EquipStats;  // Lo que suma lo puesto con el arma activa
 	forge::CraftLog CraftTotals;
 	forge::SmithQuest SmithState;
+	TWeakObjectPtr<AForgeSmith> ActiveSmith;
 	forge::CraftRun CraftRunState;
 	const forge::RecipeDef* CraftRecipe = nullptr;
 	std::string CraftSupplement;

@@ -39,6 +39,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Gear.cpp
     ${FORGE_CORE_DIR}/Private/Crafting.cpp
     ${FORGE_CORE_DIR}/Private/SmithQuest.cpp
+    ${FORGE_CORE_DIR}/Private/GauntletModel.cpp
     ${FORGE_CORE_DIR}/Private/Presets.cpp
     ${FORGE_CORE_DIR}/Private/Trade.cpp
 )
@@ -60,6 +61,9 @@ target_link_libraries(forge_boss PRIVATE ForgeCore)
 
 add_executable(forge_fx tools/forge_fx.cpp)
 target_link_libraries(forge_fx PRIVATE ForgeCore)
+
+add_executable(forge_gauntlet tools/forge_gauntlet.cpp)
+target_link_libraries(forge_gauntlet PRIVATE ForgeCore)
 
 enable_testing()
 add_executable(ForgeCoreTests
@@ -87,6 +91,7 @@ add_executable(ForgeCoreTests
     tests/GearTests.cpp
     tests/CraftingTests.cpp
     tests/TradeTests.cpp
+    tests/GauntletModelTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)
