@@ -16,8 +16,9 @@ const char* stationName(CraftStation s) {
 }
 
 const std::vector<RecipeDef>& recipeCatalog() {
-    // PROVISIONAL (GDD, Parte IV, «Recetas de MVP1»). La hoja de bronce y la empuñadura de pino de una mano piden nivel 1
-    // en vez de 5 y 3: con los niveles del catálogo hacían falta unos 100 lingotes antes de la primera espada.
+    // PROVISIONAL (GDD, Parte IV, «Recetas de MVP1»). La hoja de bronce, la empuñadura de pino de una mano y los
+    // guanteletes de bronce piden nivel 1 en vez de 5, 3 y 3: son las piezas de la primera arma, a elección del jugador, y
+    // con los niveles del catálogo la espada pedía unos 100 lingotes.
     static const std::vector<RecipeDef> catalog = [] {
         std::vector<RecipeDef> c;
         const std::string bronze = "Lingote de bronce", steel = "Lingote de acero", pine = "Tablon de pino", oak = "Tablon de roble";
@@ -46,7 +47,7 @@ const std::vector<RecipeDef>& recipeCatalog() {
         gear("hoja_bronce", 1, {{bronze, 4}});
         tool("pico_bronce", 1, 1, {{bronze, 2}, {pine, 1}});
         tool("hacha_bronce", 1, 1, {{bronze, 2}, {pine, 1}});
-        gear("guanteletes_bronce", 3, {{bronze, 3}});
+        gear("guanteletes_bronce", 1, {{bronze, 3}});
         gear("yelmo_bronce", 8, {{bronze, 3}});
         gear("grebas_bronce", 10, {{bronze, 4}});
         gear("coraza_bronce", 14, {{bronze, 6}});

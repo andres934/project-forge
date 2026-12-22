@@ -365,7 +365,8 @@ std::string serializeSave(const SaveData& save) {
     for (int rarity : save.crafting.rarities) w.putBool("rareza." + num(static_cast<std::int64_t>(rarity)), true);
     if (save.smith.accepted) {
         w.put("encargo.aceptado", save.smith.acceptedAt);
-        if (save.smith.combinedAt >= 0) w.put("encargo.combinado", save.smith.combinedAt);
+        w.put("encargo.arma", std::string(kFamilyKeys[static_cast<std::size_t>(save.smith.weapon)]));
+        if (save.smith.equippedAt >= 0) w.put("encargo.combinado", save.smith.equippedAt);
         if (save.smith.finished) w.putBool("encargo.terminado", true);
     }
 
@@ -568,7 +569,13 @@ LoadResult parseSave(const std::string& text) {
         else if (startsWith(key, "plano.", rest)) d.crafting.plans.insert(rest);
         else if (startsWith(key, "rareza.", rest)) { int n = 0; if (toCount(key, rest, n)) d.crafting.rarities.insert(n); }
         else if (key == "encargo.aceptado") d.smith.accepted = toDouble(key, value, d.smith.acceptedAt);
-        else if (key == "encargo.combinado") toDouble(key, value, d.smith.combinedAt);
+        else if (key == "encargo.combinado") toDouble(key, value, d.smith.equippedAt);
+        else if (key == "encargo.arma") {
+            known = false;
+            for (std::size_t f = 0; f < 2; ++f) {
+                if (value == kFamilyKeys[f]) { d.smith.weapon = static_cast<WeaponFamily>(f); known = true; }
+            }
+        }
         else if (key == "encargo.terminado") d.smith.finished = value == "1";
         else if (startsWith(key, "rango.", rest)) toCount(key, value, d.abilityRanks[rest]);
         else if (startsWith(key, "ranura.", rest)) {

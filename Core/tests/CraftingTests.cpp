@@ -214,14 +214,16 @@ TEST_CASE("Fabricacion: forjar son golpes con precision opcional que acorta el t
     CHECK(precise.first < plain.first && precise.second > 0.99);
 }
 
-TEST_CASE("Encargo del herrero: el ciclo entero se puede hacer con nivel 1 y las tres vetas de cada mineral") {
+TEST_CASE("Encargo del herrero: la espada se puede hacer con nivel 1 y las tres vetas de cada mineral") {
     Shop s;
     SmithQuest q;
     Loadout l;
     auto step = [&] { return smithProgress(q, s.bag, s.gear).step; };
     CHECK(step() == SmithStep::Talk);
-    CHECK(talkToSmith(q, s.bag, 60) == SmithTalk::Accepted);
-    CHECK(talkToSmith(q, s.bag, 61) == SmithTalk::Nothing);
+    CHECK(talkToSmith(q) == SmithTalk::Choose);
+    CHECK(!q.accepted);  // Hablar no compromete a nada: falta elegir
+    CHECK(chooseFirstWeapon(q, WeaponFamily::Sword, s.bag, 60) == SmithChoice::Accepted);
+    CHECK(chooseFirstWeapon(q, WeaponFamily::Sword, s.bag, 61) == SmithChoice::Nothing);
     CHECK(step() == SmithStep::Wood);
     s.bag.collect("Tronco de pino", 1);
     CHECK(step() == SmithStep::Ore);
@@ -230,20 +232,71 @@ TEST_CASE("Encargo del herrero: el ciclo entero se puede hacer con nivel 1 y las
     s.bag.collect("Mineral de estano", 3);
     CHECK(step() == SmithStep::Smelt);
     for (int i = 0; i < 3; ++i) CHECK(s.craft("lingote_bronce").ok);
-    CHECK(step() == SmithStep::Blade);
+    CHECK(step() == SmithStep::Forge);
     const int blade = s.craft("hoja_bronce").gearUid;
     CHECK(step() == SmithStep::Planks);
     CHECK(s.craft("tablones_pino").ok);
-    CHECK(step() == SmithStep::Grip);
+    CHECK(step() == SmithStep::Carve);
     const int grip = s.craft("empunadura_pino_una_mano").gearUid;
-    CHECK(step() == SmithStep::Combine);
+    CHECK(step() == SmithStep::Equip);
     CHECK(equip(s.gear, l, blade, s.p).ok());
-    CHECK(!noteSwordCombined(q, s.gear, l, 700));
+    CHECK(!noteFirstWeapon(q, s.gear, l, 700));
     CHECK(equip(s.gear, l, grip, s.p).ok());
-    CHECK(noteSwordCombined(q, s.gear, l, 760));
-    CHECK(q.combinedAt - q.acceptedAt == 700);
-    CHECK(!noteSwordCombined(q, s.gear, l, 800));
+    CHECK(noteFirstWeapon(q, s.gear, l, 760));
+    CHECK(q.equippedAt - q.acceptedAt == 700);
+    CHECK(!noteFirstWeapon(q, s.gear, l, 800));
     CHECK(step() == SmithStep::Return);
-    CHECK(talkToSmith(q, s.bag, 900) == SmithTalk::Finished);
+    CHECK(talkToSmith(q) == SmithTalk::Finished);
     CHECK(step() == SmithStep::Done);
+    CHECK(talkToSmith(q) == SmithTalk::Nothing);
+}
+
+TEST_CASE("Encargo del herrero: los guanteletes son una sola pieza, sin madera, y los de inicio no cuentan") {
+    Shop s;
+    SmithQuest q;
+    Loadout l;
+    l[GearSlot::Gauntlets] = s.gear.add(GearBag::starterGauntlets());
+    auto step = [&] { return smithProgress(q, s.bag, s.gear).step; };
+    CHECK(chooseFirstWeapon(q, WeaponFamily::Gauntlets, s.bag, 60) == SmithChoice::Accepted);
+    CHECK(!noteFirstWeapon(q, s.gear, l, 61));
+    CHECK(step() == SmithStep::Ore);
+    s.bag.collect("Mineral de cobre", 2);
+    s.bag.collect("Mineral de estano", 2);
+    CHECK(step() == SmithStep::Smelt);
+    for (int i = 0; i < 2; ++i) CHECK(s.craft("lingote_bronce").ok);
+    CHECK(step() == SmithStep::Forge);
+    const int made = s.craft("guanteletes_bronce").gearUid;
+    CHECK(made != 0);
+    CHECK(step() == SmithStep::Equip);
+    CHECK(!noteFirstWeapon(q, s.gear, l, 300));  // Hechos, pero aún con los de inicio puestos
+    CHECK(equip(s.gear, l, made, s.p).ok());
+    CHECK(noteFirstWeapon(q, s.gear, l, 360));
+    CHECK(step() == SmithStep::Return);
+    CHECK(talkToSmith(q) == SmithTalk::Finished);
+}
+
+TEST_CASE("Encargo del herrero: se puede cambiar de arma a medias, sin repetir el regalo, y no al acabar") {
+    Shop s;
+    SmithQuest q;
+    Loadout l;
+    chooseFirstWeapon(q, WeaponFamily::Sword, s.bag, 60);
+    const int gift = s.bag.available("Lingote de bronce");
+    CHECK(talkToSmith(q) == SmithTalk::Choose);
+    CHECK(chooseFirstWeapon(q, WeaponFamily::Gauntlets, s.bag, 90) == SmithChoice::Changed);
+    CHECK(s.bag.available("Lingote de bronce") == gift);
+    CHECK(q.acceptedAt == 60);
+    s.bag.store("Lingote de bronce", 2);
+    CHECK(equip(s.gear, l, s.craft("guanteletes_bronce").gearUid, s.p).ok());
+    CHECK(noteFirstWeapon(q, s.gear, l, 200));
+    CHECK(chooseFirstWeapon(q, WeaponFamily::Sword, s.bag, 210) == SmithChoice::Nothing);
+    CHECK(q.weapon == WeaponFamily::Gauntlets);
+}
+
+TEST_CASE("Encargo del herrero: todas las armas que ofrece se hacen con nivel 1") {
+    CHECK(firstWeapons().size() == 2);
+    for (const FirstWeapon& w : firstWeapons()) {
+        CHECK(findRecipe(w.forged) && findRecipe(w.forged)->level == 1);
+        CHECK(w.carved.empty() || findRecipe(w.carved)->level == 1);
+        CHECK(!firstWeaponCost(w).empty());
+    }
 }
