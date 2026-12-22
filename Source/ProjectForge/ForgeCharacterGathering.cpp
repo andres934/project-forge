@@ -253,7 +253,13 @@ void AForgeCharacter::UpdateGather(float DeltaSeconds)
 			// Las rocas anchas son bajas por el borde: se mira qué altura tienen donde cae la punta y se pica más abajo.
 			const FVector Tip = Point + Away * (Node->GetStandDistance() - PickTipForward);
 			const TCHAR* const Keys[] = {TEXT("picar"), TEXT("picar_medio"), TEXT("picar_bajo")};
-			const int32 Pick = forge::strikeForSurface(Node->GetRockHeightAt(Tip), std::vector<double>(PickTipHeights.GetData(), PickTipHeights.GetData() + PickTipHeights.Num()));
+			float Surface = Node->GetRockHeightAt(Tip);
+			if (Surface <= 0.f)
+			{
+				// La punta se queda a unos cm del borde: manda la pared que tiene justo detrás, no el suelo.
+				Surface = Node->GetRockHeightAt(Tip - Away * PickTipSlack);
+			}
+			const int32 Pick = forge::strikeForSurface(Surface, std::vector<double>(PickTipHeights.GetData(), PickTipHeights.GetData() + PickTipHeights.Num()));
 			Key = Keys[FMath::Clamp(Pick, 0, static_cast<int32>(UE_ARRAY_COUNT(Keys)) - 1)];
 			Key = NamedAnim(Key) ? Key : Keys[0];  // Sin regenerar las animaciones, la de siempre
 		}
