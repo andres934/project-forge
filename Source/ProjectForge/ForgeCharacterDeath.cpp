@@ -79,7 +79,7 @@ void AForgeCharacter::OnEnemyKilled(AActor* Enemy, const TArray<TPair<FString, i
 	{
 		Event.values.push_back({"botin", static_cast<double>(Total)});
 		const AForgeEnemy* Foe = Cast<AForgeEnemy>(Enemy);
-		CollectLoot(Drops, Foe && Foe->IsElite(), (Enemy ? Enemy : this)->GetActorLocation() + FVector(0.f, 0.f, 60.f));
+		CollectLoot(Drops, Foe && (Foe->IsElite() || Foe->IsBoss()), (Enemy ? Enemy : this)->GetActorLocation() + FVector(0.f, 0.f, 60.f));
 	}
 }
 

@@ -262,7 +262,7 @@ private:
         const EncounterTemplate* t = nullptr;
         if (room.type == RoomType::Combat) t = pickEncounter(cfg_.combat, unusedCombat_);
         else if (room.type == RoomType::Elite) t = pickEncounter(cfg_.elite, unusedElite_);
-        else if (room.type == RoomType::Boss) t = &cfg_.guardian;
+        else if (room.type == RoomType::Boss) t = &cfg_.boss;
         if (!t) return;
         PlacedRoom& p = placed(room.id);
         p.encounter = t->name;
@@ -275,7 +275,7 @@ private:
         std::vector<LayoutPoint> used;
         for (const EncounterMember& m : t->members) {
             for (int i = 0; i < m.count; ++i) {
-                LayoutPoint at = spawnPoint(p, used, room.type == RoomType::Boss && !m.eliteTraits.empty());
+                LayoutPoint at = spawnPoint(p, used, room.type == RoomType::Boss && used.empty());
                 if (way) at.yaw = yawTo(at.x, at.y, way->x, way->y);
                 used.push_back(at);
                 out_.enemies.push_back({room.id, m.enemy, level, m.eliteTraits, at.x, at.y, at.yaw});

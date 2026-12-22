@@ -141,7 +141,6 @@ void rollOne(std::vector<LootItem>& out, const std::vector<std::string>& list, d
 std::vector<LootItem> rollDungeonReward(Random& rng, const CraftLog& known, const DungeonRewardConfig& cfg) {
     std::vector<LootItem> out;
     rollDrops(out, cfg.always, rng);
-    rollOne(out, {"Nucleo de anomalia"}, cfg.coreChance, rng);
     rollOne(out, cfg.gear, cfg.gearChance, rng);
     rollOne(out, cfg.weapons, cfg.weaponChance, rng);
     std::vector<std::string> plans;

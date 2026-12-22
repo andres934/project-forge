@@ -191,7 +191,14 @@ void AForgeCharacter::TogglePanel()
 
 float AForgeCharacter::StopDistanceFor(double Reach) const
 {
-	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * AttackSpacing);
+	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * (ActiveFamily == forge::WeaponFamily::Sword ? SwordAttackSpacing : AttackSpacing));
+}
+
+double AForgeCharacter::DistanceTo2D(const AActor* Target) const
+{
+	// Al borde de su cuerpo: con un jefe, medir hasta el centro dejaría los golpes y acercamientos cortos.
+	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
+	return FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - (Combatant ? Combatant->GetBulk() : 0.f);
 }
 
 AActor* AForgeCharacter::FaceAttackTarget()
@@ -215,7 +222,7 @@ AActor* AForgeCharacter::FaceAttackTarget()
 				continue;
 			}
 			const FVector To = Candidate->GetActorLocation() - GetActorLocation();
-			const float Dist = To.Size2D();
+			const float Dist = static_cast<float>(DistanceTo2D(Candidate));
 			if (Dist < Best && (To.GetSafeNormal2D() | Want) > 0.5f)
 			{
 				Best = Dist;
@@ -248,7 +255,7 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 		Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 		// Se planta a la distancia del arma: la espada no necesita llegar tan cerca como los puños.
 		const double StrikeReach = forge::applyWeapon(Strike, ActiveWeapon).reach;
-		Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistanceFor(StrikeReach);
+		Gap = DistanceTo2D(Target) - StopDistanceFor(StrikeReach);
 	}
 	else if (bDashWithoutTarget)
 	{
@@ -300,7 +307,7 @@ AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 {
 	auto InRange = [this, Range](const AActor* Actor)
 	{
-		return IsValidTarget(Actor) && FVector::Dist2D(Actor->GetActorLocation(), GetActorLocation()) <= Range;
+		return IsValidTarget(Actor) && DistanceTo2D(Actor) <= Range;
 	};
 	// 1) El objetivo fijado; 2) el enemigo cuya embestida se esquivó a la perfección;
 	// 3) el más cercano en cualquier dirección (tras esquivar de lado o hacia atrás nunca queda delante).
@@ -322,7 +329,7 @@ AActor* AForgeCharacter::FindGapCloseTarget(double Range) const
 		{
 			continue;
 		}
-		const double Dist = FVector::Dist2D(Candidate->GetActorLocation(), GetActorLocation());
+		const double Dist = DistanceTo2D(Candidate);
 		if (Dist < BestDist)
 		{
 			BestDist = Dist;
@@ -367,7 +374,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	if (Faced && CurrentLungeSpeed > 0.f && !bAttackRootMotion)
 	{
 		// El avance no mete al personaje encima del enemigo: se para a la distancia de su arma.
-		const float Room = FVector::Dist2D(Faced->GetActorLocation(), GetActorLocation()) - StopDistance;
+		const float Room = DistanceTo2D(Faced) - StopDistance;
 		CurrentLungeSpeed = FMath::Clamp(Room / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)), 0.f, LungeSpeed);
 	}
 	if (Action.gapClose > 0.0)
@@ -377,7 +384,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		{
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 			AttackTarget = Target;
-			const float Gap = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - StopDistance;
+			const float Gap = DistanceTo2D(Target) - StopDistance;
 			CurrentLungeSpeed = FMath::Max(0.f, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
 			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
@@ -392,7 +399,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	{
 		// Los pasos solo avanzan lo que falta hasta la distancia del arma: si ya está cerca, el paso se acorta
 		// (o se queda en el sitio) en vez de meterse encima del enemigo.
-		const float Room = FVector::Dist2D(Faced->GetActorLocation(), GetActorLocation()) - StopDistance;
+		const float Room = DistanceTo2D(Faced) - StopDistance;
 		const float Steps = static_cast<float>(Anim->ExtractRootMotionFromRange(0.0, Anim->GetPlayLength(),
 			FAnimExtractContext()).GetTranslation().Size2D());
 		SetAnimRootMotionTranslationScale(Steps > 1.f ? FMath::Clamp(Room / Steps, 0.f, 1.f) : 1.f);
@@ -437,7 +444,7 @@ void AForgeCharacter::HoldAttackSpacing()
 	// Ya a la distancia del arma: ni el avance del golpe ni el de la animación acercan más.
 	const AActor* Target = AttackTarget.Get();
 	const float Stop = bAttackRootMotion ? FMath::Max(0.f, AttackStopDistance - AttackStepOverlap) : AttackStopDistance;
-	if (Target && FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) <= Stop)
+	if (Target && DistanceTo2D(Target) <= Stop)
 	{
 		SetAnimRootMotionTranslationScale(0.f);
 		CurrentLungeSpeed = 0.f;
@@ -787,6 +794,11 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	{
 		return false;
 	}
+	if (!Target->CanBeHurt())
+	{
+		ShowFloatingText(Victim->GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Inmune"), FLinearColor(0.75f, 0.75f, 0.8f), 1.3f);
+		return false;
+	}
 
 	forge::AttackAction Hit = Action;
 	forge::HitContext Context;
@@ -796,6 +808,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	CritSettings.critMultiplier += EquipStats[forge::PropertyType::CritDamage];
 	Context.targetVulnerable = Target->GetBreak().vulnerable();
 	Context.counter = bCounter;
+	Context.weakPoint = Target->IsWeakPointExposed();
 	Context.targetHealth = Target->GetHealth();
 	Context.finisherMultiplier = 1.4 + Passives.finisherBonus;
 	// Pasivas (1.6.1): Versatilidad, Mano libre, Filo preciso y Puño de hierro.
@@ -849,7 +862,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	{
 		if (AForgeHUD* Hud = Cast<AForgeHUD>(PC->GetHUD()))
 		{
-			Hud->AddDamageNumber(NumberAt, Outcome.damage, Outcome.critical, Outcome.finisher, Outcome.brokeGuard, Outcome.counter);
+			Hud->AddDamageNumber(NumberAt, Outcome.damage, Outcome.critical, Outcome.finisher, Outcome.brokeGuard, Outcome.counter, Outcome.weakPoint);
 		}
 	}
 
@@ -864,6 +877,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	Event.values.push_back({"remate", Outcome.finisher ? 1.0 : 0.0});
 	Event.values.push_back({"ruptura", Outcome.brokeGuard ? 1.0 : 0.0});
 	Event.values.push_back({"contraataque", Outcome.counter ? 1.0 : 0.0});
+	Event.values.push_back({"punto_debil", Outcome.weakPoint ? 1.0 : 0.0});
 	Event.values.push_back({"habilidad", CurrentAbility || bFromProjectile ? 1.0 : 0.0});
 
 	// Ímpetu (1.6): cada golpe que conecta llena el medidor, salvo los de la propia definitiva.
@@ -988,7 +1002,7 @@ void AForgeCharacter::ForgePerfil(const FString& Perfil)
 	else if (P == TEXT("x2")) Profile = forge::BalanceProfile::Testing;
 	else if (P == TEXT("x075")) Profile = forge::BalanceProfile::Extended;
 	ProgressionModel.setProfile(Profile);
-	Metrics.setSessionInfo("hito13", forge::profileName(Profile));
+	Metrics.setSessionInfo("hito14", forge::profileName(Profile));
 }
 
 void AForgeCharacter::ForgePeso(float Peso)

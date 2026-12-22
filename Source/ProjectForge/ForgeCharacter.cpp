@@ -180,7 +180,7 @@ void AForgeCharacter::BeginPlay()
 		}
 	}
 	SessionStartRealTime = GetWorld()->GetRealTimeSeconds();
-	Metrics.setSessionInfo("hito13", forge::profileName(ProgressionModel.config().profile));
+	Metrics.setSessionInfo("hito14", forge::profileName(ProgressionModel.config().profile));
 
 	forge::DefenseConfig DefenseSettings;
 	DefenseSettings.perfectBlockWindow = PerfectBlockWindow;

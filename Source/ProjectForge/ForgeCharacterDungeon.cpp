@@ -1,11 +1,12 @@
 // Mazmorra de anomalía (hito 13, GDD 2.6, 2.8 y bloque 7): entrar y salir por la grieta, cofres, recompensas y órdenes
-// de prueba. Qué salas hay y qué está abierto lo decide forge::DungeonRun; lo construye AForgeDungeon.
+// de prueba, y el combate con el jefe (hito 14). Qué salas hay y qué está abierto lo decide forge::DungeonRun; lo construye AForgeDungeon.
 #include "ForgeCharacter.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "ForgeBoss.h"
 #include "ForgeDungeon.h"
 #include "ForgeRift.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -34,7 +35,6 @@ void AForgeCharacter::SetupDungeon()
 	DungeonRewards.gearChance = RewardGearChance;
 	DungeonRewards.weaponChance = RewardWeaponChance;
 	DungeonRewards.planChance = RewardPlanChance;
-	DungeonRewards.coreChance = RewardCoreChance;
 }
 
 void AForgeCharacter::EnsureDungeonSeed()
@@ -273,7 +273,7 @@ void AForgeCharacter::OpenDungeonChest(int32 Room, const FVector& Where)
 	RequestSave(forge::SaveTrigger::ZoneChange);
 }
 
-void AForgeCharacter::ReceiveTrapHit(double HealthShare, const FVector& From)
+void AForgeCharacter::ReceiveTrapHit(double HealthShare, const FVector& From, const TCHAR* Label, bool bStagger)
 {
 	if (IsDead() || UltimateLeft > 0.f)
 	{
@@ -281,16 +281,50 @@ void AForgeCharacter::ReceiveTrapHit(double HealthShare, const FVector& From)
 	}
 	const double Taken = GetMaxHealth() * FMath::Max(0.0, HealthShare);
 	Health = FMath::Max(0.0, Health - Taken);
-	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 110.f), FString::Printf(TEXT("-%.0f puas"), Taken), BadColor, 1.8f);
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 110.f), FString::Printf(TEXT("-%.0f %s"), Taken, Label), BadColor, 1.8f);
 	InterruptHands();
 	ShakeStrength = FMath::Max(ShakeStrength, 0.35f * CameraShakeScale);
-	Metrics.add(SessionTime(), "trampa").values = {{"recibido", Taken}};
+	SinceCombat = 0.f;
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), "trampa");
+	Event.tags.push_back({"tipo", TCHAR_TO_UTF8(Label)});
+	Event.values.push_back({"recibido", Taken});
 	if (Health <= 0.0)
 	{
 		Die();
 		return;
 	}
-	StartStagger(StaggerSeconds, (GetActorLocation() - From).GetSafeNormal2D());
+	if (bStagger)
+	{
+		StartStagger(StaggerSeconds, (GetActorLocation() - From).GetSafeNormal2D());
+	}
+}
+
+// ---------------------------------------------------------------- Jefe (hito 14)
+
+void AForgeCharacter::OnBossPhase(const AForgeBoss* Boss, int32 Phase)
+{
+	if (Phase <= 1)
+	{
+		BossStartTime = SessionTime();
+	}
+	const TCHAR* Texts[] = {TEXT("La bestia despierta"), TEXT("Se abre la grieta"), TEXT("Desgarro")};
+	ShowFloatingText(Boss->GetActorLocation() + FVector(0.f, 0.f, 170.f), Texts[FMath::Clamp(Phase, 1, 3) - 1], RiftColor, 2.4f);
+	AddCameraShake(0.8f);
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), Phase <= 1 ? "jefe_inicio" : "jefe_fase");
+	Event.values.push_back({"fase", static_cast<double>(Phase)});
+	Event.values.push_back({"segundos", SessionTime() - BossStartTime});
+	Event.values.push_back({"vida", Health});
+	Event.values.push_back({"intentos", static_cast<double>(Expedition.attemptsLeft())});
+}
+
+void AForgeCharacter::OnBossDefeated(const AForgeBoss* Boss)
+{
+	AddCameraShake(1.f);
+	ShowFloatingText(Boss->GetActorLocation() + FVector(0.f, 0.f, 300.f), TEXT("BESTIA VENCIDA"), FLinearColor(1.f, 0.8f, 0.25f), 2.8f);
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), "jefe_derrotado");
+	Event.values.push_back({"segundos", SessionTime() - BossStartTime});
+	Event.values.push_back({"vida", Health});
+	Event.values.push_back({"intentos", static_cast<double>(Expedition.attemptsLeft())});
 }
 
 // ---------------------------------------------------------------- Panel de pruebas
@@ -326,6 +360,29 @@ void AForgeCharacter::ForgeJefe()
 	}
 	ReachBossDoor();
 	MoveHeroTo(BossDoor, BossDoorYaw, false);
+}
+
+void AForgeCharacter::ForgeFase(int32 Fase)
+{
+	for (TActorIterator<AForgeBoss> It(GetWorld()); It; ++It)
+	{
+		It->ForcePhase(Fase);
+	}
+}
+
+void AForgeCharacter::ForgeAtaqueJefe(const FString& Letra)
+{
+	forge::BossAttack Attack = forge::BossAttack::None;
+	const FString Text = Letra.TrimStartAndEnd().ToUpper();
+	if (Text.IsEmpty() || !forge::parseBossAttack(static_cast<char>(Text[0]), Attack))
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Z zarpazos, E embestida, I invocar, S suelo, M mixto, D salto"), BadColor, 1.2f);
+		return;
+	}
+	for (TActorIterator<AForgeBoss> It(GetWorld()); It; ++It)
+	{
+		It->ForceAttack(Attack);
+	}
 }
 
 void AForgeCharacter::ForgeLimpiar()

@@ -102,12 +102,13 @@ HitOutcome resolvePlayerHit(const AttackAction& action, const HitContext& ctx, R
     HitOutcome out;
     out.impact = action.impact;
     const double raw = ctx.baseDamage * action.damageMultiplier * ctx.damageMultiplier;
-    // Modelo C: remate y contraataque son críticos por ejecución; fuera de ellos, crítico estadístico.
+    // Modelo C: remate, contraataque y punto débil son críticos por ejecución; fuera de ellos, crítico estadístico.
     // Nunca ambos en el mismo impacto.
-    const CritResult crit = resolveCrit(raw, ctx.statCritChance, ctx.targetVulnerable || ctx.counter, rng, attr);
+    const CritResult crit = resolveCrit(raw, ctx.statCritChance, ctx.targetVulnerable || ctx.counter || ctx.weakPoint, rng, attr);
     out.critical = crit.critical;
     out.finisher = ctx.targetVulnerable;
     out.counter = ctx.counter && !ctx.targetVulnerable;
+    out.weakPoint = ctx.weakPoint && !ctx.targetVulnerable;
     out.damage = crit.damage * (out.finisher ? ctx.finisherMultiplier : 1.0);
     out.effectiveDamage = std::min(out.damage, std::max(0.0, ctx.targetHealth));
     return out;

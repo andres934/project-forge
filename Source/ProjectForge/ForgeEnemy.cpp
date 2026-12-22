@@ -31,12 +31,6 @@ namespace
 {
 const FName ColorParam(TEXT("Color"));
 const FName LockOnTag(TEXT("Fijable"));
-const FLinearColor WarnColor(1.f, 0.55f, 0.f);       // Golpe normal: naranja
-const FLinearColor FastColor(1.f, 0.9f, 0.1f);       // Golpe rápido: amarillo
-const FLinearColor UnblockColor(1.f, 0.05f, 0.05f);  // Imparable: rojo que parpadea
-const FLinearColor StunColor(0.6f, 0.3f, 0.9f);      // Tambaleo o desviado por parry
-const FLinearColor BrokenColor(0.4f, 0.8f, 1.f);     // Ruptura: vulnerable
-const FLinearColor DeadColor(0.12f, 0.12f, 0.12f);
 const FLinearColor EliteColor(1.f, 0.8f, 0.15f);       // Marca de élite: dorado
 int32 NextEnemyId = 1;
 
@@ -372,24 +366,10 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	}
 
 	AForgeCharacter* Hero = Cast<AForgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-	forge::AttackDirector* Director = GetDirector(this);
-	const bool bHasToken = Director && Director->holds(EnemyId);
-
 	UpdateRally(DeltaSeconds);
-	const forge::EnemyCommand Command = Brain.tick(DeltaSeconds, Perceive(Hero), bHasToken);
+	const forge::EnemyCommand Command = Brain.tick(DeltaSeconds, Perceive(Hero), HoldsToken());
 
-	if (Director)
-	{
-		if (Command.wantsToken)
-		{
-			Director->request(EnemyId, Brain.config().tokenCost);
-		}
-		else
-		{
-			Director->release(EnemyId);
-		}
-		Director->update();
-	}
+	UpdateToken(Command.wantsToken, Brain.config().tokenCost);
 	if (Command.justAlerted)
 	{
 		AlertAllies();
@@ -405,6 +385,24 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	LastMode = Command.mode;
 	UpdateAnimations();
 	UpdateVisuals(DeltaSeconds);
+}
+
+void AForgeEnemy::UpdateToken(bool bWants, int32 Cost)
+{
+	forge::AttackDirector* Director = GetDirector(this);
+	if (!Director)
+	{
+		return;
+	}
+	if (bWants)
+	{
+		Director->request(EnemyId, Cost);
+	}
+	else
+	{
+		Director->release(EnemyId);
+	}
+	Director->update();
 }
 
 void AForgeEnemy::AlertAllies()
@@ -596,7 +594,7 @@ void AForgeEnemy::Face(const forge::EnemyCommand& Command, const AForgeCharacter
 forge::IncomingAttack AForgeEnemy::MakeAttack(const forge::EnemyStrike& Spec) const
 {
 	forge::IncomingAttack Attack;
-	Attack.enemyLevel = Brain.config().level;
+	Attack.enemyLevel = GetLevel();
 	Attack.enemyTier = Tier;
 	Attack.damage = Spec.damage;
 	Attack.impact = Spec.impact;
@@ -1055,11 +1053,11 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 
 	if (Mode == forge::EnemyMode::Dead)
 	{
-		Color = WeaponColor = DeadColor;
+		Color = WeaponColor = ForgeSignal::Dead;
 	}
 	else if (Brain.breakMeter().vulnerable())
 	{
-		Color = WeaponColor = BrokenColor;
+		Color = WeaponColor = ForgeSignal::Broken;
 	}
 	else if (Brain.telegraphing())
 	{
@@ -1069,19 +1067,19 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 		{
 			WantPitch = 110.f;
 			const float Pulse = 0.5f + 0.5f * FMath::Sin(static_cast<float>(Now) * 25.f);
-			Color = WeaponColor = FMath::Lerp(FLinearColor(0.3f, 0.f, 0.f), UnblockColor, Pulse);
+			Color = WeaponColor = FMath::Lerp(FLinearColor(0.3f, 0.f, 0.f), ForgeSignal::Unblock, Pulse);
 		}
 		else
 		{
 			WantPitch = 75.f;
-			WeaponColor = FMath::Lerp(BodyColor, Kind == 'R' ? FastColor : WarnColor, FMath::Min(1.f, T * 1.5f));
+			WeaponColor = FMath::Lerp(BodyColor, Kind == 'R' ? ForgeSignal::Fast : ForgeSignal::Warn, FMath::Min(1.f, T * 1.5f));
 			Color = FMath::Lerp(BodyColor, WeaponColor, 0.6f);
 		}
 		ArmSpeed = Kind == 'R' ? 14.f : 8.f;
 	}
 	else if (Mode == forge::EnemyMode::Staggered)
 	{
-		Color = WeaponColor = StunColor;
+		Color = WeaponColor = ForgeSignal::Stun;
 		ArmSpeed = 2.f;
 	}
 	if (Brain.telegraphing())

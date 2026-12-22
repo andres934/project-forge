@@ -42,7 +42,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 10 | Fabricación (GDD 1.2.4 y 4.1): horno, yunque y banco de carpintero en el pueblo con E; 27 recetas de bronce y acero (lingotes, tablones, herramientas, guanteletes, armadura, hojas y empuñaduras), rareza según la maestría, propiedades ocultas que se revelan con el uso, suplementos, golpe preciso opcional al forjar, equipo en el menú lateral (pestañas Equipo y Estación), encargo guiado del herrero hasta la primera espada, guardado en formato 2 con migración y animaciones propias (craft_anims.py) | Hecho (aprobado por Paola el 21 dic; compilado y comprobado en el editor: encargo completo por consola, 111–116 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: suplementos y ritmo real de 10–15 min |
 | 11 | Inventario y comercio (GDD 3.2, 3.4, 3.8 y bloque 9): 40 espacios con pilas de 999 y almacén sin límite en el pueblo, monedas, comerciante (compra al 50 % del valor y vende lo básico con existencias que se reponen), equipo de verdad en el botín de los enemigos, 3 conjuntos guardados que se cambian con X, poción de curación con Z (animación propia, item_anims.py), planos comprables y guardado en formato 3 con migración. La prima por escasez queda para MVP1.5 | Hecho (aprobado por Paola el 22 dic; compilado y comprobado en el editor por consola, 115 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: teclas E, X y Z, botín de enemigos reales y reposición por tiempo |
 | 13 | Mazmorra procedural (GDD 2.6, 2.8 y bloque 7): la grieta de anomalía es el acceso (E) y detrás hay una mazmorra distinta cada vez, hecha con generador y piezas propias: 6–10 salas, sellos que se abren al limpiar cada sala, encuentros por plantilla, élite, tesoro, descanso, trampas de púas, puerta del jefe, cofre final con probabilidades, plano junto al botón de salida, 3 intentos y guardado en formato 4 con la semilla | Hecho (aprobado por Paola el 22 dic; cifras provisionales; compilado y comprobado en el editor: entrada, sellos, trampas, tres muertes, guardado dentro y salida; unos 114 FPS). Sin ver aún en juego: salir manteniendo G, cofres de tesoro, vencer al guardián peleando y duración real |
-| 14 | Jefe de la mazmorra | |
+| 14 | Jefe de la mazmorra (GDD 2.7 y 5.5): bestia de la anomalía de tres fases (Acecho, Grieta, Desgarro) con cuerpo y animaciones propias hechas por código, embestida que la deja clavada, onda que se salta, larvas con núcleo expuesto, salto con grietas, barra grande con icono y marcas de fase, y núcleo de anomalía garantizado | Hecho (aprobado por Paola el 22 dic por tarjeta; cifras provisionales; compilado y comprobado en el editor: ataques, fases, muerte, victoria, cofre y salida; unos 107 FPS). Sin valorar: duración y dificultad jugando |
 | 12 | Región completa (después del 14) | |
 | 15–16 | Arte, animación, sonido y balance final | |
 
@@ -99,16 +99,35 @@ en el PC de Paola queda como cambio local.
 
 - La decoración (columnas, escombros, cristales) la coloca nuestro generador en vez de un grafo PCG: así se prueba con
   miles de semillas y no hay un binario que mantener. PCG puede entrar en el hito 15 para el detalle.
-- En la arena hay un guardián provisional (rompemuros élite con larvas) hasta el jefe del hito 14.
+- El guardián provisional de la arena lo sustituye la bestia del hito 14.
 - Los pasos de una sala siguen sellados hasta vencer a todos. Al morir, los que quedan vuelven enteros a su puesto y
   los vencidos no regresan; la arena sí se repite entera.
 - Una sola mazmorra de nivel 4, siempre en la misma grieta. Vuelve a abrirse a los 10 minutos jugados tras
   completarla y a los 2 si se sale antes o se agotan los intentos, siempre con otro plano.
-- Cofre final: materiales siempre; equipo 45 %, arma 20 %, plano 6 %, núcleo 35 %. Los cofres de tesoro, materiales.
+- Cofre final: materiales siempre; equipo 45 %, arma 20 %, plano 6 % (el núcleo lo suelta el jefe desde el hito 14). Los cofres de tesoro, materiales.
 - Trampas de púas en el 35 % de los pasillos: 2,2 s en calma, 0,9 s de aviso y 0,6 s fuera; quitan el 18 % de la vida.
   No se bloquean, se esquivan o se saltan, y no dan experiencia.
 - Dentro no se escala: desde lo alto de un muro los enemigos no podrían alcanzarte.
 - La duración buscada es de 20 a 30 minutos; las métricas `mazmorra_*` guardan los segundos reales para ajustarla.
+
+## Elecciones provisionales del jefe (hito 14)
+
+- Nivel el de la mazmorra más su suplemento, 5200 de vida (3–5 minutos buscados), 420 de ruptura con resistencia 1,5.
+  Cambia de fase al 66 % y al 33 % con un rugido durante el que ni daña ni recibe daño.
+- Ocupa las dos fichas de ataque; si no las consigue en 2,5 s, ataca igualmente. Clavada o expuesta las suelta, y
+  mientras se la castiga pueden atacar las larvas.
+- Los zarpazos N y R se bloquean y se desvían; embestida, onda y salto son imparables. Huir corriendo de los zarpazos
+  provoca una embestida.
+- Invoca 4 larvas (6 vivas como mucho) y enseña el núcleo 3 s: todo golpe en ese rato es crítico. Si no caben más,
+  golpea el suelo en su lugar. Sus larvas no sueltan botín y desaparecen con ella.
+- Las grietas del salto duran 6 s y quitan el 5 % de la vida cada medio segundo a quien las pisa, sin tambalear.
+- No se la puede lanzar al aire ni empujar. Al morir el jugador vuelve entera, dormida en el centro.
+- Botín: 1 núcleo de anomalía seguro, 4–6 esquirlas, 30–50 monedas y a veces una poción. El cofre sigue aparte.
+- Con espada el personaje se planta más cerca (`SwordAttackSpacing` 0,35): usa las animaciones de puños y desde su
+  distancia anterior la hoja no llegaba a la bestia ni a un saqueador. Aun así solo conectan el revés y el tajo
+  descendente: los otros dos golpes usan animaciones de la mano izquierda. Revisarlo cuando tenga animaciones propias.
+- El cuerpo son formas básicas movidas por nuestra propia animación por código (`forge/BossRig.h`); la malla
+  definitiva, los sonidos y la música son del hito 15.
 
 ## Decisiones de diseño de Paola para más adelante
 
@@ -121,6 +140,9 @@ en el PC de Paola queda como cambio local.
 
 ## Pendientes para el hito 15 (arte y animación)
 
+- Animaciones de espada propias: hoy el combo usa las de puños y solo 2 de sus 4 golpes conectan (el tajo horizontal
+  y la estocada mueven la mano izquierda, y la espada va en la derecha).
+- Bestia de la anomalía: malla, sonidos, música y partículas definitivos (hoy, formas básicas con animación por código).
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
 - Patada giratoria (4.º golpe del combo de guanteletes): el maniquí de Epic no trae ninguna patada y ahora usa MM_Attack_03. Buscar una animación en Fab o hacerla a medida.
 - Animaciones de esquiva por clase de peso (dash, rodada, salto corto) y de escalada; ahora usan la locomoción.

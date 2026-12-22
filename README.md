@@ -29,6 +29,14 @@ Requisitos: Unreal Engine 5.8 y Visual Studio 2022 (17.14) con C++ para juegos.
 .\Build\Core\Release\forge_dungeon.exe --lote 10000
 ```
 
+## Ver y simular al jefe de la mazmorra
+
+```powershell
+.\Build\Core\Release\forge_boss.exe --combate    # cuánto dura el combate según el daño por golpe
+.\Build\Core\Release\forge_boss.exe > posturas.txt
+python Tools\Editor\preview_boss.py posturas.txt lamina.png   # lámina con sus posturas (numpy y Pillow)
+```
+
 ## Simular el ritmo de progresión
 
 ```powershell
