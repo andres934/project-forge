@@ -23,6 +23,8 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Defense.cpp
     ${FORGE_CORE_DIR}/Private/Metrics.cpp
     ${FORGE_CORE_DIR}/Private/Enemy.cpp
+    ${FORGE_CORE_DIR}/Private/Boss.cpp
+    ${FORGE_CORE_DIR}/Private/BossRig.cpp
     ${FORGE_CORE_DIR}/Private/Death.cpp
     ${FORGE_CORE_DIR}/Private/Weapons.cpp
     ${FORGE_CORE_DIR}/Private/Abilities.cpp
@@ -51,6 +53,9 @@ target_link_libraries(forge_dungeon PRIVATE ForgeCore)
 add_executable(forge_sim tools/forge_sim.cpp)
 target_link_libraries(forge_sim PRIVATE ForgeCore)
 
+add_executable(forge_boss tools/forge_boss.cpp)
+target_link_libraries(forge_boss PRIVATE ForgeCore)
+
 enable_testing()
 add_executable(ForgeCoreTests
     tests/TestMain.cpp
@@ -64,6 +69,7 @@ add_executable(ForgeCoreTests
     tests/CombatTests.cpp
     tests/DefenseTests.cpp
     tests/EnemyTests.cpp
+    tests/BossTests.cpp
     tests/DeathTests.cpp
     tests/WeaponTests.cpp
     tests/AbilityTests.cpp

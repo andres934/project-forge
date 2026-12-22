@@ -120,6 +120,7 @@ struct HitContext {
     double statCritChance = 0.05;   // Crítico estadístico de equipo y familia
     bool targetVulnerable = false;  // Ruptura llena: el golpe es remate
     bool counter = false;           // Contraataque tras parry o esquiva perfecta (crítico por ejecución)
+    bool weakPoint = false;         // Punto débil a la vista (jefe, 5.5): crítico por ejecución sin ser remate
     double targetHealth = 1e9;      // Para no contar el daño sobrante en la XP
     double finisherMultiplier = 1.4;  // Extra del remate sobre el crítico (espectáculo)
     double damageMultiplier = 1.0;    // Pasivas y rangos de habilidad (hito 6)
@@ -133,6 +134,7 @@ struct HitOutcome {
     bool finisher = false;  // Remate tras ruptura (crítico por ejecución)
     bool brokeGuard = false;
     bool counter = false;   // Contraataque (crítico por ejecución sin remate)
+    bool weakPoint = false; // Golpe al punto débil
 };
 
 FORGECORE_API HitOutcome resolvePlayerHit(const AttackAction& action, const HitContext& ctx, Random& rng,

@@ -32,7 +32,7 @@ struct LayoutPiece {
 // ---- Encuentros ----
 
 struct EncounterMember {
-    std::string enemy;  // Clave estable: saqueador, duelista, lanzador, rompemuros, jabali, lobo, larva
+    std::string enemy;  // Clave estable: saqueador, duelista, lanzador, rompemuros, jabali, lobo, larva, bestia
     int count = 1;
     std::string eliteTraits;  // Con rasgos, es un élite (5.3)
 };
@@ -81,8 +81,8 @@ struct LayoutConfig {
         {"Rompemuros acorazado", {{"rompemuros", 1, "Acorazado"}, {"saqueador", 2, ""}}},
         {"Duelista frenetico", {{"duelista", 1, "Frenetico"}, {"larva", 3, ""}}},
     };
-    // Guardián PROVISIONAL de la arena hasta que llegue la bestia de la anomalía (hito 14).
-    EncounterTemplate guardian = {"Guardian de la grieta", {{"rompemuros", 1, "Inamovible, Vengativo"}, {"larva", 4, ""}}};
+    // Jefe de la arena (2.7, hito 14): el primero espera en el centro. Sus larvas las invoca él.
+    EncounterTemplate boss = {"Bestia de la anomalia", {{"bestia", 1, ""}}};
 };
 
 // ---- Resultado ----

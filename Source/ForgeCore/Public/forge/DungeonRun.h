@@ -94,11 +94,11 @@ private:
     bool bossEngaged_ = false;
 };
 
-// ---- Recompensas (2.8): materiales siempre; luego equipo, menos veces un arma y aún menos un plano ----
+// ---- Recompensas del cofre (2.8): materiales siempre; luego equipo, menos veces un arma y aún menos un plano ----
+// El núcleo de anomalía no sale de aquí: lo suelta siempre el jefe (catálogo de materiales, hito 14).
 
 struct DungeonRewardConfig {
     std::vector<LootDrop> always = {{"Lingote de bronce", 3, 5, 1.0}, {"Esquirla de anomalia", 3, 5, 1.0}, {kCoinItem, 25, 45, 1.0}};
-    double coreChance = 0.35;                                          // Núcleo de anomalía, para las recetas especiales
     double gearChance = 0.45, weaponChance = 0.20, planChance = 0.06;
     std::vector<std::string> gear = {"Armadura pesada de bronce"};     // Nombres del botín de enemigos (forge/Gear.h)
     std::vector<std::string> weapons = {"Espada de bronce", "Guanteletes grandes de bronce"};
