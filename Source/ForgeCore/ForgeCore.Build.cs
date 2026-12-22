@@ -9,6 +9,8 @@ public class ForgeCore : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		CppStandard = CppStandardVersion.Cpp20;
+		// Sin compilación unity, igual que ProjectForge: hay ayudantes con el mismo nombre (kPi, split, buildCatalog) en varios .cpp.
+		bUseUnity = false;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core" });
 	}
 }
