@@ -101,6 +101,16 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Guantelete «Articulado» (10b):** solo se ve con los guanteletes en uso; los de inicio y los fabricados de bronce se ven igual.
   El metal lo crea `Tools/Editor/create_gear_assets.py` (cada PC). El «Conductor» queda para niveles más altos (Paola, 22 dic).
 
+## Aspecto de los enemigos (23 dic, en curso)
+
+- Estilo «Expoliadores» elegido por Paola (GDD 5.4). Hecho en código: el saqueador raso (`forge/EnemyOutfit.h`, vista previa
+  con `forge_outfit`), colgado de los huesos del maniquí por `FForgeOutfitVisual`. No cambia el combate ni la colisión.
+- Cada PC crea el material con `Tools/Editor/create_enemy_assets.py`. Si falta, el enemigo se ve como antes. Ese mismo
+  material corrige el gris de los cuatro humanoides, que ahora muestran su color y sus avisos.
+- PROVISIONAL (Claude): colores de `Config/DefaultGame.ini`, cuánto se tiñe la ropa al avisar, y que el élite Caudillo
+  lleve de momento la ropa del raso.
+- Falta: lanzador, duelista, rompemuros, Caudillo y criaturas, cuando Paola dé por bueno el raso.
+
 ## Elecciones provisionales del inventario y el comercio (hito 11)
 
 - Los materiales pasan solos al almacén al llegar al pueblo y se fabrica y se vende desde allí. El equipo y los

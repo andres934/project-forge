@@ -6,16 +6,13 @@
 #pragma once
 
 #include "forge/Export.h"
+#include "forge/ModelMesh.h"
 
 #include <array>
 #include <cstddef>
 #include <vector>
 
 namespace forge {
-
-struct ModelPoint {
-    double x = 0, y = 0, z = 0;
-};
 
 // Articulaciones en un mismo espacio cualquiera, con la mano relajada (dedos algo doblados hacia la palma).
 struct HandJoints {
@@ -33,13 +30,9 @@ inline constexpr int gauntletFingerBone(int finger, int joint) { return 2 + fing
 
 enum class GauntletPaint { Metal, Trim };  // Láminas; remaches, nudillera y reborde
 
-struct GauntletPiece {
+struct GauntletPiece : ModelMesh {  // En el espacio de las articulaciones
     int bone = kGauntletHand;
     GauntletPaint paint = GauntletPaint::Metal;
-    std::vector<ModelPoint> vertices;  // En el espacio de las articulaciones
-    std::vector<ModelPoint> normals;
-    std::vector<double> wear;          // 0 hueco oscuro … 1 canto gastado y brillante
-    std::vector<int> triangles;        // De tres en tres; (b-a)×(c-a) apunta hacia fuera
 };
 
 struct GauntletStyle {

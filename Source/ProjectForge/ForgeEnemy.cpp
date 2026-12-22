@@ -153,6 +153,12 @@ void AForgeEnemy::BeginPlay()
 	}
 	if (UseMannequin() && BodyMaterial)
 	{
+		// El material de las formas básicas no vale para mallas con esqueleto (saldría el gris del motor): M_Ropa sí.
+		if (UMaterialInterface* Cloth = FForgeOutfitVisual::LoadCloth())
+		{
+			BodyMaterial = UMaterialInstanceDynamic::Create(Cloth, this);
+			BodyMaterial->SetScalarParameterValue(TEXT("Detalle"), 0.f);
+		}
 		// Todas las ranuras del maniquí con el mismo material de color: así el aviso (naranja, amarillo, rojo)
 		// se lee en todo el cuerpo igual que en el cilindro.
 		for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
@@ -162,6 +168,7 @@ void AForgeEnemy::BeginPlay()
 	}
 	ApplyBodyShape();
 	SetColor(BodyColor);
+	DressUp();
 }
 
 void AForgeEnemy::EndPlay(const EEndPlayReason::Type Reason)
@@ -1013,6 +1020,41 @@ bool AForgeEnemy::UseMannequin()
 	return true;
 }
 
+void AForgeEnemy::DressUp()
+{
+	if (!bHasMannequin || !Outfit.TrimStartAndEnd().Equals(TEXT("Saqueador"), ESearchCase::IgnoreCase))
+	{
+		return;
+	}
+	static const std::vector<forge::OutfitPiece> Raider = forge::buildRaiderOutfit();  // La misma para toda la banda
+	if (!OutfitVisual.Build(GetMesh(), ArmPivot, Raider, OutfitColors))
+	{
+		return;
+	}
+	Weapon->SetStaticMesh(nullptr);  // El arma ya es la del modelo
+	const TArray<FName> Slots = GetMesh()->GetMaterialSlotNames();
+	for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
+	{
+		// El maniquí de Epic lleva los brazos en la ranura del torso, y la cabeza y las piernas en la otra.
+		const bool bArms = Slots.IsValidIndex(Slot) && Slots[Slot].ToString().Contains(TEXT("Torso"));
+		UMaterialInstanceDynamic* Limb = UMaterialInstanceDynamic::Create(FForgeOutfitVisual::LoadCloth(), this);
+		Limb->SetScalarParameterValue(TEXT("Detalle"), 0.f);
+		Limb->SetVectorParameterValue(ColorParam, FLinearColor(FColor::FromHex(bArms ? SkinColor : PantsColor)));
+		GetMesh()->SetMaterial(Slot, Limb);
+		LimbMaterials.Add(Limb);
+	}
+}
+
+void AForgeEnemy::SetDressedSignal(const FLinearColor& Color, float Strength)
+{
+	OutfitVisual.SetSignal(Color, Strength);
+	for (UMaterialInstanceDynamic* Limb : LimbMaterials)
+	{
+		Limb->SetVectorParameterValue(TEXT("Aviso"), Color);
+		Limb->SetScalarParameterValue(TEXT("FuerzaAviso"), Strength);
+	}
+}
+
 void AForgeEnemy::LoadAnimations()
 {
 	LoadedAttackAnims.Reset();
@@ -1140,16 +1182,19 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	float ArmSpeed = 6.f;
 	FLinearColor Color = BodyColor;
 	FLinearColor WeaponColor = BodyColor * 0.6f;
+	float Signal = 0.f;  // Con ropa: cuánto la tiñe el color de aviso o de estado
 	const double Now = GetWorld()->GetTimeSeconds();
 	const forge::EnemyMode Mode = Brain.mode();
 
 	if (Mode == forge::EnemyMode::Dead)
 	{
 		Color = WeaponColor = ForgeSignal::Dead;
+		Signal = 0.55f;
 	}
 	else if (Brain.breakMeter().vulnerable())
 	{
 		Color = WeaponColor = ForgeSignal::Broken;
+		Signal = 0.65f;
 	}
 	else if (Brain.telegraphing())
 	{
@@ -1160,18 +1205,21 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 			WantPitch = 110.f;
 			const float Pulse = 0.5f + 0.5f * FMath::Sin(static_cast<float>(Now) * 25.f);
 			Color = WeaponColor = FMath::Lerp(FLinearColor(0.3f, 0.f, 0.f), ForgeSignal::Unblock, Pulse);
+			Signal = 0.8f;
 		}
 		else
 		{
 			WantPitch = 75.f;
 			WeaponColor = FMath::Lerp(BodyColor, Kind == 'R' ? ForgeSignal::Fast : ForgeSignal::Warn, FMath::Min(1.f, T * 1.5f));
 			Color = FMath::Lerp(BodyColor, WeaponColor, 0.6f);
+			Signal = 0.65f * FMath::Min(1.f, T * 1.5f);
 		}
 		ArmSpeed = Kind == 'R' ? 14.f : 8.f;
 	}
 	else if (Mode == forge::EnemyMode::Staggered)
 	{
 		Color = WeaponColor = ForgeSignal::Stun;
+		Signal = 0.6f;
 		ArmSpeed = 2.f;
 	}
 	if (Brain.telegraphing())
@@ -1208,6 +1256,12 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	if (WeaponMaterial)
 	{
 		WeaponMaterial->SetVectorParameterValue(ColorParam, WeaponColor);
+	}
+
+	if (OutfitVisual.IsBuilt())
+	{
+		const bool bNormalWarning = Brain.alive() && Brain.telegraphing() && !IsCurrentUnblockable() && !Brain.breakMeter().vulnerable();
+		SetDressedSignal(bNormalWarning ? (IsCurrentFast() ? ForgeSignal::Fast : ForgeSignal::Warn) : Color, Signal);
 	}
 
 	// Muelle amortiguado hacia la vertical; roto se queda inclinado y muerto cae de espaldas.

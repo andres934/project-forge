@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 
 #include "ForgeCombatant.h"
+#include "ForgeOutfitVisual.h"
 #include "forge/Defense.h"
 #include "forge/Enemy.h"
 
@@ -159,6 +160,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath AnimClassPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float MeshScale = 1.f;  // 1 = 1,80 m
+	// Ropa sobre el maniquí (forge/EnemyOutfit.h): «Saqueador» o vacío. Con ella, brazos del color de la piel, piernas del
+	// pantalón y el arma del modelo en vez del cubo. Colores: «pieza|RRGGBB» (capucha, tunica, piedra…).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString Outfit;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") TArray<FString> OutfitColors;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor = TEXT("A8765A");
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString PantsColor = TEXT("463A30");
 	// Animaciones (con maniquí). Ataques: «tipo|ruta|fracción del contacto», tipo N normal, R rápido, I imparable;
 	// la animación se estira para que el contacto caiga justo al acabar el aviso (la preparación lenta es el aviso).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FString> AttackAnims;
@@ -225,6 +232,8 @@ protected:
 	void UpdateVisuals(float DeltaSeconds);
 	void SetColor(const FLinearColor& Color);
 	bool UseMannequin();
+	void DressUp();
+	void SetDressedSignal(const FLinearColor& Color, float Strength);
 	void LoadAnimations();
 	void PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f);
 	void UpdateAnimations();
@@ -249,6 +258,8 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Weapon;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
+	UPROPERTY() FForgeOutfitVisual OutfitVisual;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LimbMaterials;  // Con ropa: una por ranura del maniquí
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAttackAnims;
 	TArray<char> AttackAnimKinds;
 	TArray<float> AttackAnimContacts;
