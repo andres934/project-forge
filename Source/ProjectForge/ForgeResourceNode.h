@@ -60,8 +60,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float TreeStandDistance = 110.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float VeinStandDistance = 165.f;
 	// Tocón: diámetro como fracción de la altura del árbol (el del tronco del modelo). Medido en los Megaplants del mapa.
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float PineStumpShare = 0.025f;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float OakStumpShare = 0.04f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float PineStumpShare = 0.0175f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float OakStumpShare = 0.0145f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float FallSeconds = 1.6f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float FallDamage = 60.f;    // A los enemigos que pille debajo
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recurso") float FallImpact = 120.f;

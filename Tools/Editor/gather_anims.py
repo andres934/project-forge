@@ -78,7 +78,7 @@ def mine_mid():
 
 
 def mine_low():
-    return mine("GA_PicarBajo", 40.0)
+    return mine("GA_PicarBajo", 52.0)
 
 
 def chop():
