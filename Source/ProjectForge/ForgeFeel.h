@@ -78,6 +78,7 @@ public:
 private:
 	UInstancedStaticMeshComponent* MakeQuads(UMaterialInterface* Material, int32 SortPriority);
 	void LoadSounds();
+	void FindPaintedGround();
 	void Draw(float DeltaSeconds);
 	void Fill(UInstancedStaticMeshComponent* Mesh, const forge::FxQuad* Quads, int32 Count, int32& LastCount);
 	void LightUp(const forge::FxLight& Light, const FVector& At, float Scale);
@@ -110,6 +111,16 @@ private:
 	void EndFlash(FFlash& Item);
 	// Los materiales del destello se guardan aquí para que nadie los recoja mientras brillan.
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FlashPaints;
+
+	// Suelos pintados encima de otro y sin colisión (la tierra del pueblo): el rayo de las pisadas los atraviesa.
+	struct FPaintedGround
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Mesh;
+		FBox Local = FBox(ForceInit);
+		bool bRound = false;
+		forge::Surface Surface = forge::Surface::Grass;
+	};
+	TArray<FPaintedGround> PaintedGround;
 
 	TArray<FLightFade> Fades;
 	TArray<FFlash> Flashes;
