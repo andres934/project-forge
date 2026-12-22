@@ -191,7 +191,7 @@ void AForgeCharacter::TogglePanel()
 
 float AForgeCharacter::StopDistanceFor(double Reach) const
 {
-	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * AttackSpacing);
+	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * (ActiveFamily == forge::WeaponFamily::Sword ? SwordAttackSpacing : AttackSpacing));
 }
 
 double AForgeCharacter::DistanceTo2D(const AActor* Target) const

@@ -374,6 +374,8 @@ public:
 	// Distancia a la que se planta el personaje al golpear, como fracción del alcance del golpe: con la espada
 	// pega desde más lejos que con los puños en vez de acercarse igual (avance y acercamientos se paran ahí).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackSpacing = 0.75f;
+	// Con espada, más cerca: golpea la hoja de verdad y sin animaciones propias no llega a su alcance nominal.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float SwordAttackSpacing = 0.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CounterDashDuration = 0.2f;  // s del dash hacia el enemigo  // cm del objetivo al acabar el acercamiento
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitHeight = 150.f;  // cm de media altura del volumen de golpe (alcanza enemigos lanzados al aire)
 	// Hitboxes del arma: los golpes de un objetivo conectan si el arma (puños/pies o la hoja) lo toca durante la

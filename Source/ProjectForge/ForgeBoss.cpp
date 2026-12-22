@@ -192,7 +192,7 @@ void AForgeBoss::ApplyBodyShape()
 	}
 
 	LandingRing->SetStaticMesh(CubeMeshRef);
-	LandingRing->SetMaterial(0, ForgeDungeonLook::Glow(this, ForgeDungeonLook::Danger, 4.f));
+	LandingRing->SetMaterial(0, ForgeDungeonLook::Glow(this, ForgeDungeonLook::Danger, 1.4f));
 	ForgeBossRing::Fill(LandingRing, LandingPieces);
 	ForgeBossRing::Lay(LandingRing, LeapRadius, 18.f, 4.f);
 	Pose = forge::bossPose({});
@@ -260,7 +260,7 @@ void AForgeBoss::Animate(float DeltaSeconds)
 	}
 	else if (Beast.telegraphing() && IsCombo())
 	{
-		Tint(Beast.strikeKind() == 'R' ? ForgeSignal::Fast : ForgeSignal::Warn, 0.6f * FMath::Min(1.f, static_cast<float>(In.telegraph) * 1.5f));
+		Tint(Beast.strikeKind() == 'R' ? ForgeSignal::Fast : ForgeSignal::Warn, 0.85f * FMath::Min(1.f, static_cast<float>(In.telegraph) * 1.5f));
 	}
 	else if (Beast.mode() == forge::BossMode::Stunned)
 	{

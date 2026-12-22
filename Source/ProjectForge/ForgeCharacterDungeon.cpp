@@ -320,7 +320,7 @@ void AForgeCharacter::OnBossPhase(const AForgeBoss* Boss, int32 Phase)
 void AForgeCharacter::OnBossDefeated(const AForgeBoss* Boss)
 {
 	AddCameraShake(1.f);
-	ShowFloatingText(Boss->GetActorLocation() + FVector(0.f, 0.f, 170.f), TEXT("BESTIA VENCIDA"), FLinearColor(1.f, 0.8f, 0.25f), 2.8f);
+	ShowFloatingText(Boss->GetActorLocation() + FVector(0.f, 0.f, 300.f), TEXT("BESTIA VENCIDA"), FLinearColor(1.f, 0.8f, 0.25f), 2.8f);
 	forge::MetricEvent& Event = Metrics.add(SessionTime(), "jefe_derrotado");
 	Event.values.push_back({"segundos", SessionTime() - BossStartTime});
 	Event.values.push_back({"vida", Health});
