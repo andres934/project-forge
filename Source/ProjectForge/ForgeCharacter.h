@@ -16,6 +16,7 @@
 #include "forge/DungeonRun.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
+#include "forge/Feel.h"
 #include "forge/Gathering.h"
 #include "forge/Gear.h"
 #include "forge/Inventory.h"
@@ -43,6 +44,8 @@ class AForgeBoss;
 class AForgeDungeon;
 class AForgeRift;
 class USceneComponent;
+class UAudioComponent;
+class UMaterialInstanceDynamic;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
 enum class EForgeMenuTab : uint8
@@ -201,6 +204,7 @@ public:
 	// ---- Jefe (hito 14) ----
 	void OnBossPhase(const AForgeBoss* Boss, int32 Phase);  // Fase 1: empieza el combate
 	void OnBossDefeated(const AForgeBoss* Boss);
+	float GetHurtGlow() const { return HurtGlow; }  // Borde rojo de la pantalla (0–1)
 	void AddCameraShake(float Strength) { ShakeStrength = FMath::Max(ShakeStrength, Strength * CameraShakeScale); }
 
 	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
@@ -276,6 +280,11 @@ public:
 	UFUNCTION(Exec) void ForgePocion();
 	UFUNCTION(Exec) void ForgeBotin(const FString& Pieza, int32 Elite);     // Equipo de enemigo: espada | guanteletes | armadura
 	UFUNCTION(Exec) void ForgeReponer();                                    // El comerciante repone ya
+	// Efectos y sonidos (ForgeCharacterFeel.cpp)
+	UFUNCTION(Exec) void ForgeEfecto(const FString& Id, float Segundo);     // Sin segundo lo reproduce; con él, lo deja congelado
+	UFUNCTION(Exec) void ForgeSonido(const FString& Id);
+	UFUNCTION(Exec) void ForgeEfectos(int32 Activos);
+	UFUNCTION(Exec) void ForgeVolumen(float Volumen);                       // 0 a 2
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
 	UFUNCTION(Exec) void ForgeEspada(const FString& Hoja, const FString& Empunadura);
@@ -553,6 +562,23 @@ private:
 	void GrantCombatExperience(const forge::HitOutcome& Outcome, const forge::AttackAction& Action);
 	bool ApplyHitTo(AActor* Victim, const forge::AttackAction& Action, const FVector& Direction, bool bCounter, bool bFromProjectile);
 
+	// Efectos y sonidos: solo aspecto (ForgeCharacterFeel.cpp). Los del ataque, de momento, solo con guanteletes.
+	bool FeelsFists() const { return ActiveFamily == forge::WeaponFamily::Gauntlets; }
+	void FeelImpact(AActor* Victim, const forge::AttackAction& Hit, const forge::HitOutcome& Outcome, const FVector& Direction, bool bFromProjectile);
+	void FeelRelease();          // En cada impacto de la acción, toque a alguien o no
+	void FeelDash(const FVector& Direction, bool bStrike);
+	void FeelStance();
+	void FeelDefense(const forge::DefenseOutcome& Out, double Taken, const FVector& Away, AActor* From);
+	void FeelHurt(double Severity, const FVector& Away);
+	void FeelSteps(float DeltaSeconds);
+	void FeelCharge();
+	void FeelTrails();
+	void FeelAura(float DeltaSeconds);
+	void UpdateFeel(float DeltaSeconds);
+	void KickCamera(const FVector& Direction, float Centimeters);
+	FVector FeelFeet() const;    // Punto del suelo entre los pies
+	FVector FeelBone(const TCHAR* Bone) const;
+
 	// Armas y habilidades (ForgeCharacterAbilities.cpp)
 	void SetupWeapons();
 	void EquipFamily(forge::WeaponFamily Family);
@@ -785,6 +811,28 @@ private:
 	float ShakeStrength = 0.f;
 	FVector BaseSocketOffset = FVector::ZeroVector;
 	bool bPanelVisible = false;
+
+	// Efectos y sonidos
+	FVector CameraKickOffset = FVector::ZeroVector;  // En ejes de la cámara
+	float FovPunchLeft = 0.f;
+	float BaseFov = 90.f;
+	float HurtGlow = 0.f;
+	float FeelChargeDone = 0.f;    // Carga del golpe que está saliendo
+	bool bChargeSounding = false;
+	bool bChargeReady = false;
+	float ChargeMoteTimer = 0.f;
+	int32 WhooshesDone = 0;
+	int32 FeelChain = 0;           // Golpes seguidos: sube el tono
+	double LastFeelHit = -10.0;
+	uint64 FeelFrame = 0;
+	int32 FeelHitsThisFrame = 0;
+	float AuraLevel = 0.f;
+	float AuraPulse = 0.f;
+	FLinearColor AuraTint = FLinearColor::White;
+	TArray<FVector> TrailPoints;
+	forge::Footfall Footfalls[2];
+	UPROPERTY() TObjectPtr<UAudioComponent> ChargeSound;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> AuraPaint;
 	TWeakObjectPtr<AActor> LastHitTarget;
 	double SessionStartRealTime = 0.0;
 

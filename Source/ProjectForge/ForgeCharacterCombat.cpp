@@ -132,6 +132,7 @@ void AForgeCharacter::AttackReleased()
 		return;  // Pulsado con el menú abierto
 	}
 	const float Held = AttackHeldTime;
+	FeelChargeDone = static_cast<float>(forge::chargeFraction(Moveset.charge, Held));
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;
 
@@ -293,6 +294,7 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 	bSprinting = false;
 	SetDashBraking(true);
 	SetActorRotation(Direction.Rotation());
+	FeelDash(Direction, true);
 }
 
 void AForgeCharacter::SetDashBraking(bool bDash)
@@ -355,6 +357,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	CurrentAbility = Ability;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
+	WhooshesDone = 0;
 	HitboxIndex = -1;
 	HitboxPending.Reset();
 	bQueuedLight = false;
@@ -475,6 +478,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 			GetCharacterMovement()->Velocity = FVector::ZeroVector;
 		}
 		++HitsDone;
+		FeelRelease();
 		if (!UsesWeaponHitbox())
 		{
 			PerformHitCheck();  // Áreas, ondas o sin maniquí: volumen fijo en el momento del impacto
@@ -857,6 +861,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 		StartHitstop(Hitstop, Victim);
 	}
 	ShakeStrength = FMath::Max(ShakeStrength, static_cast<float>(Hit.cameraShake) * CameraShakeScale * (Outcome.finisher ? 1.6f : 1.f) * (bFromProjectile ? 0.5f : 1.f));
+	FeelImpact(Victim, Hit, Outcome, Direction, bFromProjectile);
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
@@ -929,14 +934,14 @@ void AForgeCharacter::StartHitstop(float Seconds, AActor* Other)
 	{
 		return;
 	}
+	// Se suman las víctimas del mismo golpe: si solo se recordara la última, las demás se quedarían congeladas.
 	CustomTimeDilation = 0.02f;
-	HitstopActors.Reset();
 	if (Other)
 	{
 		Other->CustomTimeDilation = 0.02f;
-		HitstopActors.Add(Other);
+		HitstopActors.AddUnique(Other);
 	}
-	HitstopEndRealTime = GetWorld()->GetRealTimeSeconds() + Seconds;
+	HitstopEndRealTime = FMath::Max(HitstopEndRealTime, GetWorld()->GetRealTimeSeconds() + Seconds);
 }
 
 void AForgeCharacter::UpdateHitstop()
@@ -963,7 +968,12 @@ void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 	const float RealDelta = CustomTimeDilation > 0.f ? DeltaSeconds / CustomTimeDilation : DeltaSeconds;
 	ShakeStrength = FMath::Max(0.f, ShakeStrength - RealDelta * 4.f);
 	const float Amount = ShakeStrength * ShakeStrength * 12.f;
-	CameraBoom->SocketOffset = BaseSocketOffset + FVector(0.f, FMath::FRandRange(-Amount, Amount), FMath::FRandRange(-Amount, Amount));
+	// Empujón hacia donde va el golpe (o el que se recibe) y golpe de campo de visión: vuelven solos muy deprisa.
+	CameraKickOffset *= FMath::Exp(-RealDelta * 13.f);
+	FovPunchLeft *= FMath::Exp(-RealDelta * 9.f);
+	HurtGlow = FMath::Max(0.f, HurtGlow - RealDelta * 1.7f);
+	CameraBoom->SocketOffset = BaseSocketOffset + CameraKickOffset + FVector(0.f, FMath::FRandRange(-Amount, Amount), FMath::FRandRange(-Amount, Amount));
+	FollowCamera->SetFieldOfView(BaseFov - FovPunchLeft);
 }
 
 // ---------------------------------------------------------------- Panel de pruebas

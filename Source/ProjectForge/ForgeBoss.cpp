@@ -10,6 +10,7 @@
 #include "ForgeBossHazards.h"
 #include "ForgeCharacter.h"
 #include "ForgeDungeonLook.h"
+#include "ForgeFeel.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -342,6 +343,44 @@ void AForgeBoss::Tick(float DeltaSeconds)
 	}
 	UpdatePassThrough(Hero, DeltaSeconds);
 	Animate(DeltaSeconds);
+	FeelBeast(Hero);
+}
+
+void AForgeBoss::FeelBeast(const AForgeCharacter* Hero)
+{
+	if (!Hero)
+	{
+		return;
+	}
+	const FVector Ground(GetActorLocation().X, GetActorLocation().Y, FloorZ() + 5.0);
+	// Dos apoyos por ciclo de paso; se nota en la cámara si está cerca.
+	const int32 Beat = Gait >= UE_PI ? 1 : 0;
+	if (Beat != LastStep)
+	{
+		LastStep = Beat;
+		if (GetVelocity().Size2D() > 60.0 && GetCharacterMovement()->IsMovingOnGround())
+		{
+			AForgeFeel::Fx(this, "paso_jefe", Ground);
+			AForgeFeel::Sound(this, "jefe_paso", Ground, Beast.mode() == forge::BossMode::Lunge ? 1.f : 0.75f);
+		}
+	}
+	if (!Beast.telegraphing())
+	{
+		bBeastWarned = bBeastWhooshed = false;
+		return;
+	}
+	if (Beast.currentUnblockable() && !bBeastWarned)
+	{
+		bBeastWarned = true;
+		const FVector Eyes = GetActorLocation() + FRotator(0.f, FacingYaw, 0.f).Vector() * 170.f + FVector(0.f, 0.f, 90.f);
+		AForgeFeel::Fx(this, "aviso_imparable", Eyes, FVector::UpVector, 1.7f);
+		AForgeFeel::Sound(this, "aviso_imparable", Eyes);
+	}
+	if (Beast.telegraphLeft() <= 0.12 && !bBeastWhooshed)
+	{
+		bBeastWhooshed = true;
+		AForgeFeel::Sound(this, "enemigo_aire_pesado", GetActorLocation(), 1.f, 0.85f);
+	}
 }
 
 void AForgeBoss::Act(const forge::BossCommand& Command, AForgeCharacter* Hero)
@@ -372,6 +411,8 @@ void AForgeBoss::Act(const forge::BossCommand& Command, AForgeCharacter* Hero)
 	case forge::BossEvent::PhaseChange:
 		bIntro = Command.event == forge::BossEvent::Intro;
 		Hero->OnBossPhase(this, Beast.phase());
+		AForgeFeel::Fx(this, "rugido", GetActorLocation() + FVector(0.f, 0.f, 60.f));
+		AForgeFeel::Sound(this, "jefe_rugido", GetActorLocation());
 		break;
 	case forge::BossEvent::Strike:
 	{
@@ -390,6 +431,8 @@ void AForgeBoss::Act(const forge::BossCommand& Command, AForgeCharacter* Hero)
 		break;
 	case forge::BossEvent::Slam:
 		Hero->AddCameraShake(0.7f);
+		AForgeFeel::Fx(this, "suelo_enemigo", FVector(GetActorLocation().X, GetActorLocation().Y, FloorZ() + 5.0) + FRotator(0.f, FacingYaw, 0.f).Vector() * 120.f, FVector::UpVector, 1.6f);
+		AForgeFeel::Sound(this, "enemigo_suelo", GetActorLocation(), 1.1f, 0.85f);
 		if (AForgeShockWave* Wave = Cast<AForgeShockWave>(SpawnOnFloor(AForgeShockWave::StaticClass())))
 		{
 			forge::ShockWaveConfig C;
@@ -415,6 +458,8 @@ void AForgeBoss::Act(const forge::BossCommand& Command, AForgeCharacter* Hero)
 		break;
 	case forge::BossEvent::Land:
 		Hero->AddCameraShake(1.f);
+		AForgeFeel::Fx(this, "suelo_enemigo", FVector(GetActorLocation().X, GetActorLocation().Y, FloorZ() + 5.0), FVector::UpVector, 2.2f);
+		AForgeFeel::Sound(this, "jefe_caida", GetActorLocation());
 		Hit(Command.strike, To.Size2D() <= LeapRadius && FMath::Abs(To.Z) < 250.0, Hero);
 		if (AForgeCracks* Cracks = Cast<AForgeCracks>(SpawnOnFloor(AForgeCracks::StaticClass())))
 		{
@@ -692,6 +737,8 @@ void AForgeBoss::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& Fro
 		if (AForgeCharacter* Hero = Cast<AForgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 		{
 			Hero->OnBossDefeated(this);
+			AForgeFeel::Fx(this, "rugido", GetActorLocation());
+			AForgeFeel::Sound(this, "jefe_rugido", GetActorLocation(), 0.9f, 0.72f);
 		}
 		Die();
 	}

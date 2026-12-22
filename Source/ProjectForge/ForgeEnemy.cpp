@@ -15,6 +15,7 @@
 #include "ForgeCharacter.h"
 #include "ForgeEnemyCamp.h"
 #include "ForgeEnemyProjectile.h"
+#include "ForgeFeel.h"
 #include "ForgeGameMode.h"
 #include "ForgeHandPose.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -385,6 +386,7 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	LastMode = Command.mode;
 	UpdateAnimations();
 	UpdateVisuals(DeltaSeconds);
+	UpdateFeel(DeltaSeconds);
 }
 
 void AForgeEnemy::UpdateToken(bool bWants, int32 Cost)
@@ -606,6 +608,7 @@ void AForgeEnemy::Strike(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
 {
 	ArmPitch = -45.f;  // Golpe seco hacia abajo
 	HeadLunge = 1.f;   // Criaturas: mordisco o embestida de cabeza
+	SwingTrailLeft = 0.08f;
 	if (Spec.ranged)
 	{
 		ThrowProjectile(Spec, Hero);
@@ -624,6 +627,11 @@ void AForgeEnemy::Strike(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
 	if (Spec.kind == 'I' && bUnblockableArea)
 	{
 		// Golpe al suelo: alcanza en todas direcciones (hay que esquivar lejos o saltar).
+		const FVector Ground = FeetPoint() + FRotator(0.f, FacingYaw, 0.f).Vector() * 70.f;
+		AForgeFeel::Fx(this, "suelo_enemigo", Ground + FVector(0.f, 0.f, 4.f), FVector::UpVector, FMath::Clamp(AreaReach / 300.f, 0.7f, 1.6f));
+		AForgeFeel::Sound(this, "enemigo_suelo", Ground);
+		const float Near = 1.f - FMath::Clamp(static_cast<float>(To.Size2D()) / 1200.f, 0.f, 1.f);
+		Hero->AddCameraShake(0.6f * Near);
 		Attack.inReach = To.Size2D() <= AreaReach + 42.f && FMath::Abs(To.Z) < 200.f;
 	}
 	else
@@ -743,6 +751,90 @@ void AForgeEnemy::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
 	GetCharacterMovement()->GravityScale = 1.f;
+}
+
+// ---------------------------------------------------------------- Efectos y sonidos
+
+FVector AForgeEnemy::FeetPoint() const
+{
+	return GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
+void AForgeEnemy::UpdateFeel(float DeltaSeconds)
+{
+	AForgeFeel* Feel = AForgeFeel::Get(this);
+	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Feel || !Hero || FVector::DistSquared(Hero->GetActorLocation(), GetActorLocation()) > FMath::Square(2500.0))
+	{
+		bTrailKnown = false;
+		return;  // Lejos: nadie lo ve ni lo oye
+	}
+	const bool bArmed = !bQuadruped && !bLarva && !bRanged;
+	const bool bAiming = Brain.telegraphing();
+	const char Kind = Brain.currentKind();
+	const float Left = static_cast<float>(Brain.telegraphLeft());
+	if (!bAiming)
+	{
+		bWhooshed = bWarned = false;
+	}
+	else
+	{
+		if (Kind == 'I' && !bWarned)
+		{
+			// Imparable: destello rojo en el arma y un aviso que siempre suena igual.
+			bWarned = true;
+			const FVector At = bArmed ? ArmPivot->GetComponentLocation() + FVector(0.f, 0.f, 30.f) : GetActorLocation() + FVector(0.f, 0.f, 40.f);
+			AForgeFeel::Fx(this, "aviso_imparable", At, FVector::UpVector);
+			AForgeFeel::Sound(this, "aviso_imparable", At);
+		}
+		if (Left <= SwingTime && !bWhooshed)
+		{
+			bWhooshed = true;
+			AForgeFeel::Sound(this, Kind == 'I' || Kind == 'C' ? "enemigo_aire_pesado" : "enemigo_aire", GetActorLocation(), 1.f, bQuadruped || bLarva ? 1.25f : 1.f);
+		}
+	}
+
+	// Estela del arma mientras baja: enseña por dónde viene el golpe.
+	SwingTrailLeft = FMath::Max(0.f, SwingTrailLeft - DeltaSeconds);
+	if (bArmed && ((bAiming && Left <= SwingTime) || SwingTrailLeft > 0.f))
+	{
+		const FVector Tip = ArmPivot->GetComponentTransform().TransformPosition(FVector(WeaponLength * 0.85f, 0.f, 0.f));
+		if (bTrailKnown && FVector::DistSquared(Tip, TrailTip) < FMath::Square(250.0))
+		{
+			AForgeFeel::Trail(this, TrailTip, Tip, Kind == 'I' ? 34.f : 22.f, 0.17f,
+				Kind == 'I' ? FLinearColor(1.f, 0.07f, 0.1f) : FLinearColor(1.f, 0.38f, 0.1f), 2.f);
+		}
+		TrailTip = Tip;
+		bTrailKnown = true;
+	}
+	else
+	{
+		bTrailKnown = false;
+	}
+
+	const float Speed = static_cast<float>(GetVelocity().Size2D());
+	const bool bGrounded = GetCharacterMovement()->IsMovingOnGround();
+	if (Brain.charging() && bGrounded)
+	{
+		ChargeDustTimer -= DeltaSeconds;
+		if (ChargeDustTimer <= 0.f)
+		{
+			ChargeDustTimer = 0.07f;
+			AForgeFeel::Fx(this, "embestida_enemigo", FeetPoint() + FVector(0.f, 0.f, 6.f), -ChargeDir + FVector(0.f, 0.f, 0.6f));
+		}
+	}
+	// Pisadas por distancia recorrida; las larvas se arrastran sin ruido de pasos.
+	if (bGrounded && Speed > 60.f && !bLarva)
+	{
+		StrideWalked += Speed * DeltaSeconds;
+		const float Stride = bQuadruped ? FMath::Max(40.f, CreatureStride * 0.5f) : 75.f + 0.12f * Speed;
+		if (StrideWalked >= Stride)
+		{
+			StrideWalked = 0.f;
+			const float Weight = CapsuleRadius / 40.f;
+			Feel->Step(FeetPoint() + FVector(0.f, 0.f, 45.f), this, FMath::Clamp(0.32f + 0.25f * Weight + Speed / 2500.f, 0.3f, 1.f), 0.8f * Weight);
+		}
+	}
 }
 
 // ---------------------------------------------------------------- Muerte y reaparición

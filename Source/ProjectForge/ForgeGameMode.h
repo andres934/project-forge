@@ -8,6 +8,8 @@
 
 #include "ForgeGameMode.generated.h"
 
+class AForgeFeel;
+
 // Modo de juego de la zona de pruebas. Lleva el director de combate (fichas de ataque, GDD 2.5).
 UCLASS(Config = Game)
 class PROJECTFORGE_API AForgeGameMode : public AGameModeBase
@@ -20,6 +22,9 @@ public:
 
 	forge::AttackDirector& GetDirector() { return Director; }
 	const forge::AttackDirector& GetDirector() const { return Director; }
+
+	// Efectos y sonidos del combate (ForgeFeel.h); nullptr al cargar.
+	AForgeFeel* GetFeel() const { return Feel; }
 
 	// Cuántos enemigos pueden atacar a la vez (ilustrativo 2–3, configurable por zona y dificultad).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") int32 MaxAttackTokens = 2;
@@ -46,5 +51,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float DifficultyIconRange = 4500.f;
 
 private:
+	UPROPERTY() TObjectPtr<AForgeFeel> Feel;
 	forge::AttackDirector Director;
 };

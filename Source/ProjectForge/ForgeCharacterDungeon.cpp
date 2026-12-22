@@ -283,6 +283,7 @@ void AForgeCharacter::ReceiveTrapHit(double HealthShare, const FVector& From, co
 	Health = FMath::Max(0.0, Health - Taken);
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 110.f), FString::Printf(TEXT("-%.0f %s"), Taken, Label), BadColor, 1.8f);
 	InterruptHands();
+	FeelHurt(HealthShare, (GetActorLocation() - From).GetSafeNormal2D());
 	ShakeStrength = FMath::Max(ShakeStrength, 0.35f * CameraShakeScale);
 	SinceCombat = 0.f;
 	forge::MetricEvent& Event = Metrics.add(SessionTime(), "trampa");
