@@ -1,0 +1,244 @@
+#include "forge/Feel.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
+namespace forge {
+
+ImpactTier impactTier(const ImpactInput& in, const FeelConfig& cfg) {
+    if (in.finisher) return ImpactTier::Finisher;
+    if (in.impact >= cfg.heavyImpact) return ImpactTier::Heavy;
+    return in.impact >= cfg.mediumImpact ? ImpactTier::Medium : ImpactTier::Light;
+}
+
+ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
+    ImpactFeel f;
+    f.tier = impactTier(in, cfg);
+    // Encadenar sube el tono: cada golpe suena un poco más arriba que el anterior y el cuerpo pide el siguiente.
+    const double pitch = 1 + std::min(cfg.chainPitchMax, cfg.chainPitch * std::max(0, in.chain));
+    switch (f.tier) {
+    case ImpactTier::Light:
+        f.effects = {"golpe_ligero"};
+        f.sounds = {{"golpe_ligero", 0.85, pitch}};
+        f.kick = 2.5;
+        f.fovPunch = 0;
+        f.flash = 0.55;
+        break;
+    case ImpactTier::Medium:
+        f.effects = {"golpe_medio"};
+        f.sounds = {{"golpe_medio", 0.95, pitch}};
+        f.kick = 5;
+        f.fovPunch = 0.8;
+        f.flash = 0.75;
+        break;
+    case ImpactTier::Heavy:
+        f.effects = {"golpe_pesado"};
+        f.sounds = {{"golpe_pesado", 1.0, 1.0}};
+        f.kick = 11;
+        f.fovPunch = 2.5;
+        f.flash = 1;
+        break;
+    case ImpactTier::Finisher:
+        f.effects = {"golpe_remate"};
+        f.sounds = {{"golpe_remate", 1.0, 1.0}};
+        f.kick = 18;
+        f.fovPunch = 5;
+        f.flash = 1;
+        break;
+    }
+    // Capas que se suman encima. El remate ya es crítico y dorado: no repite el destello.
+    if (in.critical && !in.finisher) {
+        f.effects.push_back("critico");
+        f.sounds.push_back({"critico", 0.8, pitch});
+        f.kick *= 1.25;
+        f.fovPunch += 0.7;
+        f.flash = 1;
+    }
+    if (in.counter && !in.finisher) {
+        f.effects.push_back("contraataque");
+        f.scale = 1.15;
+        f.kick *= 1.2;
+    }
+    if (in.brokeGuard) {
+        f.effects.push_back("ruptura");
+        f.sounds.push_back({"ruptura", 1.0, 1.0});
+        f.kick = std::max(f.kick, 13.0);
+        f.fovPunch = std::max(f.fovPunch, 3.5);
+        f.flash = 1;
+    }
+    if (in.killed) {
+        f.effects.push_back("muerte_enemigo");
+        f.sounds.push_back({"enemigo_cae", 0.8, 1.0});
+        f.kick *= 1.15;
+    }
+    return f;
+}
+
+FxVec strikeAxis(const std::string& a) {
+    FxVec v{1, 0, 0};
+    if (a == "directo_al_cuerpo") v = {1, 0, -0.18};
+    else if (a == "gancho") v = {0.55, 0.85, 0.05};           // Gancho de izquierda: cruza hacia la derecha
+    else if (a == "directo_diagonal") v = {1, 0, 0.55};
+    else if (a == "uppercut_contraataque") v = {0.45, 0, 1};
+    else if (a == "hacha_invertida") v = {0.3, 0, 1};
+    else if (a == "rueda_de_torsion") v = {0.6, 0.8, 0.1};
+    else if (a == "remate_marcial_suelo") v = {0.4, 0, 1};
+    const double l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return {v.x / l, v.y / l, v.z / l};
+}
+
+ReleaseFeel releaseFeel(const std::string& a, double charge) {
+    if (a == "punetazo_cargado") return {"pisoton", "", "pisoton", 0.25 + 0.35 * std::clamp(charge, 0.0, 1.0)};
+    if (a == "rueda_de_torsion") return {"", "torsion", "torsion", 0.15};
+    if (a == "hacha_invertida") return {"", "hacha", "torsion", 0.15};
+    if (a == "doble_palma") return {"", "palma", "palma", 0.3};
+    if (a == "golpe_al_aire") return {"", "onda_lanzar", "onda_lanzar", 0.12};
+    if (a == "mil_direcciones") return {"", "mil_direcciones", "onda_lanzar", 0.3};
+    if (a == "remate_marcial_suelo") return {"suelo_roto", "", "suelo_roto", 1.0};
+    if (a == "rafaga_remate") return {"pisoton", "", "pisoton", 0.4};
+    return {};
+}
+
+std::string whooshFor(double impact, const FeelConfig& cfg) { return impact >= cfg.heavyImpact - 8 ? "aire_pesado" : "aire_ligero"; }
+
+DefenseFeel defenseFeel(DefenseResult result, bool guardBroken, double severity) {
+    const double s = std::clamp(severity, 0.0, 1.0);
+    if (guardBroken) return {"guardia_rota", "guardia_rota", 12, std::min(1.0, 0.35 + s * 2), 0.06};
+    switch (result) {
+    case DefenseResult::Hit: {
+        const bool heavy = s >= 0.15;  // Un sexto de la vida de un golpe ya es para asustarse
+        return {heavy ? "recibido_pesado" : "recibido_ligero", heavy ? "recibido_pesado" : "recibido_ligero",
+                heavy ? 14.0 : 6.0, std::min(1.0, 0.35 + s * 2.2), heavy ? 0.05 : 0.0};
+    }
+    case DefenseResult::Blocked: return {"bloqueo", "bloqueo", 4, s > 0 ? 0.15 : 0, 0};
+    case DefenseResult::PerfectBlock: return {"bloqueo_perfecto", "bloqueo_perfecto", 5, 0, 0};
+    case DefenseResult::Parried: return {"parry", "parry", 7, 0, 0};
+    case DefenseResult::PerfectDodge: return {"esquiva_perfecta", "esquiva_perfecta", 0, 0, 0};
+    default: return {};
+    }
+}
+
+const std::vector<SoundCue>& soundCatalog() {
+    // id, variantes, volumen, ±tono, cerca, lejos, voces a la vez
+    static const std::vector<SoundCue> cues = {
+        // Golpes
+        {"golpe_ligero", 5, 0.80, 0.05, 900, 3500, 5},
+        {"golpe_medio", 4, 0.90, 0.05, 900, 4000, 4},
+        {"golpe_pesado", 3, 1.00, 0.04, 1000, 5000, 3},
+        {"golpe_remate", 2, 1.00, 0.02, 1200, 6000, 2},
+        {"critico", 3, 0.55, 0.04, 900, 3500, 3},
+        {"ruptura", 2, 0.85, 0.03, 1200, 5000, 2},
+        {"enemigo_cae", 3, 0.60, 0.06, 800, 3000, 3},
+        // Tus acciones
+        {"aire_ligero", 5, 0.45, 0.08, 800, 2000, 4},
+        {"aire_pesado", 3, 0.60, 0.06, 800, 2500, 3},
+        {"carga", 1, 0.45, 0.00, 800, 2000, 1},
+        {"carga_lista", 1, 0.60, 0.02, 800, 2500, 1},
+        {"pisoton", 2, 0.85, 0.05, 1000, 4500, 2},
+        {"suelo_roto", 1, 1.00, 0.03, 1200, 6000, 1},
+        {"torsion", 2, 0.75, 0.04, 900, 3500, 2},
+        {"palma", 1, 0.90, 0.03, 1000, 4500, 1},
+        {"onda_lanzar", 3, 0.65, 0.05, 900, 3500, 3},
+        {"onda_choque", 3, 0.75, 0.06, 900, 4000, 3},
+        {"embestida", 2, 0.70, 0.05, 900, 3000, 2},
+        {"postura", 1, 0.45, 0.02, 800, 2000, 1},
+        {"definitiva", 1, 0.90, 0.00, 1500, 6000, 1},
+        // Defensa
+        {"esquiva", 3, 0.50, 0.06, 800, 2000, 2},
+        {"esquiva_perfecta", 1, 0.75, 0.02, 1000, 3000, 1},
+        {"bloqueo", 4, 0.75, 0.06, 900, 3500, 3},
+        {"bloqueo_perfecto", 2, 0.85, 0.03, 1000, 4000, 2},
+        {"parry", 2, 0.95, 0.03, 1200, 5000, 2},
+        {"guardia_rota", 1, 0.95, 0.02, 1000, 4500, 1},
+        {"recibido_ligero", 3, 0.80, 0.06, 900, 3500, 3},
+        {"recibido_pesado", 3, 1.00, 0.04, 1000, 4500, 2},
+        // Enemigos
+        {"enemigo_aire", 4, 0.50, 0.08, 500, 2200, 4},
+        {"enemigo_aire_pesado", 2, 0.65, 0.06, 600, 2800, 2},
+        {"enemigo_suelo", 2, 0.95, 0.05, 900, 5000, 2},
+        {"aviso_imparable", 1, 0.65, 0.00, 900, 3500, 2},
+        {"jefe_rugido", 2, 1.00, 0.03, 1800, 9000, 1},
+        {"jefe_paso", 3, 0.70, 0.06, 900, 5000, 3},
+        {"jefe_caida", 1, 1.00, 0.03, 1500, 8000, 1},
+        // Pasos
+        {"paso_hierba", 6, 0.34, 0.07, 600, 1800, 6},
+        {"paso_tierra", 6, 0.38, 0.07, 600, 1800, 6},
+        {"paso_piedra", 6, 0.40, 0.06, 600, 2200, 6},
+        {"paso_madera", 5, 0.40, 0.06, 600, 2000, 6},
+        {"salto", 2, 0.35, 0.06, 600, 1500, 1},
+        {"aterrizaje", 3, 0.60, 0.06, 700, 2500, 2},
+    };
+    return cues;
+}
+
+const SoundCue* findSound(const std::string& id) {
+    for (const SoundCue& c : soundCatalog()) {
+        if (c.id == id) return &c;
+    }
+    return nullptr;
+}
+
+SoundPicker::Pick SoundPicker::pick(const SoundCue& cue) {
+    Pick p;
+    int& last = last_[cue.id];
+    if (cue.variants > 1) {
+        // Entre las demás: nunca dos veces seguidas la misma.
+        p.variant = last == 0 ? rng_.range(1, cue.variants) : rng_.range(1, cue.variants - 1);
+        if (last != 0 && p.variant >= last) ++p.variant;
+    }
+    last = p.variant;
+    p.pitch = 1 + cue.pitchJitter * (rng_.unit() * 2 - 1);
+    p.volume = cue.volume * (0.92 + 0.08 * rng_.unit());
+    return p;
+}
+
+Surface surfaceFromName(const std::string& name) {
+    std::string n;
+    for (const char c : name) n.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    auto has = [&n](std::initializer_list<const char*> words) {
+        return std::any_of(words.begin(), words.end(), [&n](const char* w) { return n.find(w) != std::string::npos; });
+    };
+    if (has({"wood", "madera", "plank", "tablon", "timber", "tronco"})) return Surface::Wood;
+    if (has({"piedra", "stone", "rock", "roca", "cliff", "boulder", "mazmorra", "cantera", "montana", "veta", "brick"})) return Surface::Stone;
+    if (has({"tierra", "dirt", "mud", "path", "sand"})) return Surface::Dirt;
+    return Surface::Grass;
+}
+
+const char* stepSound(Surface s) {
+    switch (s) {
+    case Surface::Dirt: return "paso_tierra";
+    case Surface::Stone: return "paso_piedra";
+    case Surface::Wood: return "paso_madera";
+    default: return "paso_hierba";
+    }
+}
+
+const char* stepEffect(Surface s) {
+    switch (s) {
+    case Surface::Dirt: return "paso_polvo";
+    case Surface::Grass: return "paso_hierba";
+    default: return "paso_piedra";
+    }
+}
+
+bool Footfall::tick(double dt, double height, const FootfallConfig& cfg) {
+    since_ += dt;
+    if (!known_) {
+        known_ = true;
+        lowest_ = height;
+        return false;
+    }
+    lowest_ = std::min(height, lowest_ + cfg.relearn * dt);
+    if (!raised_) {
+        raised_ = height > lowest_ + cfg.lift;
+        return false;
+    }
+    if (height > lowest_ + cfg.contact) return false;
+    raised_ = false;
+    if (since_ < cfg.minGap) return false;
+    since_ = 0;
+    return true;
+}
+
+} // namespace forge

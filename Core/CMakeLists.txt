@@ -20,6 +20,8 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Simulation.cpp
     ${FORGE_CORE_DIR}/Private/Stamina.cpp
     ${FORGE_CORE_DIR}/Private/Combat.cpp
+    ${FORGE_CORE_DIR}/Private/Effects.cpp
+    ${FORGE_CORE_DIR}/Private/Feel.cpp
     ${FORGE_CORE_DIR}/Private/Defense.cpp
     ${FORGE_CORE_DIR}/Private/Metrics.cpp
     ${FORGE_CORE_DIR}/Private/Enemy.cpp
@@ -56,6 +58,9 @@ target_link_libraries(forge_sim PRIVATE ForgeCore)
 add_executable(forge_boss tools/forge_boss.cpp)
 target_link_libraries(forge_boss PRIVATE ForgeCore)
 
+add_executable(forge_fx tools/forge_fx.cpp)
+target_link_libraries(forge_fx PRIVATE ForgeCore)
+
 enable_testing()
 add_executable(ForgeCoreTests
     tests/TestMain.cpp
@@ -67,6 +72,7 @@ add_executable(ForgeCoreTests
     tests/SimulationTests.cpp
     tests/StaminaTests.cpp
     tests/CombatTests.cpp
+    tests/FeelTests.cpp
     tests/DefenseTests.cpp
     tests/EnemyTests.cpp
     tests/BossTests.cpp
