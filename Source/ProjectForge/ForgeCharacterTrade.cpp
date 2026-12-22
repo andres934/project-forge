@@ -430,7 +430,7 @@ void AForgeCharacter::FinishPresetSwap()
 	LastPreset = Index;
 	RefreshEquipment();
 	EquipFamily(Family);
-	CheckSwordCombined();
+	CheckFirstWeapon();
 	Metrics.add(SessionTime(), "cambio_conjunto").tags = {{"conjunto", std::to_string(Index + 1)}, {"arma", forge::familyName(ActiveFamily)}};
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("Conjunto %d: %s"), Index + 1, UTF8_TO_TCHAR(forge::familyTitle(ActiveFamily))),
 		FLinearColor(1.f, 0.9f, 0.5f), 1.4f);

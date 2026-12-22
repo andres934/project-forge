@@ -101,6 +101,7 @@ void AForgeCharacter::RefreshEquipment()
 	GauntletWeapon = forge::buildWeapon(Gear, Equipped, forge::WeaponFamily::Gauntlets, GetGauntletConfig(), GetGearConfig(), AttributeSettings);
 	SwordWeapon = forge::buildWeapon(Gear, Equipped, forge::WeaponFamily::Sword, GetGauntletConfig(), GetGearConfig(), AttributeSettings);
 	AttachSwordVisual();
+	RefreshGauntletVisual();
 	if (ActiveFamily == forge::WeaponFamily::Sword && !Equipped.swordReady())
 	{
 		EquipFamily(forge::WeaponFamily::Gauntlets);
@@ -112,7 +113,7 @@ void AForgeCharacter::RefreshEquipment()
 
 void AForgeCharacter::ResetEquipment()
 {
-	// Se empieza con unos guanteletes básicos (4.1) y sin espada: la primera se fabrica con el herrero.
+	// Se empieza con unos guanteletes básicos (4.1) y sin espada: la primera arma propia se fabrica con el herrero.
 	Gear = forge::GearBag();
 	Equipped = forge::Loadout();
 	Equipped[forge::GearSlot::Gauntlets] = Gear.add(forge::GearBag::starterGauntlets());
@@ -146,21 +147,24 @@ bool AForgeCharacter::UiEquip(int32 Uid)
 	}
 	RefreshEquipment();
 	Metrics.add(SessionTime(), "equipar").tags = {{"objeto", Item->def}};
-	CheckSwordCombined();
+	CheckFirstWeapon();
 	RequestSave(forge::SaveTrigger::Craft);
 	return true;
 }
 
-void AForgeCharacter::CheckSwordCombined()
+void AForgeCharacter::CheckFirstWeapon()
 {
-	if (!forge::noteSwordCombined(SmithState, Gear, Equipped, PlayedSeconds))
+	if (!forge::noteFirstWeapon(SmithState, Gear, Equipped, PlayedSeconds))
 	{
 		return;
 	}
 	// Métrica de la Parte IV: tiempo desde que se empieza a recolectar hasta equipar el arma.
-	const double Seconds = SmithState.combinedAt - SmithState.acceptedAt;
-	Metrics.add(SessionTime(), "primera_espada").values = {{"segundos", Seconds}};
-	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 150.f), TEXT("Tu primera espada! Pulsa X para empunarla"), SmithColor, 1.8f);
+	const double Seconds = SmithState.equippedAt - SmithState.acceptedAt;
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), "primera_arma");
+	Event.tags = {{"arma", forge::familyName(SmithState.weapon)}};
+	Event.values = {{"segundos", Seconds}};
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 150.f),
+		SmithState.weapon == ActiveFamily ? TEXT("Tu primera arma! Ensenasela al herrero") : TEXT("Tu primera arma! Pulsa X para empunarla"), SmithColor, 1.8f);
 }
 
 FString AForgeCharacter::DescribeSwap(int32 Uid) const
@@ -450,6 +454,10 @@ void AForgeCharacter::UpdateEquipment(float DeltaSeconds)
 	{
 		SetMenuTab(EForgeMenuTab::None);
 	}
+	if (MenuTab == EForgeMenuTab::Smith && (!ActiveSmith.IsValid() || !ActiveSmith->IsInReach(this)))
+	{
+		SetMenuTab(EForgeMenuTab::None);
+	}
 	// Las propiedades ocultas se descubren peleando un rato con el objeto (3.4).
 	if (SinceCombat < AttributeSettings.outOfCombatDelay && !IsDead())
 	{
@@ -475,23 +483,32 @@ bool AForgeCharacter::SmithHasNews() const
 	return Step == forge::SmithStep::Talk || Step == forge::SmithStep::Return;
 }
 
-void AForgeCharacter::TalkToSmith()
+void AForgeCharacter::TalkToSmith(AForgeSmith* Smith)
 {
+	if (MenuTab == EForgeMenuTab::Smith)
+	{
+		SetMenuTab(EForgeMenuTab::None);  // E otra vez lo cierra
+		return;
+	}
 	const FVector At = GetActorLocation() + FVector(0.f, 0.f, 130.f);
 	const int32 Revealed = forge::revealAll(Gear);
 	if (Revealed > 0)
 	{
 		ShowFloatingText(At + FVector(0.f, 0.f, 64.f), FString::Printf(TEXT("El herrero revela las propiedades de %d objetos (Tab, Equipo)"), Revealed), MilestoneColor, 1.4f);
 	}
-	forge::SmithQuestConfig Settings;
-	Settings.giftIngots = SmithGiftIngots;
-	switch (forge::talkToSmith(SmithState, Expedition, PlayedSeconds, Settings))
+	switch (forge::talkToSmith(SmithState))
 	{
-	case forge::SmithTalk::Accepted:
-		ShowFloatingText(At, FString::Printf(TEXT("Herrero: te ensenare a forjar tu primera espada. Toma %d lingote de bronce para empezar"), Settings.giftIngots), SmithColor, 1.4f);
-		Metrics.add(SessionTime(), "encargo_aceptado");
-		CheckSwordCombined();
-		RequestSave(forge::SaveTrigger::Craft);
+	case forge::SmithTalk::Choose:
+		// Elegir la primera arma, o cambiarla mientras no esté hecha.
+		if (Smith)
+		{
+			ActiveSmith = Smith;
+			SetMenuTab(EForgeMenuTab::Smith);
+		}
+		else
+		{
+			ShowFloatingText(At, TEXT("Herrero: ") + GetQuestText(), SmithColor, 1.4f);
+		}
 		break;
 	case forge::SmithTalk::Finished:
 		ShowFloatingText(At, TEXT("Herrero: buen trabajo. El horno, el yunque y el banco son tuyos cuando quieras"), SmithColor, 1.4f);
@@ -501,10 +518,37 @@ void AForgeCharacter::TalkToSmith()
 	case forge::SmithTalk::Nothing:
 		if (Revealed == 0)
 		{
-			ShowFloatingText(At, SmithState.finished ? FString(TEXT("Herrero: traeme lo que forjes y te dire que propiedades tiene")) : TEXT("Herrero: ") + GetQuestText(), SmithColor, 1.4f);
+			ShowFloatingText(At, TEXT("Herrero: traeme lo que forjes y te dire que propiedades tiene"), SmithColor, 1.4f);
 		}
 		break;
 	}
+}
+
+bool AForgeCharacter::UiChooseFirstWeapon(forge::WeaponFamily Family)
+{
+	const forge::FirstWeapon* Weapon = forge::findFirstWeapon(Family);
+	forge::SmithQuestConfig Settings;
+	Settings.giftIngots = SmithGiftIngots;
+	const forge::SmithChoice Choice = forge::chooseFirstWeapon(SmithState, Family, Expedition, PlayedSeconds, Settings);
+	if (!Weapon || Choice == forge::SmithChoice::Nothing)
+	{
+		return false;
+	}
+	const FVector At = GetActorLocation() + FVector(0.f, 0.f, 130.f);
+	const FString Name = Utf8(Weapon->name);
+	if (Choice == forge::SmithChoice::Accepted)
+	{
+		ShowFloatingText(At, FString::Printf(TEXT("Herrero: te ensenare a hacer %s. Toma %d lingote de bronce para empezar"), *Name, Settings.giftIngots), SmithColor, 1.4f);
+	}
+	else
+	{
+		ShowFloatingText(At, FString::Printf(TEXT("Herrero: de acuerdo, haremos %s"), *Name), SmithColor, 1.4f);
+	}
+	Metrics.add(SessionTime(), Choice == forge::SmithChoice::Accepted ? "encargo_aceptado" : "encargo_cambiado").tags = {{"arma", forge::familyName(Family)}};
+	SetMenuTab(EForgeMenuTab::None);
+	CheckFirstWeapon();  // Por si ya la llevaba puesta
+	RequestSave(forge::SaveTrigger::Craft);
+	return true;
 }
 
 // ---------------------------------------------------------------- Panel de pruebas
@@ -632,4 +676,12 @@ void AForgeCharacter::ForgeFabricar(const FString& Id, int32 Cantidad)
 void AForgeCharacter::ForgeHerrero()
 {
 	TalkToSmith();
+}
+
+void AForgeCharacter::ForgePrimerArma(const FString& Arma)
+{
+	if (!UiChooseFirstWeapon(Arma.TrimStartAndEnd().ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Forge] El encargo no admite ese cambio de arma"));
+	}
 }

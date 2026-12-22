@@ -86,6 +86,7 @@ void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
 	Combo.setMoveset(&Moveset);
 	LastHitKind = -1;
 	SwordPivot->SetVisibility(Family == forge::WeaponFamily::Sword, true);
+	RefreshGauntletVisual();
 	RefreshWeaponStats();
 }
 
@@ -197,6 +198,51 @@ void AForgeCharacter::AttachSwordVisual()
 	// Ajuste fino configurable (ForgeEspadaPose) encima de la postura calculada.
 	const FQuat Final = Rotation * SwordRotation.Quaternion();
 	SwordPivot->SetRelativeTransform(FTransform(Final, Location + Rotation.RotateVector(SwordOffset)));
+}
+
+void AForgeCharacter::RefreshGauntletVisual()
+{
+	// Los guanteletes son un arma (GDD 3.1): solo se ven con ellos en uso; sin ninguno puesto, manos desnudas.
+	const forge::GearItem* Item = Gear.find(Equipped[forge::GearSlot::Gauntlets]);
+	const bool bShow = Item && ActiveFamily == forge::WeaponFamily::Gauntlets;
+	if (bShow && !GauntletVisual.IsBuilt())
+	{
+		forge::GauntletStyle Style;
+		Style.clearance = GauntletClearance;
+		Style.fingerRadius = GauntletFingerRadius;
+		Style.handHeight = GauntletHandHeight;
+		Style.wristWidth = GauntletWristWidth;
+		Style.wristHeight = GauntletWristHeight;
+		Style.cuffLength = GauntletCuffLength;
+		Style.cuffFlare = GauntletCuffFlare;
+		GauntletVisual.Build(GetMesh(), Style);
+	}
+	GauntletVisual.SetVisible(bShow);
+	if (!bShow)
+	{
+		return;
+	}
+	FLinearColor Metal(0.72f, 0.38f, 0.14f), Trim(0.86f, 0.56f, 0.26f);
+	float Roughness = 0.38f;
+	auto ReadColor = [](const FString& Text, FLinearColor& Out)
+	{
+		TArray<FString> Parts;
+		if (Text.ParseIntoArray(Parts, TEXT(",")) == 3)
+		{
+			Out = FLinearColor(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
+		}
+	};
+	for (const FString& Look : GauntletLooks)
+	{
+		TArray<FString> Parts;
+		if (Look.ParseIntoArray(Parts, TEXT("|")) == 4 && Parts[0] == UTF8_TO_TCHAR(Item->def.c_str()))
+		{
+			ReadColor(Parts[1], Metal);
+			ReadColor(Parts[2], Trim);
+			Roughness = FCString::Atof(*Parts[3]);
+		}
+	}
+	GauntletVisual.Paint(Metal, Trim, Roughness);
 }
 
 // ---------------------------------------------------------------- Entrada
@@ -838,4 +884,19 @@ void AForgeCharacter::ForgeUsar(int32 Ranura)
 			ChannelSlot = -1;  // Sin tecla que soltar: la Ráfaga de consola llega al remate
 		}
 	}
+}
+
+void AForgeCharacter::ForgeGuantelete(const FString& Medida, float Valor)
+{
+	const TPair<const TCHAR*, float*> Sizes[] = {{TEXT("holgura"), &GauntletClearance}, {TEXT("dedos"), &GauntletFingerRadius}, {TEXT("dorso"), &GauntletHandHeight},
+		{TEXT("ancho"), &GauntletWristWidth}, {TEXT("alto"), &GauntletWristHeight}, {TEXT("largo"), &GauntletCuffLength}, {TEXT("vuelo"), &GauntletCuffFlare}};
+	for (const TPair<const TCHAR*, float*>& Size : Sizes)
+	{
+		if (Medida.ToLower() == Size.Key)
+		{
+			*Size.Value = FMath::Clamp(Valor, 0.f, 40.f);
+			GauntletVisual.Clear();
+		}
+	}
+	RefreshGauntletVisual();
 }
