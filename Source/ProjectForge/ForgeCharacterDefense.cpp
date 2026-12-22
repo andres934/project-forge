@@ -272,6 +272,10 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		if (const IForgeCombatant* Attacker = Cast<IForgeCombatant>(From))
 		{
 			Event.tags.push_back({"atacante", TCHAR_TO_UTF8(*Attacker->GetCombatantName())});
+			if (!Attacker->GetAttackLabel().IsEmpty())
+			{
+				Event.tags.push_back({"tecnica", TCHAR_TO_UTF8(*Attacker->GetAttackLabel())});
+			}
 		}
 		Event.tags.push_back({"ataque", Attack.unblockable ? "imparable" : "normal"});
 		Event.values.push_back({"dano", Attack.damage});

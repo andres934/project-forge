@@ -26,7 +26,7 @@ const FColor WarningColor(255, 170, 60);
 
 // Versión de la configuración de balance: cambia cuando cambian curvas o tasas (sirve para las métricas, 14.5).
 const char* kConfigVersion = "curva-lineal-0.015-dic20";
-const char* kGameVersion = "hito13";
+const char* kGameVersion = "hito14";
 
 FString Utf8(const std::string& Text)
 {

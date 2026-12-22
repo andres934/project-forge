@@ -25,7 +25,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
-	void AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter = false);
+	void AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter = false, bool bWeakPoint = false);
 	void AddFloatingText(const FVector& WorldLocation, const FString& Text, const FLinearColor& Color, float Scale);
 
 private:
@@ -39,6 +39,7 @@ private:
 	};
 
 	void DrawBar(float X, float Y, float Width, float Fraction, const FLinearColor& Color, const FString& Label);
+	void DrawBossBar(const AForgeCharacter* Hero);
 	void DrawTargetInfo(const AForgeCharacter* Hero);
 	void DrawDamageNumbers();
 	void DrawEnemyWarnings();
@@ -57,6 +58,7 @@ private:
 	static FLinearColor DifficultyColor(const AForgeCharacter* Hero, int32 EnemyLevel);
 
 	TArray<FDamageNumber> DamageNumbers;
+	bool bBossBar = false;  // La barra del jefe ocupa la parte de arriba
 	// Menú lateral y barra de habilidades (Slate, ForgeMenu.cpp), encima del lienzo del HUD.
 	TSharedPtr<SWidget> UiRoot;
 };

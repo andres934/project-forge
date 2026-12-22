@@ -39,6 +39,7 @@ class AForgeInteractable;
 class AForgeResourceNode;
 class AForgeStation;
 class AForgeCounter;
+class AForgeBoss;
 class AForgeDungeon;
 class AForgeRift;
 class USceneComponent;
@@ -196,7 +197,11 @@ public:
 	void ReachBossDoor();
 	void ReturnToDungeonEntry();  // Red de seguridad si se sale del suelo
 	// Trampa: sin bloqueo ni XP; la esquiva la evita.
-	void ReceiveTrapHit(double HealthShare, const FVector& From);
+	void ReceiveTrapHit(double HealthShare, const FVector& From, const TCHAR* Label = TEXT("puas"), bool bStagger = true);
+	// ---- Jefe (hito 14) ----
+	void OnBossPhase(const AForgeBoss* Boss, int32 Phase);  // Fase 1: empieza el combate
+	void OnBossDefeated(const AForgeBoss* Boss);
+	void AddCameraShake(float Strength) { ShakeStrength = FMath::Max(ShakeStrength, Strength * CameraShakeScale); }
 
 	// ---- Armas y habilidades (hito 6, GDD 1.2.4 y 1.6) ----
 	forge::WeaponFamily GetActiveFamily() const { return ActiveFamily; }
@@ -242,6 +247,8 @@ public:
 	UFUNCTION(Exec) void ForgeMazmorra(int32 Dentro);
 	UFUNCTION(Exec) void ForgeVerHitboxes(int32 Activo);  // Dibuja las hitboxes del arma durante los golpes
 	UFUNCTION(Exec) void ForgeJefe();                          // A la puerta del jefe, con todo lo anterior limpio
+	UFUNCTION(Exec) void ForgeFase(int32 Fase);                 // Deja al jefe con la vida de esa fase (1, 2 o 3)
+	UFUNCTION(Exec) void ForgeAtaqueJefe(const FString& Letra);  // Su próximo ataque: Z, E, I, S, M o D
 	UFUNCTION(Exec) void ForgeSemilla(const FString& Semilla);  // Semilla de la próxima mazmorra
 	UFUNCTION(Exec) void ForgeGrieta();                         // La grieta se abre ya
 	UFUNCTION(Exec) void ForgeLimpiar();                        // Limpia la sala en la que estás
@@ -472,7 +479,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardGearChance = 0.45f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardWeaponChance = 0.20f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardPlanChance = 0.06f;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") float RewardCoreChance = 0.35f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Mazmorra") bool bClimbInDungeon = false;  // Trepar un muro dejaría a los enemigos sin poder alcanzarte
 
 	// Guardado (hito 7, GDD 14.4 y 14.5): Saved/Partidas/<ranura>.partida, con copias rotativas.
@@ -530,6 +536,7 @@ private:
 	void UpdateAttack(float DeltaSeconds);
 	void CancelAttack();
 	AActor* FaceAttackTarget();
+	double DistanceTo2D(const AActor* Target) const;
 	float StopDistanceFor(double Reach) const;
 	void SetDashBraking(bool bDash);
 	AActor* FindGapCloseTarget(double Range) const;
@@ -882,6 +889,7 @@ private:
 	float BossDoorYaw = 0.f;
 	forge::DungeonRun DungeonState;
 	forge::DungeonRewardConfig DungeonRewards;
+	double BossStartTime = 0.0;  // Tiempo de sesión en el que empezó el combate con el jefe
 	TWeakObjectPtr<AForgeDungeon> DungeonActor;
 	forge::RespawnPlace PendingRespawn = forge::RespawnPlace::SafePoint;
 	float DeathTimeLeft = 0.f;

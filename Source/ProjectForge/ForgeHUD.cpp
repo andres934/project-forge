@@ -2,6 +2,7 @@
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "ForgeBoss.h"
 #include "ForgeCharacter.h"
 #include "EngineUtils.h"
 #include "ForgeCombatant.h"
@@ -138,6 +139,7 @@ void AForgeHUD::DrawHUD()
 
 	DrawAbilityBar(Hero);
 	DrawDifficultyIcons(Hero);
+	DrawBossBar(Hero);
 	DrawTargetInfo(Hero);
 	DrawEnemyWarnings();
 	DrawDungeon(Hero);
@@ -228,6 +230,10 @@ void AForgeHUD::DrawEnemyWarnings()
 				DrawText(State, FLinearColor(0.7f, 0.9f, 1.f), Screen.X - 40.f, Screen.Y - 34.f, GEngine->GetSmallFont());
 			}
 		}
+		if (Enemy->IsBoss())
+		{
+			continue;  // Sus avisos salen bajo su barra, siempre a la vista aunque llene la pantalla
+		}
 		if (Enemy->IsAlerting())
 		{
 			DrawText(TEXT("!"), FLinearColor(0.f, 0.f, 0.f, 0.85f), Screen.X - 4.f, Screen.Y + 2.f, GEngine->GetMediumFont(), 2.2f);
@@ -283,7 +289,7 @@ void AForgeHUD::DrawDifficultyIcons(const AForgeCharacter* Hero)
 	for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
 	{
 		const AForgeEnemy* Enemy = *It;
-		if (!Enemy->IsAlive() || Enemy->IsHidden() || Enemy->IsDormant() || Enemy == Hero->GetLockedTarget())
+		if (!Enemy->IsAlive() || Enemy->IsHidden() || Enemy->IsDormant() || Enemy->IsBoss() || Enemy == Hero->GetLockedTarget())
 		{
 			continue;
 		}
@@ -314,7 +320,7 @@ void AForgeHUD::DrawDifficultyIcons(const AForgeCharacter* Hero)
 void AForgeHUD::DrawProgressNotices(const AForgeCharacter* Hero)
 {
 	// Subidas de nivel (hito 7): arriba en el centro, la más nueva abajo; se desvanecen al final.
-	float Y = Canvas->ClipY * 0.12f;
+	float Y = Canvas->ClipY * (bBossBar ? 0.2f : 0.12f);
 	for (const AForgeCharacter::FLevelBanner& Banner : Hero->GetLevelBanners())
 	{
 		FLinearColor Color(1.f, 0.85f, 0.25f, FMath::Clamp(Banner.TimeLeft / 0.6f, 0.f, 1.f));
@@ -572,11 +578,11 @@ void AForgeHUD::DrawDeathScreen(const AForgeCharacter* Hero)
 		FLinearColor(0.7f, 0.7f, 0.7f), Y, 1.f);
 }
 
-void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter)
+void AForgeHUD::AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter, bool bWeakPoint)
 {
 	FDamageNumber Number;
 	Number.Location = WorldLocation + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 0.f);
-	Number.Text = FString::Printf(TEXT("%.0f%s"), Damage, bFinisher ? TEXT("  REMATE") : (bCounter ? TEXT("  CONTRA") : (bCritical ? TEXT("!") : TEXT(""))));
+	Number.Text = FString::Printf(TEXT("%.0f%s"), Damage, bFinisher ? TEXT("  REMATE") : (bWeakPoint ? TEXT("  NUCLEO") : bCounter ? TEXT("  CONTRA") : (bCritical ? TEXT("!") : TEXT(""))));
 	// Colores saturados con sombra para destacar sobre el entorno gris.
 	Number.Color = bFinisher ? FLinearColor(1.f, 0.15f, 0.05f) : (bCritical ? FLinearColor(1.f, 0.55f, 0.f) : FLinearColor(1.f, 0.95f, 0.35f));
 	Number.Scale = bFinisher ? 2.8f : (bCritical ? 2.2f : 1.7f);
@@ -616,6 +622,77 @@ void AForgeHUD::DrawDamageNumbers()
 	}
 }
 
+void AForgeHUD::DrawBossBar(const AForgeCharacter* Hero)
+{
+	// Barra grande arriba (2.7, 13.2): icono propio, nombre, nivel, vida con las marcas de cambio de fase, ruptura y,
+	// debajo, qué hacer ante el ataque que prepara.
+	bBossBar = false;
+	const AForgeBoss* Boss = nullptr;
+	for (TActorIterator<AForgeBoss> It(GetWorld()); It; ++It)
+	{
+		if (It->IsFighting())
+		{
+			Boss = *It;
+			break;
+		}
+	}
+	if (!Boss)
+	{
+		return;
+	}
+	bBossBar = true;
+	const forge::BossBrain& Brain = Boss->GetBrain();
+	const float W = FMath::Clamp(Canvas->ClipX * 0.4f, 320.f, 720.f);
+	const float X = (Canvas->ClipX - W) * 0.5f + 24.f;
+	const float Y = 46.f;
+
+	// Icono: tres zarpazos de anomalía.
+	const float IX = X - 52.f, IY = Y - 20.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), IX, IY, 44.f, 44.f);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		DrawLine(IX + 16.f + i * 10.f, IY + 7.f, IX + 7.f + i * 10.f, IY + 37.f, FLinearColor(0.72f, 0.3f, 1.f), 4.f);
+	}
+
+	const TCHAR* Names[] = {TEXT("I. Acecho"), TEXT("II. Grieta"), TEXT("III. Desgarro")};
+	DrawText(FString::Printf(TEXT("%s   Nv %d"), *Boss->GetCombatantName(), Boss->GetLevel()), DifficultyColor(Hero, Boss->GetLevel()), X, Y - 20.f, GEngine->GetSmallFont(), 1.2f);
+	const FString Phase = Names[FMath::Clamp(Brain.phase(), 1, 3) - 1];
+	float TW = 0.f, TH = 0.f;
+	GetTextSize(Phase, TW, TH, GEngine->GetSmallFont(), 1.2f);
+	DrawText(Phase, FLinearColor(0.8f, 0.6f, 1.f), X + W - TW, Y - 20.f, GEngine->GetSmallFont(), 1.2f);
+
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 2.f, Y - 2.f, W + 4.f, 28.f);
+	DrawRect(Boss->CanBeHurt() ? FLinearColor(0.75f, 0.08f, 0.12f) : FLinearColor(0.45f, 0.42f, 0.5f), X, Y, W * static_cast<float>(Brain.health() / FMath::Max(1.0, Brain.maxHealth())), 14.f);
+	for (std::size_t i = 1; i < Brain.config().phases.size(); ++i)
+	{
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.85f), X + W * static_cast<float>(Brain.config().phases[i].from) - 1.f, Y - 2.f, 2.f, 18.f);
+	}
+	const forge::BreakMeter& Break = Brain.breakMeter();
+	const FLinearColor BreakColor = Break.vulnerable() ? FLinearColor(0.4f, 0.8f, 1.f) : (Brain.breakBoosted() ? FLinearColor(1.f, 0.8f, 0.25f) : FLinearColor(0.9f, 0.9f, 0.9f));
+	DrawRect(BreakColor, X, Y + 17.f, W * static_cast<float>(Break.vulnerable() ? 1.0 : Break.fraction()), 7.f);
+	if (Brain.breakBoosted() && !Break.vulnerable())
+	{
+		DrawText(TEXT("Ruptura x2"), FLinearColor(1.f, 0.8f, 0.25f), X + W + 10.f, Y + 12.f, GEngine->GetSmallFont());
+	}
+
+	const FString Advice = Boss->GetAdvice();
+	if (Advice.IsEmpty())
+	{
+		return;
+	}
+	const bool bWarning = Boss->IsTelegraphing();
+	const FLinearColor Color = !bWarning ? ForgeSignal::Broken
+		: Boss->IsCurrentUnblockable()   ? ForgeSignal::Unblock
+		: Boss->IsCurrentFast()          ? ForgeSignal::Fast
+										 : ForgeSignal::Warn;
+	DrawCentered(Advice, Color, Y + 34.f, bWarning ? 1.4f + 0.4f * Boss->GetTelegraphFraction() : 1.4f);
+	if (bWarning)
+	{
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Canvas->ClipX * 0.5f - 82.f, Y + 68.f, 164.f, 8.f);
+		DrawRect(Color, Canvas->ClipX * 0.5f - 80.f, Y + 70.f, 160.f * Boss->GetTelegraphFraction(), 4.f);
+	}
+}
+
 void AForgeHUD::DrawTargetInfo(const AForgeCharacter* Hero)
 {
 	// Barras pequeñas de vida y ruptura del enemigo fijado o del último golpeado (13.2).
@@ -625,7 +702,7 @@ void AForgeHUD::DrawTargetInfo(const AForgeCharacter* Hero)
 		Actor = Hero->GetLastHitTarget();
 	}
 	const IForgeCombatant* Target = Cast<IForgeCombatant>(Actor);
-	if (!Target || !Target->IsAlive() || Actor->IsHidden())
+	if (!Target || !Target->IsAlive() || Actor->IsHidden() || Target->IsBoss())
 	{
 		return;
 	}
@@ -653,7 +730,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	const forge::Progression& P = Hero->GetProgression();
 	float X = Canvas->ClipX - 430.f;
 	float Y = 20.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 1090.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.7f), X - 10.f, Y - 10.f, 420.f, 1106.f);
 	auto Line = [&](const FString& Text, const FLinearColor& Color = FLinearColor::White)
 	{
 		DrawText(Text, Color, X, Y, GEngine->GetSmallFont());
@@ -766,6 +843,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeRecolectar cobre | pino... | ForgeHerramienta acero | ForgeDesgaste 40 | ForgeRecursos"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMorir | ForgeMateriales 5 | ForgeBolsaTiempo 30"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMazmorra 1/0 | ForgeJefe | ForgeLimpiar | ForgeSemilla 7 | ForgeGrieta"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeFase 2 | ForgeAtaqueJefe S (Z zarpazos, E embestida, I invocar, S suelo, M mixto, D salto)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeArma espada | ForgeAfinidad 30 | ForgeImpetu 100"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeEspada acero dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeDar cobre 10 | ForgeDar hoja_acero 1 | ForgeEquipar hoja_acero | ForgePlano hoja_anomalia"), FLinearColor(0.7f, 0.9f, 1.f));

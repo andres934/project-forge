@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "ForgeBoss.h"
 #include "ForgeCharacter.h"
 #include "ForgeDungeonLook.h"
 #include "ForgeDungeonParts.h"
@@ -22,6 +23,7 @@ UClass* EnemyClassOf(const std::string& Id)
 	if (Id == "jabali") return AForgeBoar::StaticClass();
 	if (Id == "lobo") return AForgeWolf::StaticClass();
 	if (Id == "larva") return AForgeLarva::StaticClass();
+	if (Id == "bestia") return AForgeBoss::StaticClass();
 	return nullptr;
 }
 
@@ -135,7 +137,9 @@ void AForgeDungeon::SpawnEnemies(const forge::DungeonLayout& Layout)
 			UE_LOG(LogTemp, Warning, TEXT("[Mazmorra] Enemigo desconocido: %s"), UTF8_TO_TCHAR(Spawn.enemy.c_str()));
 			continue;
 		}
-		const FTransform Where(FRotator(0.0, Spawn.yaw, 0.0), ToWorld(Spawn.x, Spawn.y, 110.0));
+		// De pie sobre el suelo aunque sea mayor que una persona (la bestia).
+		const double Up = FMath::Max(110.0, GetDefault<AForgeEnemy>(Class)->CapsuleHalfHeight + 20.0);
+		const FTransform Where(FRotator(0.0, Spawn.yaw, 0.0), ToWorld(Spawn.x, Spawn.y, Up));
 		AForgeEnemy* Enemy = GetWorld()->SpawnActorDeferred<AForgeEnemy>(Class, Where, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Enemy)
 		{

@@ -24,6 +24,17 @@ class UAnimSequence;
 class AForgeCharacter;
 class AForgeEnemyCamp;
 
+// Colores de aviso y de estado, los mismos para todos los enemigos y el jefe.
+namespace ForgeSignal
+{
+const FLinearColor Warn(1.f, 0.55f, 0.f);        // Golpe normal: naranja
+const FLinearColor Fast(1.f, 0.9f, 0.1f);        // Golpe rápido: amarillo
+const FLinearColor Unblock(1.f, 0.05f, 0.05f);   // Imparable: rojo que parpadea
+const FLinearColor Stun(0.6f, 0.3f, 0.9f);       // Tambaleo o desviado por parry
+const FLinearColor Broken(0.4f, 0.8f, 1.f);      // Ruptura: vulnerable
+const FLinearColor Dead(0.12f, 0.12f, 0.12f);
+} // namespace ForgeSignal
+
 UCLASS(Abstract, Config = Game)
 class PROJECTFORGE_API AForgeEnemy : public ACharacter, public IForgeCombatant
 {
@@ -57,12 +68,12 @@ public:
 	// Un aliado cercano ha detectado al jugador.
 	void AlertFromAlly() { if (bAIEnabled && !bDormant) Brain.alert(); }
 	// Vuelve a su puesto entero (panel de pruebas o reaparición normal).
-	void Respawn();
-	void SetAIEnabled(bool bEnabled);
+	virtual void Respawn();
+	virtual void SetAIEnabled(bool bEnabled);
 	bool HoldsToken() const;
 	// Campamentos (hito 8): el campamento decide cuándo reaparece; dormido = oculto y sin IA hasta su oleada.
 	void SetCamp(AForgeEnemyCamp* InCamp);
-	void SetDormant(bool bInDormant);
+	virtual void SetDormant(bool bInDormant);
 	bool IsDormant() const { return bDormant; }
 	// Mazmorra (hito 13): nunca reaparece por su cuenta; decide AForgeDungeon.
 	void SetManagedRespawn(bool bManaged) { bManagedRespawn = bManaged; }
@@ -200,14 +211,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString CreatureExtra;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 LarvaSegments = 4;
 
-private:
-	void BuildBrain();
+protected:
+	virtual void BuildBrain();
 	forge::EnemyPerception Perceive(const AForgeCharacter* Hero) const;
 	void Steer(const forge::EnemyCommand& Command, const AForgeCharacter* Hero, float DeltaSeconds);
 	void Face(const forge::EnemyCommand& Command, const AForgeCharacter* Hero, float DeltaSeconds);
 	void Strike(const forge::EnemyStrike& Spec, AForgeCharacter* Hero);
 	void AlertAllies();
 	void Die();
+	void UpdateToken(bool bWants, int32 Cost);  // Pide o suelta su ficha de ataque
 	void UpdateDeath(float DeltaSeconds);
 	bool IsHomeVisibleToPlayer() const;
 	void UpdateVisuals(float DeltaSeconds);
@@ -218,7 +230,7 @@ private:
 	void UpdateAnimations();
 	UAnimSequence* PickAttackAnim(char Kind, float& OutContact) const;
 	// Hito 8.
-	void ApplyBodyShape();
+	virtual void ApplyBodyShape();
 	UStaticMeshComponent* AddPart(USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Size);
 	void UpdateCreaturePose(float DeltaSeconds);
 	void ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacter* Hero);

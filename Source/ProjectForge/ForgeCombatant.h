@@ -33,6 +33,14 @@ public:
 	virtual int32 GetLevel() const = 0;
 	virtual FString GetCombatantName() const = 0;
 	virtual bool IsAlive() const { return true; }
+	// Jefe (hito 14): barra grande arriba en vez de la pequeña; a ratos no se le puede dañar y otros enseña el núcleo.
+	virtual bool IsBoss() const { return false; }
+	virtual bool CanBeHurt() const { return true; }
+	virtual bool IsWeakPointExposed() const { return false; }
+	// Lo que sobresale su cuerpo respecto a un enemigo normal: el jugador se planta y se acerca a su borde.
+	virtual float GetBulk() const { return 0.f; }
+	// Nombre del último ataque que ha soltado, para las métricas (vacío: solo se apunta si era imparable).
+	virtual FString GetAttackLabel() const { return FString(); }
 
 	// Aviso del ataque en curso, para el HUD.
 	virtual bool IsTelegraphing() const = 0;
