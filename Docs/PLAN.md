@@ -41,7 +41,8 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 9 | Recolección (GDD 1.2.3 y 4.3): tala y minería con E, golpes automáticos con golpe preciso opcional (clic), pico y hacha de bronce con desgaste y rotura (el acero, por consola hasta el hito 10), requisitos de nivel y herramienta, hallazgos raros, hitos por cantidad, árboles que caen (dañan a los enemigos) y se procesan, reaparición fuera de vista; 13 vetas al pie de las montañas y todos los pinos y robles; animaciones propias (gather_anims.py) | Hecho (compilado y comprobado en el editor: 80 pinos, 33 robles, 110–119 FPS, aprobado por Paola el 21 dic sin probarlo aún; cifras provisionales). Sin ver aún en juego: reaparición por tiempo, rotura, daño del árbol a enemigos y que un ataque corte la recolección |
 | 10 | Fabricación (GDD 1.2.4 y 4.1): horno, yunque y banco de carpintero en el pueblo con E; 27 recetas de bronce y acero (lingotes, tablones, herramientas, guanteletes, armadura, hojas y empuñaduras), rareza según la maestría, propiedades ocultas que se revelan con el uso, suplementos, golpe preciso opcional al forjar, equipo en el menú lateral (pestañas Equipo y Estación), encargo guiado del herrero hasta la primera espada, guardado en formato 2 con migración y animaciones propias (craft_anims.py) | Hecho (aprobado por Paola el 21 dic; compilado y comprobado en el editor: encargo completo por consola, 111–116 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: suplementos y ritmo real de 10–15 min |
 | 11 | Inventario y comercio (GDD 3.2, 3.4, 3.8 y bloque 9): 40 espacios con pilas de 999 y almacén sin límite en el pueblo, monedas, comerciante (compra al 50 % del valor y vende lo básico con existencias que se reponen), equipo de verdad en el botín de los enemigos, 3 conjuntos guardados que se cambian con X, poción de curación con Z (animación propia, item_anims.py), planos comprables y guardado en formato 3 con migración. La prima por escasez queda para MVP1.5 | Hecho (aprobado por Paola el 22 dic; compilado y comprobado en el editor por consola, 115 FPS en el pueblo; cifras provisionales). Sin ver aún en juego: teclas E, X y Z, botín de enemigos reales y reposición por tiempo |
-| 13–14 | Mazmorra y jefe | |
+| 13 | Mazmorra procedural (GDD 2.6, 2.8 y bloque 7): la grieta de anomalía es el acceso (E) y detrás hay una mazmorra distinta cada vez, hecha con generador y piezas propias: 6–10 salas, sellos que se abren al limpiar cada sala, encuentros por plantilla, élite, tesoro, descanso, trampas de púas, puerta del jefe, cofre final con probabilidades, plano junto al botón de salida, 3 intentos y guardado en formato 4 con la semilla | Hecho (aprobado por Paola el 22 dic; cifras provisionales; compilado y comprobado en el editor: entrada, sellos, trampas, tres muertes, guardado dentro y salida; unos 114 FPS). Sin ver aún en juego: salir manteniendo G, cofres de tesoro, vencer al guardián peleando y duración real |
+| 14 | Jefe de la mazmorra | |
 | 12 | Región completa (después del 14) | |
 | 15–16 | Arte, animación, sonido y balance final | |
 
@@ -94,6 +95,21 @@ en el PC de Paola queda como cambio local.
 - Poción de curación menor (Z): 35 % de la vida, 0,8 s, 12 s de espera; un golpe la corta sin gastarla. También la
   sueltan a veces saqueadores, lanzadores (5 %) y duelistas (10 %).
 
+## Elecciones provisionales de la mazmorra (hito 13)
+
+- La decoración (columnas, escombros, cristales) la coloca nuestro generador en vez de un grafo PCG: así se prueba con
+  miles de semillas y no hay un binario que mantener. PCG puede entrar en el hito 15 para el detalle.
+- En la arena hay un guardián provisional (rompemuros élite con larvas) hasta el jefe del hito 14.
+- Los pasos de una sala siguen sellados hasta vencer a todos. Al morir, los que quedan vuelven enteros a su puesto y
+  los vencidos no regresan; la arena sí se repite entera.
+- Una sola mazmorra de nivel 4, siempre en la misma grieta. Vuelve a abrirse a los 10 minutos jugados tras
+  completarla y a los 2 si se sale antes o se agotan los intentos, siempre con otro plano.
+- Cofre final: materiales siempre; equipo 45 %, arma 20 %, plano 6 %, núcleo 35 %. Los cofres de tesoro, materiales.
+- Trampas de púas en el 35 % de los pasillos: 2,2 s en calma, 0,9 s de aviso y 0,6 s fuera; quitan el 18 % de la vida.
+  No se bloquean, se esquivan o se saltan, y no dan experiencia.
+- Dentro no se escala: desde lo alto de un muro los enemigos no podrían alcanzarte.
+- La duración buscada es de 20 a 30 minutos; las métricas `mazmorra_*` guardan los segundos reales para ajustarla.
+
 ## Decisiones de diseño de Paola para más adelante
 
 - **Árbol de habilidades al estilo de Albion (rediseño del HUD, 17 dic).** Un círculo en el centro con un punto por cada
@@ -119,6 +135,7 @@ en el PC de Paola queda como cambio local.
 - Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
 - Recolección (hito 9): pico y hacha son cubos grises, el mineral son cubos de color sobre la roca y el tocón un cilindro (más ancho que el tronco del pino); en las rocas anchas el pico golpea al aire por encima del borde; faltan modelos, astillas, chispas y sonidos de golpe, caída y rotura.
 - Fabricación (hito 10): el martillo y la sierra son cubos, el horno es un cubo con brasas y el herrero un cilindro; la hoja de la sierra atraviesa el tablero de la mesa (CA_Serrar apunta hacia abajo); faltan modelos, fuelle, chispas, humo, sonidos y que la armadura puesta se vea en el personaje.
+- Mazmorra (hito 13): salas de cubos con materiales propios, sellos que son losas lisas, cofres de dos cubos y grieta de una esfera aplastada; faltan piezas modeladas, partículas de la grieta, humedad, sonidos y animación de abrir el cofre.
 - Comercio (hito 11): el comerciante es un cilindro, la poción no se ve en la mano al beber y faltan sonidos de monedas, compra y poción.
 - Interfaz (hito 7): iconos de disciplinas, armas, habilidades y objetos (ahora son iniciales sobre un color) y estilo final del menú lateral y la barra.
 - Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.

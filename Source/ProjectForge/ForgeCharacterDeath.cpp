@@ -1,6 +1,6 @@
 // Muerte del personaje (hito 5, GDD 2.6): bolsa recuperable con lo recogido en la salida durante 24 h de juego
-// jugado, reaparición en el último punto seguro sin perder equipo ni XP, y mazmorra de prueba con 3 intentos y
-// botón de salida. Las reglas viven en forge::Expedition (núcleo); aquí solo entrada, efectos, HUD y métricas.
+// jugado, reaparición en el último punto seguro sin perder equipo ni XP, y botón de salida de la mazmorra (el resto, en
+// ForgeCharacterDungeon.cpp). Las reglas viven en forge::Expedition (núcleo); aquí solo entrada, efectos, HUD y métricas.
 #include "ForgeCharacter.h"
 
 #include "Components/CapsuleComponent.h"
@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ForgeCombatant.h"
+#include "ForgeDungeon.h"
 #include "ForgeEnemy.h"
 #include "ForgeEnemyCamp.h"
 #include "ForgeGameMode.h"
@@ -121,6 +122,11 @@ void AForgeCharacter::UpdateDeathAndOuting(float DeltaSeconds)
 		forge::MetricEvent& Event = Metrics.add(SessionTime(), "asegurado");
 		Event.values.push_back({"materiales", static_cast<double>(Secured)});
 		RequestSave(forge::SaveTrigger::Secured);
+	}
+
+	if (DungeonState.tick(DeltaSeconds))
+	{
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("La grieta de anomalia se ha vuelto a abrir"), FLinearColor(0.75f, 0.5f, 1.f), 1.6f);
 	}
 
 	// Botón de salida de la mazmorra: mantener G para no salir por accidente.
@@ -266,8 +272,11 @@ void AForgeCharacter::Die()
 	}
 	if (bWasInDungeon)
 	{
+		// La puerta del jefe vuelve a cerrarse; a la tercera muerte la mazmorra desaparece (al reaparecer).
+		DungeonState.playerDied();
 		if (Report.expelled)
 		{
+			DungeonState.leave();
 			DeathSummary.Add(FString::Printf(TEXT("Tercera muerte: sales de la mazmorra y desaparece. Pierdes %d materiales de dentro."), Report.dungeonLootLost));
 		}
 		else
@@ -310,10 +319,20 @@ void AForgeCharacter::Respawn()
 	if (PendingRespawn == forge::RespawnPlace::DungeonEntry)
 	{
 		Where = DungeonEntry;
+		Facing = FRotator(0.f, DungeonEntryYaw, 0.f);
 	}
 	else if (PendingRespawn == forge::RespawnPlace::BossDoor)
 	{
 		Where = BossDoor;
+		Facing = FRotator(0.f, BossDoorYaw, 0.f);
+	}
+	if (!Expedition.inDungeon())
+	{
+		RemoveDungeon();
+	}
+	else if (AForgeDungeon* Place = DungeonActor.Get())
+	{
+		Place->ResetEnemies();  // Los que quedan vuelven a su puesto enteros; el jefe, con toda su vida
 	}
 	SetActorLocationAndRotation(Where, Facing, false, nullptr, ETeleportType::TeleportPhysics);
 	if (Controller)
@@ -338,7 +357,7 @@ void AForgeCharacter::Respawn()
 	Metrics.add(SessionTime(), "reaparicion");
 }
 
-// ---------------------------------------------------------------- Mazmorra de prueba
+// ---------------------------------------------------------------- Botón de salida de la mazmorra
 
 void AForgeCharacter::ExitPressed()
 {
@@ -350,25 +369,6 @@ void AForgeCharacter::ExitReleased()
 {
 	bExitHeld = false;
 	ExitHeldTime = 0.f;
-}
-
-void AForgeCharacter::ExitDungeon()
-{
-	const forge::DungeonExitReport Report = Expedition.exitDungeon();
-	if (Report.bagLostWithDungeon > 0)
-	{
-		DestroyBag();
-	}
-	FString Text = FString::Printf(TEXT("Sales de la mazmorra: %d materiales asegurados"), Report.securedLoot);
-	if (Report.bagLostWithDungeon > 0)
-	{
-		Text += FString::Printf(TEXT(" (tu bolsa de dentro, %d, desaparece con ella)"), Report.bagLostWithDungeon);
-	}
-	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Text, SafeColor, 1.5f);
-	forge::MetricEvent& Event = Metrics.add(SessionTime(), "mazmorra_salida");
-	Event.values.push_back({"asegurado", static_cast<double>(Report.securedLoot)});
-	Event.values.push_back({"bolsa_perdida", static_cast<double>(Report.bagLostWithDungeon)});
-	RequestSave(forge::SaveTrigger::DungeonExit);
 }
 
 // ---------------------------------------------------------------- Panel de pruebas
@@ -393,34 +393,6 @@ void AForgeCharacter::ForgeBolsaTiempo(float Segundos)
 	Expedition.setBagTimeLeft(FMath::Max(0.f, Segundos));
 }
 
-void AForgeCharacter::ForgeMazmorra(int32 Dentro)
-{
-	if (Dentro != 0 && !Expedition.inDungeon())
-	{
-		// Mazmorra de prueba: la entrada es donde estás al escribir la orden (la mazmorra real llega en el hito 13).
-		Expedition.enterDungeon();
-		DungeonEntry = GetActorLocation();
-		BossDoor = DungeonEntry;
-		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Mazmorra de prueba: entrada fijada aqui"), SafeColor, 1.5f);
-		Metrics.add(SessionTime(), "mazmorra_entrada");
-		RequestSave(forge::SaveTrigger::DungeonEnter);
-	}
-	else if (Dentro == 0 && Expedition.inDungeon())
-	{
-		ExitDungeon();
-	}
-}
-
-void AForgeCharacter::ForgeJefe()
-{
-	if (Expedition.inDungeon())
-	{
-		Expedition.reachBossDoor();
-		BossDoor = GetActorLocation();
-		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Puerta del jefe fijada aqui"), SafeColor, 1.5f);
-	}
-}
-
 void AForgeCharacter::ForgeReaparecer()
 {
 	// Las zonas reponen a los suyos (las de oleadas vuelven a dormir); los enemigos sueltos, cada uno.
@@ -430,7 +402,7 @@ void AForgeCharacter::ForgeReaparecer()
 	}
 	for (TActorIterator<AForgeEnemy> It(GetWorld()); It; ++It)
 	{
-		if (!It->GetOwner() || !Cast<AForgeEnemyCamp>(It->GetOwner()))
+		if (!It->HasManagedRespawn() && (!It->GetOwner() || !Cast<AForgeEnemyCamp>(It->GetOwner())))
 		{
 			It->Respawn();
 		}

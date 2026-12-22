@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace forge {
@@ -399,6 +400,20 @@ std::string serializeSave(const SaveData& save) {
     w.putBool("mazmorra.dentro", e.inDungeon);
     w.putBool("mazmorra.jefe", e.bossDoor);
     w.putInt("mazmorra.intentos", e.attemptsLeft);
+    const DungeonRunState& run = save.dungeon;
+    w.putBool("mazmorra.abierta", run.active);
+    // En hexadecimal: usa los 64 bits y no cabe en un entero con signo.
+    char seed[24];
+    std::snprintf(seed, sizeof(seed), "%llx", static_cast<unsigned long long>(run.seed));
+    w.put("mazmorra.semilla", std::string(seed));
+    w.putInt("mazmorra.nivel", run.level);
+    w.putBool("mazmorra.completada", run.completed);
+    w.put("mazmorra.tiempo", run.elapsed);
+    w.put("mazmorra.cerrada", run.closedLeft);
+    w.putInt("mazmorra.completadas", run.completedTotal);
+    for (int room : run.visited) w.putBool("mazmorra.vista." + num(static_cast<std::int64_t>(room)), true);
+    for (int room : run.cleared) w.putBool("mazmorra.limpia." + num(static_cast<std::int64_t>(room)), true);
+    for (int room : run.chests) w.putBool("mazmorra.cofre." + num(static_cast<std::int64_t>(room)), true);
     if (e.bag) {
         w.putBool("bolsa", true);
         w.putPoint("bolsa.", e.bag->location);
@@ -584,6 +599,16 @@ LoadResult parseSave(const std::string& text) {
         else if (key == "mazmorra.dentro") d.expedition.inDungeon = value == "1";
         else if (key == "mazmorra.jefe") d.expedition.bossDoor = value == "1";
         else if (key == "mazmorra.intentos") toCount(key, value, d.expedition.attemptsLeft);
+        else if (key == "mazmorra.abierta") d.dungeon.active = value == "1";
+        else if (key == "mazmorra.semilla") d.dungeon.seed = std::strtoull(value.c_str(), nullptr, 16);
+        else if (key == "mazmorra.nivel") toCount(key, value, d.dungeon.level);
+        else if (key == "mazmorra.completada") d.dungeon.completed = value == "1";
+        else if (key == "mazmorra.tiempo") toDouble(key, value, d.dungeon.elapsed);
+        else if (key == "mazmorra.cerrada") toDouble(key, value, d.dungeon.closedLeft);
+        else if (key == "mazmorra.completadas") toCount(key, value, d.dungeon.completedTotal);
+        else if (startsWith(key, "mazmorra.vista.", rest)) { int n = 0; if (toCount(key, rest, n)) d.dungeon.visited.insert(n); }
+        else if (startsWith(key, "mazmorra.limpia.", rest)) { int n = 0; if (toCount(key, rest, n)) d.dungeon.cleared.insert(n); }
+        else if (startsWith(key, "mazmorra.cofre.", rest)) { int n = 0; if (toCount(key, rest, n)) d.dungeon.chests.insert(n); }
         else if (key == "bolsa") hasBag = value == "1";
         else if (key == "bolsa.tiempo") toDouble(key, value, bag.timeLeft);
         else if (key == "bolsa.en_mazmorra") bag.inDungeon = value == "1";

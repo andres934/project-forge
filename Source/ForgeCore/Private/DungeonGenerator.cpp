@@ -128,11 +128,12 @@ Dungeon buildOnce(std::uint64_t seed, int attempt, const DungeonConfig& cfg) {
     const int beforeBoss = d.rooms[boss].neighbours.front();
     if (beforeBoss != 0) d.rooms[beforeBoss].type = RoomType::Rest;
 
-    // Callejones sin salida = tesoro; el resto, combate; un élite si hay sitio.
+    // Callejones sin salida = tesoro, salvo los que salen de la entrada: ahí se cogería sin pelear y habría que
+    // limitarse a entrar y salir. El resto, combate; un élite si hay sitio.
     std::vector<int> combatRooms;
     for (Room& room : d.rooms) {
         if (room.type != RoomType::Combat) continue;
-        if (room.neighbours.size() == 1) {
+        if (room.neighbours.size() == 1 && room.neighbours.front() != 0) {
             room.type = RoomType::Treasure;
         } else {
             combatRooms.push_back(room.id);

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "forge/Death.h"
+#include "forge/DungeonRun.h"
 #include "forge/Progression.h"
 #include "forge/SmithQuest.h"
 #include "forge/Trade.h"
@@ -19,7 +20,7 @@
 namespace forge {
 
 // Sube cada vez que cambia la forma del archivo; migrateSave() lleva los antiguos al formato nuevo.
-constexpr int kSaveFormatVersion = 3;
+constexpr int kSaveFormatVersion = 4;
 
 struct SavedPose {
     bool valid = false;
@@ -65,6 +66,8 @@ struct SaveData {
 
     // Salida en curso: materiales, bolsa recuperable y mazmorra.
     ExpeditionState expedition;
+    // Mazmorra en curso (semilla y salas limpias, hito 13) o lo que falta para que se abra la grieta.
+    DungeonRunState dungeon;
     // Dónde estaba el personaje (caído: donde va a reaparecer).
     SavedPose pose;
 

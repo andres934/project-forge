@@ -61,9 +61,12 @@ public:
 	void SetAIEnabled(bool bEnabled);
 	bool HoldsToken() const;
 	// Campamentos (hito 8): el campamento decide cuándo reaparece; dormido = oculto y sin IA hasta su oleada.
-	void SetCamp(AForgeEnemyCamp* InCamp) { Camp = InCamp; }
+	void SetCamp(AForgeEnemyCamp* InCamp);
 	void SetDormant(bool bInDormant);
 	bool IsDormant() const { return bDormant; }
+	// Mazmorra (hito 13): nunca reaparece por su cuenta; decide AForgeDungeon.
+	void SetManagedRespawn(bool bManaged) { bManagedRespawn = bManaged; }
+	bool HasManagedRespawn() const { return bManagedRespawn; }
 	bool IsElite() const { return bElite; }
 	bool IsWarlord() const { return Brain.config().warlord; }
 	bool IsFauna() const { return Brain.config().temperament != forge::Temperament::Aggressive; }
@@ -267,6 +270,7 @@ private:
 
 	TWeakObjectPtr<AForgeEnemyCamp> Camp;
 	bool bDormant = false;
+	bool bManagedRespawn = false;
 	float ProjectileHideLeft = 0.f;  // Tras lanzar, la jabalina de la mano no se ve un momento
 
 	forge::EnemyBrain Brain;

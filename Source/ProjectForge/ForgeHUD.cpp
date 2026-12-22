@@ -5,6 +5,7 @@
 #include "ForgeCharacter.h"
 #include "EngineUtils.h"
 #include "ForgeCombatant.h"
+#include "ForgeDungeon.h"
 #include "ForgeEnemy.h"
 #include "ForgeEnemyCamp.h"
 #include "ForgeGameMode.h"
@@ -466,11 +467,75 @@ void AForgeHUD::DrawDungeon(const AForgeCharacter* Hero)
 	{
 		return;
 	}
-	// Minimapa provisional (hito 13) con el botón de salida siempre visible al lado (2.6, 13.1).
+	// Plano de lo recorrido con el botón de salida siempre visible al lado (2.6, 13.1).
 	const float X = 20.f, Y = 20.f, Size = 150.f;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X, Y, Size, Size);
-	DrawText(TEXT("Mazmorra (prueba)"), FLinearColor(0.8f, 0.8f, 0.8f), X + 8.f, Y + 6.f, GEngine->GetSmallFont());
-	DrawRect(FLinearColor(1.f, 0.85f, 0.2f), X + Size * 0.5f - 3.f, Y + Size * 0.5f - 3.f, 6.f, 6.f);
+	const forge::DungeonRun& Run = Hero->GetDungeonRun();
+	const forge::DungeonLayout& Layout = Run.dungeon().layout;
+	DrawText(FString::Printf(TEXT("Anomalia nivel %d"), Run.level()), FLinearColor(0.8f, 0.8f, 0.8f), X + 8.f, Y + 6.f, GEngine->GetSmallFont());
+	if (const AForgeDungeon* Place = Hero->GetDungeonActor(); Place && !Layout.rooms.empty())
+	{
+		// Las salas pisadas, con su color, y en gris las que se sabe que están al otro lado de un pasillo.
+		TSet<int32> Known;
+		for (const forge::PlacedPassage& Passage : Layout.passages)
+		{
+			if (Run.visited(Passage.from) || Run.visited(Passage.to))
+			{
+				Known.Add(Passage.from);
+				Known.Add(Passage.to);
+			}
+		}
+		FBox2D Box(ForceInit);
+		for (const forge::PlacedRoom& Room : Layout.rooms)
+		{
+			if (Known.Contains(Room.id))
+			{
+				Box += FVector2D(Room.x - Room.width * 0.5, Room.y - Room.depth * 0.5);
+				Box += FVector2D(Room.x + Room.width * 0.5, Room.y + Room.depth * 0.5);
+			}
+		}
+		const FVector2D Extent = Box.GetSize();
+		const float Scale = static_cast<float>(FMath::Min(0.012, (Size - 40.0) / FMath::Max3(1.0, Extent.X, Extent.Y)));
+		const FVector2D Middle = Box.GetCenter();
+		auto Mark = [&](double WX, double WY, double SX, double SY, const FLinearColor& Color)
+		{
+			const float W = static_cast<float>(SX) * Scale, H = static_cast<float>(SY) * Scale;
+			DrawRect(Color, X + Size * 0.5f + static_cast<float>(WX - Middle.X) * Scale - W * 0.5f,
+				Y + 10.f + Size * 0.5f + static_cast<float>(WY - Middle.Y) * Scale - H * 0.5f, W, H);
+		};
+		for (int32 i = 0; i < static_cast<int32>(Layout.passages.size()); ++i)
+		{
+			const forge::PlacedPassage& Passage = Layout.passages[i];
+			if (Run.visited(Passage.from) || Run.visited(Passage.to))
+			{
+				const bool bAlongX = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Passage.yaw))) > 0.5;
+				const FLinearColor Color = Run.passageOpen(i) ? FLinearColor(0.6f, 0.6f, 0.65f) : FLinearColor(0.55f, 0.25f, 0.9f);
+				Mark(Passage.x, Passage.y, bAlongX ? Passage.length : Passage.width, bAlongX ? Passage.width : Passage.length, Color);
+			}
+		}
+		for (const forge::PlacedRoom& Room : Layout.rooms)
+		{
+			if (!Known.Contains(Room.id))
+			{
+				continue;
+			}
+			FLinearColor Color(0.25f, 0.25f, 0.28f);
+			if (Run.visited(Room.id))
+			{
+				Color = Room.type == forge::RoomType::Boss ? FLinearColor(0.8f, 0.2f, 0.25f)
+					: Room.type == forge::RoomType::Treasure ? FLinearColor(0.85f, 0.7f, 0.25f)
+					: Room.type == forge::RoomType::Rest     ? FLinearColor(0.3f, 0.7f, 0.5f)
+															 : FLinearColor(0.6f, 0.6f, 0.65f);
+				if (!Run.cleared(Room.id))
+				{
+					Color = FLinearColor(0.9f, 0.45f, 0.15f);
+				}
+			}
+			Mark(Room.x, Room.y, Room.width, Room.depth, Color);
+		}
+		const FVector At = Hero->GetActorLocation() - Place->GetActorLocation();
+		Mark(At.X, At.Y, 5.0 / Scale, 5.0 / Scale, FLinearColor::White);
+	}
 
 	const float BX = X + Size + 10.f;
 	const float Hold = Hero->GetExitHoldFraction();
@@ -700,7 +765,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeIrA rompemuros | lanzadores | campamento | duelistas | jabalies | lobos | ciervos | larvas | fuera"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeRecolectar cobre | pino... | ForgeHerramienta acero | ForgeDesgaste 40 | ForgeRecursos"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeMorir | ForgeMateriales 5 | ForgeBolsaTiempo 30"), FLinearColor(0.7f, 0.9f, 1.f));
-	Line(TEXT("ForgeMazmorra 1/0 (entrada aqui) | ForgeJefe"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeMazmorra 1/0 | ForgeJefe | ForgeLimpiar | ForgeSemilla 7 | ForgeGrieta"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeArma espada | ForgeAfinidad 30 | ForgeImpetu 100"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeEspada acero dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeDar cobre 10 | ForgeDar hoja_acero 1 | ForgeEquipar hoja_acero | ForgePlano hoja_anomalia"), FLinearColor(0.7f, 0.9f, 1.f));

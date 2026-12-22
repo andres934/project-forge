@@ -26,7 +26,7 @@ const FColor WarningColor(255, 170, 60);
 
 // Versión de la configuración de balance: cambia cuando cambian curvas o tasas (sirve para las métricas, 14.5).
 const char* kConfigVersion = "curva-lineal-0.015-dic20";
-const char* kGameVersion = "hito11";
+const char* kGameVersion = "hito13";
 
 FString Utf8(const std::string& Text)
 {
@@ -243,6 +243,7 @@ forge::SaveData AForgeCharacter::CaptureSave() const
 	Data.presets = Presets;
 
 	Data.expedition = Expedition.snapshot();
+	Data.dungeon = DungeonState.state();
 
 	// Caído, se guarda donde va a reaparecer: cargar no deshace la muerte (14.4).
 	FVector Where = GetActorLocation();
@@ -296,13 +297,29 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 
 	Expedition.restore(Data.expedition);
 	DestroyBag();
-	if (Expedition.bag() && !Expedition.bag()->inDungeon)
+	// Mazmorra en curso (7.5): la misma semilla la vuelve a levantar igual, con sus salas limpias y sus intentos.
+	RemoveDungeon();
+	DungeonState.restore(Data.dungeon);
+	if (Expedition.inDungeon() && DungeonState.active())
+	{
+		RaiseDungeon();
+	}
+	else if (DungeonState.active())
+	{
+		DungeonState.leave();
+	}
+	const bool bInside = DungeonActor.IsValid();
+	if (Expedition.bag() && (bInside || !Expedition.bag()->inDungeon))
 	{
 		const forge::WorldPoint& P = Expedition.bag()->location;
 		SpawnBag(FVector(P.x, P.y, P.z));
 	}
-	// La mazmorra de prueba no sobrevive a cerrar el juego: salir dentro cuenta como el botón de salida
-	// (se asegura lo conseguido y la bolsa de dentro desaparece). PROVISIONAL hasta la mazmorra real (hito 13).
+	if (bInside)
+	{
+		RestoreDungeonPose(Data);
+		return;
+	}
+	// Partida anterior al hito 13 guardada en la mazmorra de prueba: cuenta como el botón de salida.
 	if (Expedition.inDungeon())
 	{
 		ExitDungeon();
@@ -337,6 +354,9 @@ void AForgeCharacter::ResetToNewCharacter()
 	Abilities = forge::AbilityBook(Abilities.config());
 	Expedition = forge::Expedition(Expedition.config());
 	DestroyBag();
+	RemoveDungeon();
+	SetupDungeon();
+	EnsureDungeonSeed();
 	InterruptGather();
 	GatherTools = forge::ToolBelt::starting();
 	GatherTotals.clear();
@@ -456,6 +476,7 @@ void AForgeCharacter::ForgeRanura(const FString& Nombre)
 	SaveSlot = Wanted;
 	ResetToNewCharacter();
 	const bool bLoaded = LoadGame();
+	EnsureDungeonSeed();
 	RefreshAfterProgressChange(!bLoaded);
 	EquipFamily(SavedWeaponFamily.ToLower().StartsWith(TEXT("esp")) ? forge::WeaponFamily::Sword : forge::WeaponFamily::Gauntlets);
 }
