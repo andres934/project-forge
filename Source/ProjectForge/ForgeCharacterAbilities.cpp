@@ -12,6 +12,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "ForgeFeel.h"
 #include "ForgeHandPose.h"
 #include "ForgeProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -486,6 +487,12 @@ bool AForgeCharacter::TryCastAbility(const forge::AbilityDef& Def, bool bUltimat
 	Event.tags.push_back({"tipo", forge::abilityKindName(Def.kind)});
 	Event.values.push_back({"rango", static_cast<double>(Rank)});
 
+	FeelChargeDone = 0.f;
+	if (bUltimate && FeelsFists())
+	{
+		AuraPulse = 1.6f;
+		AForgeFeel::Sound(this, "definitiva", GetActorLocation());
+	}
 	ExecuteAbility(Def, Rank);
 	if (bUltimate && bUltimateInvulnerable)
 	{
@@ -536,6 +543,7 @@ void AForgeCharacter::StartStance(const forge::AbilityDef& Def, int32 Rank)
 	StanceCounter = forge::rankedAction(Def.counterStrike, Rank, Abilities.config());
 	StanceAbility = &Def;
 	Defense.startParryStance(StanceLeft);
+	FeelStance();
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Utf8(Def.name), FLinearColor(0.3f, 1.f, 1.f), 1.3f);
 }
 
@@ -560,6 +568,7 @@ void AForgeCharacter::StartChannel(const forge::AbilityDef& Def, int32 Rank)
 	CurrentAbility = &Def;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
+	WhooshesDone = 0;
 	HitboxIndex = -1;
 	HitboxPending.Reset();
 	bQueuedLight = false;

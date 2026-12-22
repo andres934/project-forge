@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "ForgeCharacter.h"
+#include "ForgeFeel.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -220,6 +221,12 @@ void ATargetDummy::UpdateAttack(float DeltaSeconds)
 			PatternIndex = (PatternIndex + 1) % AttackPattern.Len();
 			Phase = EPhase::Telegraph;
 			PhaseTime = 0.f;
+			bWhooshed = false;
+			if (CurrentKind == TEXT('I'))
+			{
+				AForgeFeel::Fx(this, "aviso_imparable", GetActorLocation() + FVector(0.f, 0.f, 90.f));
+				AForgeFeel::Sound(this, "aviso_imparable", GetActorLocation());
+			}
 		}
 		break;
 	case EPhase::Telegraph:
@@ -227,6 +234,11 @@ void ATargetDummy::UpdateAttack(float DeltaSeconds)
 		if (TelegraphDuration() - PhaseTime > AimLockTime)
 		{
 			FacePlayer();
+		}
+		if (!bWhooshed && TelegraphDuration() - PhaseTime <= 0.12f)
+		{
+			bWhooshed = true;
+			AForgeFeel::Sound(this, CurrentKind == TEXT('I') ? "enemigo_aire_pesado" : "enemigo_aire", GetActorLocation());
 		}
 		if (PhaseTime >= TelegraphDuration())
 		{

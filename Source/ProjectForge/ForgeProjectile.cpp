@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "ForgeCharacter.h"
 #include "ForgeCombatant.h"
+#include "ForgeFeel.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -65,6 +66,9 @@ void AForgeProjectile::Launch(AForgeCharacter* InHero, const forge::AttackAction
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 		Mesh->SetMaterial(0, Material);
 	}
+	const AForgeFeel* Feel = AForgeFeel::Get(this);
+	bGlow = !bWide && Feel && Feel->HasVisuals();
+	Mesh->SetVisibility(!bGlow);
 	bLaunched = true;
 }
 
@@ -87,11 +91,26 @@ void AForgeProjectile::Tick(float DeltaSeconds)
 	Params.AddIgnoredActor(Hero.Get());
 	if (GetWorld()->LineTraceSingleByChannel(Wall, From, To, ECC_Visibility, Params) && !Cast<IForgeCombatant>(Wall.GetActor()))
 	{
+		if (bGlow)
+		{
+			AForgeFeel::Fx(this, "onda_choque", Wall.ImpactPoint, -Direction);
+			AForgeFeel::Sound(this, "onda_choque", Wall.ImpactPoint, 0.7f);
+		}
 		Destroy();
 		return;
 	}
 	SetActorLocation(To);
 	Travelled += Step;
+	if (bGlow)
+	{
+		GlowTimer -= DeltaSeconds;
+		if (GlowTimer <= 0.f)
+		{
+			GlowTimer = 0.028f;
+			const float Fade = FMath::Clamp((static_cast<float>(Spec.range) - Travelled) / 300.f, 0.3f, 1.f);
+			AForgeFeel::Fx(this, "onda_vuelo", To, Direction, Fade * static_cast<float>(Spec.radius) / 40.f);
+		}
+	}
 
 	TArray<FOverlapResult> Overlaps;
 	FCollisionObjectQueryParams Objects;

@@ -69,6 +69,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muneco|Ataque") int32 Tier = 1;
 
 private:
+	bool bWhooshed = false;  // El golpe en curso ya ha silbado
 	enum class EPhase : uint8 { Idle, Telegraph, Recover, Stunned };
 
 	void UpdateAttack(float DeltaSeconds);

@@ -237,6 +237,9 @@ protected:
 	void UpdateCharge(AForgeCharacter* Hero);
 	void UpdateRally(float DeltaSeconds);
 	void GiveLoot();
+	// Efectos y sonidos: silbido, estela del arma, aviso imparable, pisadas y polvo de la embestida (solo aspecto).
+	void UpdateFeel(float DeltaSeconds);
+	FVector FeetPoint() const;
 	forge::IncomingAttack MakeAttack(const forge::EnemyStrike& Spec) const;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Visual;
@@ -270,6 +273,13 @@ protected:
 	bool bLarva = false;
 	float GaitPhase = 0.f;
 	float HeadLunge = 0.f;    // 1 = cabeza (o larva) lanzada hacia delante al golpear; baja sola
+	bool bWhooshed = false;       // El golpe en curso ya ha silbado
+	bool bWarned = false;         // …y, si es imparable, ya ha avisado
+	float SwingTrailLeft = 0.f;   // s que el arma sigue dejando estela tras el golpe
+	bool bTrailKnown = false;
+	FVector TrailTip = FVector::ZeroVector;
+	float StrideWalked = 0.f;     // cm desde la última pisada
+	float ChargeDustTimer = 0.f;
 	FVector ChargeDir = FVector::ForwardVector;
 	bool bChargeHit = false;
 	float RallyTimer = 0.f;

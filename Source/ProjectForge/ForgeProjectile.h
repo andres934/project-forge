@@ -42,4 +42,6 @@ private:
 	FVector BaseScale = FVector::OneVector;
 	TArray<TWeakObjectPtr<AActor>> AlreadyHit;
 	bool bLaunched = false;
+	bool bGlow = false;        // Onda del golpeador dibujada con efectos en vez de la esfera
+	float GlowTimer = 0.f;
 };

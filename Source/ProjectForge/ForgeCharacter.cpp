@@ -3,6 +3,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "ForgeCombatant.h"
+#include "ForgeFeel.h"
 #include "TargetDummy.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -161,6 +162,7 @@ void AForgeCharacter::BeginPlay()
 	EnsureDungeonSeed();
 
 	BaseSocketOffset = CameraBoom->SocketOffset;
+	BaseFov = FollowCamera->FieldOfView;
 	for (const FSoftObjectPath& Path : ComboAnimPaths)
 	{
 		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
@@ -429,6 +431,7 @@ void AForgeCharacter::JumpPressed()
 	if (GetCharacterMovement()->IsMovingOnGround())
 	{
 		Jump();
+		AForgeFeel::Sound(this, "salto", FeelFeet());
 	}
 }
 
@@ -471,6 +474,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 		UpdateHitstop();
 		UpdateCameraShake(DeltaSeconds);
 		UpdateDeathPose(DeltaSeconds);
+		UpdateFeel(DeltaSeconds);
 		return;
 	}
 
@@ -532,6 +536,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 
 	UpdateLockOn(DeltaSeconds);
 	UpdateExhaustionBreathing(DeltaSeconds);
+	UpdateFeel(DeltaSeconds);
 	GrantStaminaExperience();
 }
 
@@ -659,6 +664,7 @@ void AForgeCharacter::StartDodge()
 	InvulnerableTime = Invulnerability;
 	MoveState = EForgeMoveState::Dodging;
 	Defense.startDodge(Invulnerability > 0.f, GetWeightClass());
+	FeelDash(Direction, false);
 	// Sin fijar objetivo también se mantiene la guardia: la animación dice hacia dónde sale.
 	const bool bKeepFacing = bDodgeKeepsFacing || LockedTarget.IsValid();
 	GetCharacterMovement()->bOrientRotationToMovement = !bKeepFacing;
@@ -825,6 +831,14 @@ void AForgeCharacter::StopClimb(bool bMantle)
 void AForgeCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
+	// Cuanto más rápido cae, más polvo y más golpe (un salto normal llega a unos 5 m/s).
+	const float Fall = FMath::Clamp(-static_cast<float>(GetCharacterMovement()->Velocity.Z) / 520.f, 0.f, 2.f);
+	if (Fall > 0.35f)
+	{
+		AForgeFeel::Fx(this, "aterrizaje", FeelFeet() + FVector(0.f, 0.f, 3.f), FVector::UpVector, 0.55f + 0.4f * Fall);
+		AForgeFeel::Sound(this, "aterrizaje", FeelFeet(), 0.5f + 0.4f * Fall);
+		KickCamera(FVector::DownVector, 3.f * Fall);
+	}
 	if (MoveState == EForgeMoveState::Climbing)
 	{
 		StopClimb(false);

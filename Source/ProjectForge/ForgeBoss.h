@@ -133,6 +133,7 @@ private:
 	void UpdatePassThrough(AForgeCharacter* Hero, float DeltaSeconds);
 	void Summon(int32 Count, AForgeCharacter* Hero);
 	void Animate(float DeltaSeconds);
+	void FeelBeast(const AForgeCharacter* Hero);  // Pisadas, silbidos y avisos (solo aspecto)
 	double ModeLength() const;
 
 	forge::BossBrain Beast;
@@ -151,5 +152,8 @@ private:
 	bool bPassThrough = false;
 	bool bIntro = false;
 	float Gait = 0.f;
+	int32 LastStep = 0;
+	bool bBeastWarned = false;
+	bool bBeastWhooshed = false;
 	float Flash = 0.f;
 };

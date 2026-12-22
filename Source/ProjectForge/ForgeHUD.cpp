@@ -1,4 +1,6 @@
 #include "ForgeHUD.h"
+#include "ForgeFeel.h"
+#include "Engine/Texture2D.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -72,6 +74,14 @@ void AForgeHUD::DrawHUD()
 	if (!Hero || !Canvas)
 	{
 		return;
+	}
+
+	// Borde rojo al recibir daño, debajo de todo lo demás.
+	const AForgeFeel* Feel = AForgeFeel::Get(this);
+	if (Feel && Feel->GetVignette() && Hero->GetHurtGlow() > 0.01f && Feel->VignetteStrength > 0.f)
+	{
+		const float Alpha = FMath::Min(1.f, Hero->GetHurtGlow() * Feel->VignetteStrength);
+		DrawTexture(Feel->GetVignette(), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY, 0.f, 0.f, 1.f, 1.f, FLinearColor(0.75f, 0.02f, 0.03f, Alpha), BLEND_Translucent);
 	}
 
 	if (Hero->IsDead())
