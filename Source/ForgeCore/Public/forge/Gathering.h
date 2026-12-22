@@ -160,6 +160,10 @@ private:
     int impacts_ = 0, precise_ = 0;
 };
 
+// Qué golpe de pico toca según lo alta que sea la roca donde cae la punta. tips: altura de la punta en el impacto de cada
+// golpe (cm). Clavarse un poco se ve bien; quedarse en el aire no, así que cuenta el doble. Devuelve 0 si no hay golpes.
+FORGECORE_API int strikeForSurface(double surface, const std::vector<double>& tips);
+
 // ---- Resultado de una operación completada ----
 
 using GatherLog = std::map<std::string, int>;  // Unidades recogidas en toda la partida, por material

@@ -155,6 +155,15 @@ TEST_CASE("Las habilidades tienen el comportamiento que piden en 1.6.1") {
     CHECK(findAbility("golpe_de_pomo")->action.impact > findAbility("estocada")->action.impact * 2);
 }
 
+TEST_CASE("El remate de la rafaga alcanza a todo el que la rafaga estaba tocando") {
+    const AbilityDef& d = *findAbility("rafaga");
+    const AttackAction& end = d.channel.finisher;
+    // Los puños barren hasta reach + radius; el remate se acerca desde ahí y golpea en área, no solo donde llega el puño.
+    CHECK(end.gapClose >= d.action.reach + d.action.radius);
+    CHECK(end.arcDegrees > 0);
+    CHECK(end.arcDegrees < 180);  // Solo hacia delante
+}
+
 TEST_CASE("La rafaga se acelera golpe a golpe y solo remata si se mantiene hasta el final") {
     const ChannelSpec& spec = findAbility("rafaga")->channel;
     CHECK(isSlottable(*findAbility("rafaga")));

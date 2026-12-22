@@ -11,6 +11,7 @@ namespace
 {
 constexpr int32 WavePieces = 56;
 constexpr int32 SpikesPerCrack = 7;
+constexpr float CollapseSeconds = 0.25f;  // Lo que tardan en hundirse la onda y las grietas si el jugador muere
 
 double FeetOver(const AForgeCharacter* Hero, double Floor)
 {
@@ -92,6 +93,18 @@ void AForgeShockWave::Tick(float DeltaSeconds)
 		Destroy();
 		return;
 	}
+	if (Target->IsDead())
+	{
+		// Ya no hay a quien alcanzar: deja de crecer y se hunde en el sitio.
+		Collapse += DeltaSeconds;
+		if (Collapse >= CollapseSeconds)
+		{
+			Destroy();
+			return;
+		}
+		SetActorScale3D(FVector(1.f, 1.f, 1.f - Collapse / CollapseSeconds));
+		return;
+	}
 	const FVector Center = GetActorLocation();
 	switch (Wave.tick(DeltaSeconds, FVector::Dist2D(Target->GetActorLocation(), Center), FeetOver(Target, Center.Z)))
 	{
@@ -170,6 +183,17 @@ void AForgeCracks::Tick(float DeltaSeconds)
 	if (!bOpen || !Target || Field.finished())
 	{
 		Destroy();
+		return;
+	}
+	if (Target->IsDead())
+	{
+		Collapse += DeltaSeconds;
+		if (Collapse >= CollapseSeconds)
+		{
+			Destroy();
+			return;
+		}
+		SetActorScale3D(FVector(1.f, 1.f, 1.f - Collapse / CollapseSeconds));
 		return;
 	}
 	const FVector To = Target->GetActorLocation() - GetActorLocation();

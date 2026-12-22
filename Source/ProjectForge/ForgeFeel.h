@@ -72,6 +72,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float FovPunch = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float SoundVolume = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float StepVolume = 1.f;
+	// Mallas de suelo instanciadas que suenan a piedra y cuyo nombre no lo dice (las losas de Megascans llevan un código).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") TArray<FString> StoneFloorMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float MediumImpact = 18.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float HeavyImpact = 38.f;
 
@@ -112,10 +114,12 @@ private:
 	// Los materiales del destello se guardan aquí para que nadie los recoja mientras brillan.
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FlashPaints;
 
-	// Suelos pintados encima de otro y sin colisión (la tierra del pueblo): el rayo de las pisadas los atraviesa.
+	// Suelos pintados encima de otro y sin colisión (la tierra del pueblo, las losas de los caminos): el rayo de las
+	// pisadas los atraviesa. Las losas van las primeras: están encima de la tierra.
 	struct FPaintedGround
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Mesh;
+		FTransform Where;
 		FBox Local = FBox(ForceInit);
 		bool bRound = false;
 		forge::Surface Surface = forge::Surface::Grass;

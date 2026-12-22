@@ -25,7 +25,7 @@ struct AttackAction {
     double radius = 60;       // cm del volumen de impacto
     double hitstop = 0.04;    // s de micro-pausa al conectar (2.2: 30–100 ms)
     double cameraShake = 0.3; // 0–1
-    double gapClose = 0;      // cm: si > 0, el golpe se lanza hacia el objetivo hasta esta distancia
+    double gapClose = 0;      // cm: si > 0, el golpe se lanza hacia el objetivo si está a esta distancia o menos
     // Hito 6 (habilidades): varios impactos, área, estocada frente a corte y efectos sobre el enemigo.
     int hits = 1;             // Impactos de la acción (ráfagas, remolinos, definitivas)
     double hitInterval = 0.1; // s entre impactos

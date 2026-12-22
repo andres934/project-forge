@@ -211,6 +211,20 @@ double GatherRun::progress() const { return std::clamp(done_ / needed_, 0.0, 1.0
 double GatherRun::windowStart() const { return std::max(0.0, cfg_.impactFraction - cfg_.preciseBefore / interval_); }
 double GatherRun::windowEnd() const { return std::min(1.0, cfg_.impactFraction + cfg_.preciseAfter / interval_); }
 
+int strikeForSurface(double surface, const std::vector<double>& tips) {
+    int best = 0;
+    double bestError = 1e18;
+    for (std::size_t i = 0; i < tips.size(); ++i) {
+        const double gap = tips[i] - surface;
+        const double error = gap > 0 ? gap * 2 : -gap;
+        if (error < bestError) {
+            bestError = error;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
 // ---------------------------------------------------------------- Resultado
 
 GatherOutcome completeGather(const ResourceDef& r, const std::string& toolId, double preciseShare, const Progression& p,

@@ -105,7 +105,11 @@ std::vector<AbilityDef> buildCatalog() {
         AbilityDef d = def("rafaga", "Rafaga", "Mantener: postura fija con punos que se aceleran; remate si llegas al final", G, K::Active, B::Channel, 15, 14);
         // Cada puño de la ráfaga: poco daño y poco impacto; el remate es el que rompe.
         d.action = act("rafaga", "Rafaga", 0.35, 4, 1.0, 0.3, 0.0, 0.0, 180, 70, 0.015, 0.12);
-        d.channel.finisher = act("rafaga_remate", "Remate de rafaga", 2.2, 60, 0.8, 1.0, 0.10, 0.32, 200, 80, 0.10, 0.8);
+        d.channel.finisher = act("rafaga_remate", "Remate de rafaga", 2.2, 60, 0.8, 1.0, 0.10, 0.32, 145, 80, 0.10, 0.8);
+        // Los puños de la ráfaga alcanzan más que el brazo estirado: el remate se lanza a por el enemigo que tiene
+        // delante y golpea en un arco, para que no falle a quien la ráfaga sí estaba tocando (también a los bajos).
+        d.channel.finisher.gapClose = 300;
+        d.channel.finisher.arcDegrees = 80;
         c.push_back(d);
     }
     {

@@ -444,6 +444,11 @@ public:
 
 	// Recolección (hito 9, GDD 1.2.3 y 4.2).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherStrikeSeconds = 1.1f;
+	// Dónde cae la punta del pico en el impacto (cm): por delante del personaje, y altura en picar, picar_medio y picar_bajo.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float PickTipForward = 70.f;
+	// Si ahí no hay roca, cuánto más adentro se mira (el borde de las rocas altas queda a veces a unos cm de la punta).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float PickTipSlack = 10.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") TArray<double> PickTipHeights = {60.0, 40.0, 8.0};
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherProcessSeconds = 1.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherPreciseBefore = 0.16f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Recoleccion") float GatherPreciseAfter = 0.08f;
