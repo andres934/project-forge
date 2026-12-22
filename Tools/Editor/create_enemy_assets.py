@@ -38,7 +38,7 @@ def result(source, prop):
 
 
 # El maniquí tiene esqueleto: sin este permiso Unreal lo pinta con su gris por defecto.
-mel.set_material_usage(mat, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+mat.set_editor_property("used_with_skeletal_mesh", True)
 if not mat.get_editor_property("used_with_skeletal_mesh"):
     raise RuntimeError("M_Ropa no admite mallas con esqueleto")
 

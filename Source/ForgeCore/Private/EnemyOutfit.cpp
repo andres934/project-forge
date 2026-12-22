@@ -187,8 +187,9 @@ void dressHead(Outfit& o) {
     o.on(head, OutfitPaint::Hood).plate([=](double u, double v) {
         const P p = hood(0.0, v), c{0, p.y, 168};
         const double a = 2 * kPi * u;
-        return add(add(p, mul(unit(sub(p, c)), 0.75 * std::cos(a))), {0, 0.75 * std::sin(a), 0});
-    }, 5, 32, 0.1, false, [=](double) { return P{0, 12.8, 168}; });
+        // Centrado en el grosor de la tela y algo más ancho que ella: así no asoman sus cantos.
+        return add(add(p, mul(unit(sub(p, c)), 1.1 * std::cos(a) - 0.4)), {0, 1.1 * std::sin(a), 0});
+    }, 8, 32, 0.1, false, [=](double) { return P{0, 12.8, 168}; });
 }
 
 void dressTorso(Outfit& o) {
