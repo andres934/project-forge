@@ -38,7 +38,7 @@ def result(source, prop):
 
 
 color = node(unreal.MaterialExpressionVectorParameter, -1000, -250, parameter_name="Color",
-             default_value=unreal.LinearColor(0.72, 0.38, 0.14, 1.0))
+             default_value=unreal.LinearColor(0.6, 0.28, 0.1, 1.0))
 rough = node(unreal.MaterialExpressionScalarParameter, -1000, 250, parameter_name="Rugosidad", default_value=0.38)
 wear = node(unreal.MaterialExpressionVertexColor, -1000, 0)
 
@@ -52,8 +52,8 @@ result(base, unreal.MaterialProperty.MP_BASE_COLOR)
 
 # Rugosidad: algo menor en los cantos y con ruido pequeño en espacio local (no se arrastra al moverse).
 local = node(unreal.MaterialExpressionLocalPosition, -1250, 450)
-grain = node(unreal.MaterialExpressionNoise, -1000, 450, scale=1.6, output_min=0.82, output_max=1.25, levels=3)
-link(local, grain, "Position")
+grain = node(unreal.MaterialExpressionNoise, -1000, 450, scale=6.0, output_min=0.92, output_max=1.1, levels=3)
+link(local, grain, "")  # La primera entrada; su nombre cambia según la versión del motor
 polish = node(unreal.MaterialExpressionLinearInterpolate, -700, 200, const_a=1.35, const_b=0.75)
 link(wear, polish, "Alpha", "R")
 spread = node(unreal.MaterialExpressionMultiply, -550, 350)
@@ -64,7 +64,8 @@ link(rough, final, "A")
 link(spread, final, "B")
 result(final, unreal.MaterialProperty.MP_ROUGHNESS)
 
-result(node(unreal.MaterialExpressionConstant, -300, 100, r=0.95), unreal.MaterialProperty.MP_METALLIC)
+# No del todo metálico: con 0,95 las caras a la sombra quedaban negras (sin reflejos de Lumen).
+result(node(unreal.MaterialExpressionConstant, -300, 100, r=0.7), unreal.MaterialProperty.MP_METALLIC)
 mel.recompile_material(mat)
 unreal.EditorAssetLibrary.save_loaded_asset(mat)
 unreal.log(f"[Equipo] Creado {mat.get_path_name()}")

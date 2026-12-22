@@ -216,17 +216,18 @@ std::vector<GauntletPiece> buildArticulatedGauntlet(const HandJoints& hand, cons
     }
 
     // ---- Dorso: láminas solapadas; cada una asoma por debajo de la siguiente hacia los nudillos.
-    const auto handWidth = [&](double s) { return style.wristWidth + gap * 0.6 + (halfHand - style.wristWidth - gap * 0.6) * smooth(s); };
-    const auto handHeight = [&](double s) { return style.wristHeight * 0.92 + gap + (style.handHeight - style.wristHeight * 0.92) * smooth(s); };
+    const auto handWidth = [&](double s) { return style.wristWidth + gap * 0.4 + (halfHand - style.wristWidth - gap * 0.4) * smooth(s); };
+    const auto handHeight = [&](double s) { return style.wristHeight * 0.85 + gap + (style.handHeight - style.wristHeight * 0.85) * smooth(s); };
     {
         Builder metal(piece(kGauntletHand, GauntletPaint::Metal));
         const int lames = std::max(1, style.handLames);
         const double from = -0.04, to = 0.81, step = (to - from) / lames;
         for (int i = 0; i < lames; ++i) {
             const double a = from + step * i, b = a + step * 1.28;
-            metal.plate([&, a, b](double u, double v) {
+            metal.plate([&, a, b, i](double u, double v) {
                 const double s = a + (b - a) * u;
-                const double lift = 0.48 * u;  // El canto de delante monta sobre la lámina siguiente
+                // El canto de delante monta sobre la lámina siguiente; la primera nace metida bajo el puño.
+                const double lift = 0.48 * (i == 0 ? std::max(0.0, (u - 0.4) / 0.6) : u);
                 P p = arc(handWidth(s) + lift, handHeight(s) + lift, 2.7, v);
                 // Borde delantero en curva, como en la lámina de diseño.
                 const double bow = 0.35 * std::cos((v - 0.5) * 2.7);
@@ -274,7 +275,7 @@ std::vector<GauntletPiece> buildArticulatedGauntlet(const HandJoints& hand, cons
             const double s = start + (end - start) * u;
             // Un poco más ancha por detrás, para montar sobre la falange anterior; la punta se cierra.
             double r = radius + gap * 0.75 + 0.16 * (1 - u);
-            if (tip) r *= std::sqrt(std::max(0.05, 1 - std::pow(std::max(0.0, (u - 0.35) / 0.65), 2.4)));
+            if (tip) r *= std::sqrt(std::max(0.05, 1 - std::pow(std::max(0.0, (u - 0.45) / 0.55), 3.0)));
             const P p = arc(r, r, 3.3, v);
             return f.at(s * len, p.y, p.z);
         }, tip ? 9 : 5, 14, t * 0.8, false, [&, f](double u) { return f.at((start + (end - start) * u) * len, 0, tip ? -0.15 : 0); });
@@ -289,7 +290,7 @@ std::vector<GauntletPiece> buildArticulatedGauntlet(const HandJoints& hand, cons
         };
         segment(gauntletFingerBone(i, 0), j[0], j[1], bend(j[0], j[1]), side, r, 0.3, 0.97, false);
         segment(gauntletFingerBone(i, 1), j[1], j[2], bend(j[1], j[2]), side, r * 0.95, 0.02, 0.98, false);
-        segment(gauntletFingerBone(i, 2), j[2], tip, bend(j[2], tip), side, r * 0.9, 0.02, 1.08, true);
+        segment(gauntletFingerBone(i, 2), j[2], tip, bend(j[2], tip), side, r * 0.9, 0.02, 1.2, true);
     }
     {
         // El dorso del pulgar mira hacia fuera de la mano y algo hacia arriba.
@@ -298,9 +299,9 @@ std::vector<GauntletPiece> buildArticulatedGauntlet(const HandJoints& hand, cons
         const double r = style.fingerRadius * 1.12;
         const P tip = add(j[2], mul(unit(sub(j[2], j[1])), length(sub(j[2], j[1])) * 0.9));
         const P across = cross(unit(sub(j[1], j[0])), away);
-        segment(kGauntletThumb, j[0], j[1], away, across, r * 1.2, 0.3, 0.98, false);
+        segment(kGauntletThumb, j[0], j[1], away, across, r * 1.45, 0.3, 0.98, false);  // La base del pulgar es más carnosa
         segment(kGauntletThumb + 1, j[1], j[2], away, across, r, 0.02, 0.98, false);
-        segment(kGauntletThumb + 2, j[2], tip, away, across, r * 0.95, 0.02, 1.08, true);
+        segment(kGauntletThumb + 2, j[2], tip, away, across, r * 1.0, 0.02, 1.2, true);
     }
     return out;
 }
