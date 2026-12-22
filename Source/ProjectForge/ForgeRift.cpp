@@ -59,7 +59,8 @@ void AForgeRift::BeginPlay()
 		const FVector At(0.f, FMath::Cos(Turn) * (TearWidth * 0.5f + 55.f), TearHeight * 0.5f + FMath::Sin(Turn) * (TearHeight * 0.5f + 45.f));
 		ForgeDungeonLook::Dress(Shards[i], TEXT("Cube"), Rock, FVector(70.f + 40.f * Jitter, 70.f, 130.f + 60.f * Jitter));
 		Shards[i]->SetRelativeLocation(At);
-		Shards[i]->SetRelativeRotation(FRotator(12.f * (Jitter - 0.5f), 25.f * (Jitter - 0.5f), FMath::RadiansToDegrees(Turn) + 20.f * Jitter));
+		// Con giro positivo el bloque se inclina hacia +Y: el signo menos lo deja siguiendo el arco, sin tapar el desgarro.
+		Shards[i]->SetRelativeRotation(FRotator(12.f * (Jitter - 0.5f), 25.f * (Jitter - 0.5f), 20.f * Jitter - FMath::RadiansToDegrees(Turn)));
 	}
 }
 

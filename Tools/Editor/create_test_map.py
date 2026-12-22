@@ -29,6 +29,7 @@ else:
     sun.set_actor_label("Sol")
     sun.set_actor_rotation(unreal.Rotator(0, -50, 30), False)
     sun.light_component.set_atmosphere_sun_light(True)
+    sun.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
 
     actor_subsystem.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0)).set_actor_label("Atmosfera")
     sky = actor_subsystem.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))

@@ -31,6 +31,10 @@ level_subsystem.load_level(MAP_PATH)
 for actor in actors.get_all_level_actors():
     if actor.get_actor_label().startswith(PREFIX):
         actors.destroy_actor(actor)
+    elif isinstance(actor, unreal.DirectionalLight):
+        # Sol móvil (hito 13): estacionario y sin iluminación construida, el editor escribe «Preview» en todo lo que está
+        # a la sombra, y la mazmorra entera lo está.
+        actor.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
 
 MESHES = {
     "cube": unreal.load_asset("/Engine/BasicShapes/Cube"),
