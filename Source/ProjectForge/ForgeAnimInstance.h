@@ -70,7 +70,7 @@ public:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendIn = 0.09f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendOut = 0.2f;
 
-	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador al ajuste de pies del maniquí en todo lo que hace pisando.
+	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador y en los enemigos al ajuste de pies del maniquí en todo lo que hace pisando.
 	// Hasta dónde se busca el suelo (cm por encima y por debajo de los pies), lo rápido que se adapta al cambiar (1/s) y lo
 	// empinado que puede ser (0,7 = 45°). Apagado, vuelve el ajuste del maniquí.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") bool bPlantFeet = true;

@@ -94,7 +94,10 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
   Un pie a menos de 2,5 cm del suelo ya lo pisa (`SOLE_SNAP`). Mientras
   el jugador pisa (golpes, andar, bloqueo, esquivas y habilidades), la suela sigue el suelo medido bajo cada pie, la pierna se
   adapta y la cadera baja solo lo justo para que lleguen los dos; los dedos se doblan para que la puntera no se hunda. Un solo
-  ajuste para todo: el de Epic queda apagado en el jugador (`forge/GroundFeet.h`; cifras `Foot…` en `DefaultGame.ini`).
+  ajuste para todo: el de Epic queda apagado en el jugador y en los enemigos con cuerpo de persona (`forge/GroundFeet.h`; cifras `Foot…` en `DefaultGame.ini`).
+- **Pelear cuesta abajo** (Paola, 23 dic): la distancia de golpe se mide por el suelo y no en horizontal, cada golpe baja lo que
+  baja el enemigo y contra los bajos el cuerpo se dobla más que en llano. Lo que aún le falte al puño lo pone el hitbox, que solo
+  ahí llega hasta 25 cm por debajo de él (`LowReachSlack`). Cifras `LowReachDown…`: PROVISIONAL.
 - **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
   lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
   se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los

@@ -27,6 +27,25 @@ TEST_CASE("Golpes bajos: solo cambian contra enemigos bajos, y más cuanto más 
     CHECK(!lowReach(60, 128).active);
 }
 
+TEST_CASE("Cuesta abajo: cada golpe baja lo que baja el enemigo, y poco a poco") {
+    const LowReach near = lowReach(-20, 160), far = lowReach(-60, 120);
+    CHECK(near.active && far.active && far.bend > near.bend && far.drop > near.drop);
+    CHECK(near.lower == 20 && far.lower == 60);
+    CHECK(handAim(far, 150) == 90 && handAim(far, 110) == 50);  // A la cara y al estómago, como en llano
+    CHECK(!lowReach(0, 180).active && !lowReach(30, 210).active);
+    double before = 0;
+    for (double down = 1.5; down <= 80; down += 1) {
+        const LowReach r = lowReach(-down, 180 - down);
+        CHECK(r.active && r.lower >= before && r.lower - before < 2 && r.bend <= 58);
+        before = r.lower;
+    }
+    // Una larva más abajo que tus pies: el puño va a por ella y no se queda a la altura de tus tobillos.
+    const LowReach larva = lowReach(-60, 8), flat = lowReach(0, 68);
+    CHECK(larva.active && larva.aim < 8 && larva.aim > -60 && larva.lower == 0 && handAim(larva, 150) == larva.aim);
+    CHECK(larva.bend > flat.bend && larva.hipMin < flat.hipMin);
+    CHECK(std::abs(lowReach(0.01, 68).bend - lowReach(-0.01, 68).bend) < 0.1);
+}
+
 TEST_CASE("Golpes bajos: la cadera baja lo que puede sin sentarse en el suelo") {
     const LowReach larva = lowReach(0, 68);
     CHECK(std::abs(hipDrop(larva, 92) - larva.drop) < 1e-9);

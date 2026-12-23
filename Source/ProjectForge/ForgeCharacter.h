@@ -416,6 +416,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachRange = 260.f;    // cm: más lejos no se agacha
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachShift = 0.35f;    // cm que avanza la cadera por cada cm que baja
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachMinHip = 56.f;    // cm: la cadera no baja de aquí
+	// Cuesta abajo: grados de más que se inclina el torso, cm de más que baja la cadera y cm que el hitbox llega por debajo del
+	// puño, solo con el enemigo al menos LowReachSlackFrom cm más abajo que tú.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownBend = 20.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownHip = 14.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachSlack = 25.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachSlackFrom = 15.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") TArray<FName> GauntletHitBones = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 23.f;  // cm alrededor de cada puño o pie
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja

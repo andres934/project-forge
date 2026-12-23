@@ -83,6 +83,8 @@ bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
 	Settings.shiftShare = LowReachShift;
 	Settings.hipMin = LowReachMinHip;
 	Settings.armShare = LowReachArm;
+	Settings.downBend = LowReachDownBend;
+	Settings.downHip = LowReachDownHip;
 	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
 	Out = forge::lowReach(Middle - HalfHeight, Middle + HalfHeight, Settings, Combatant ? Combatant->GetAimHeight(GetActorLocation()) : 0.0);
 	return Out.active;
@@ -229,7 +231,16 @@ double AForgeCharacter::DistanceTo2D(const AActor* Target) const
 {
 	// Al borde de su cuerpo: con un jefe, medir hasta el centro dejaría los golpes y acercamientos cortos.
 	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
-	return FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - (Combatant ? Combatant->GetBulk(GetActorLocation()) : 0.f);
+	double Distance = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation());
+	if (GetCharacterMovement()->IsMovingOnGround())
+	{
+		// Cuesta abajo se mide por el suelo: en horizontal parecería más cerca y el puño se quedaría por encima.
+		float Radius = 0.f, HalfHeight = 0.f;
+		Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
+		const double Below = FeelFeet().Z - (Target->GetActorLocation().Z - HalfHeight);
+		Distance = FMath::Sqrt(FMath::Square(Distance) + FMath::Square(FMath::Clamp(Below, 0.0, Distance)));
+	}
+	return Distance - (Combatant ? Combatant->GetBulk(GetActorLocation()) : 0.f);
 }
 
 AActor* AForgeCharacter::FaceAttackTarget()
@@ -769,6 +780,20 @@ void AForgeCharacter::UpdateWeaponHitbox()
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	// Cuesta abajo el cuerpo no da para más: lo que le falte al puño hasta el centro del enemigo, con un tope, lo pone el hitbox.
+	double TargetZ = 0.0;
+	forge::LowReach Low;
+	const bool bBelow = LowReachSlack > 0.f && GetLowReach(Low);
+	if (bBelow)
+	{
+		float TargetRadius = 0.f, TargetHalf = 0.f;
+		AttackTarget->GetSimpleCollisionCylinder(TargetRadius, TargetHalf);
+		TargetZ = AttackTarget->GetActorLocation().Z;
+		if (FeelFeet().Z - (TargetZ - TargetHalf) < LowReachSlackFrom)
+		{
+			TargetZ = MAX_dbl;  // En llano, el hitbox va pegado al puño y nada más
+		}
+	}
 	TArray<AActor*> NewVictims;
 	for (int32 p = 0; p < Points.Num(); ++p)
 	{
@@ -776,6 +801,14 @@ void AForgeCharacter::UpdateWeaponHitbox()
 		TArray<FHitResult> Found;
 		GetWorld()->SweepMultiByObjectType(Found, HitboxPrevPoints[p], Points[p], FQuat::Identity, Objects,
 			FCollisionShape::MakeSphere(Radius), Params);
+		const double Missing = bBelow ? FMath::Clamp(Points[p].Z - TargetZ, 0.0, static_cast<double>(LowReachSlack)) : 0.0;
+		if (Missing > 0.0)
+		{
+			TArray<FHitResult> Under;
+			GetWorld()->SweepMultiByObjectType(Under, Points[p], Points[p] - FVector(0.0, 0.0, Missing), FQuat::Identity, Objects,
+				FCollisionShape::MakeSphere(Radius), Params);
+			Found.Append(Under);
+		}
 		for (const FHitResult& H : Found)
 		{
 			AActor* Actor = H.GetActor();

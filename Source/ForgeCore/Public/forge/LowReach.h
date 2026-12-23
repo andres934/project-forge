@@ -1,6 +1,7 @@
 // Golpes a enemigos bajos (Paola, 23 dic): las animaciones apuntan a la cara y al estómago de alguien de tu altura, así que
 // contra una larva o un lobo el cuerpo se agacha y se inclina y el puño baja hasta ellos. El hitbox va pegado al puño y
-// baja con él, sin cambiar de tamaño. Contra enemigos altos no cambia nada. En cm, z = 0 en tus pies, x hacia delante.
+// baja con él, sin cambiar de tamaño. Contra enemigos altos solo cambia cuesta abajo, donde cada golpe baja lo que baja el
+// enemigo. En cm, z = 0 en tus pies, x hacia delante.
 // Cifras PROVISIONALES.
 #pragma once
 
@@ -22,17 +23,24 @@ struct LowReachConfig {
     double hipMin = 56;       // La cadera nunca queda más baja: si el golpe ya venía agachado, baja menos
     double hipShare = 0.6;    // …y contra uno menos bajo se queda más arriba: esto por cada cm que no hace falta bajar
     double ankleAngle = 78;   // Grados mínimos entre la espinilla y el pie (del tobillo a la bola) antes de levantar el talón
+    // Cuesta abajo, además: con el enemigo downFull cm por debajo se suma todo esto a bendMax y se resta a hipMin.
+    double downFull = 60;
+    double downBend = 20;
+    double downHip = 14;
 };
 
 struct LowReach {
     bool active = false;
-    double aim = 0;   // Altura a la que va el puño
+    double aim = 0;   // Altura a la que va el puño (enemigos bajos)
+    double lower = 0; // cm que baja cada golpe desde donde iba en la animación (enemigos altos cuesta abajo); 0 = va a aim
     double drop = 0;  // cm que baja la pelvis
     double bend = 0;  // Grados que se inclina el torso
     double shift = 0; // cm que avanza la pelvis
     double hipMin = 0;
     double ankleAngle = 0;
 };
+// Altura a la que va una mano que en la animación está a esa altura.
+FORGECORE_API double handAim(const LowReach& low, double hand);
 // bottom y top: pies y parte de arriba del enemigo respecto a tus pies (en cuesta o en el aire cambian).
 // aimAt: altura del sitio al que se golpea (la cabeza o el costado de un animal); 0 = aimShare de su altura.
 FORGECORE_API LowReach lowReach(double bottom, double top, const LowReachConfig& cfg = {}, double aimAt = 0);

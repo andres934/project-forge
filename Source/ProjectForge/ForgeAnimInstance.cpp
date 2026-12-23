@@ -10,6 +10,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "ForgeCharacter.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 // ---------------------------------------------------------------- Instancia (hilo de juego)
@@ -30,7 +31,7 @@ void UForgeAnimInstance::NativeInitializeAnimation()
 	const USkeletalMeshComponent* Component = GetSkelMeshComponent();
 	const USkeletalMesh* Mesh = Component ? Component->GetSkeletalMeshAsset() : nullptr;
 	const IAnimClassInterface* Class = IAnimClassInterface::GetFromClass(GetClass());
-	if (!bPlantFeet || !Mesh || !Class || !Cast<AForgeCharacter>(TryGetPawnOwner()))
+	if (!bPlantFeet || !Mesh || !Class || !Cast<ACharacter>(TryGetPawnOwner()))
 	{
 		return;
 	}
@@ -128,6 +129,7 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 		const double Step = LowWeight <= 0.f ? 1.0 : 1.0 - FMath::Exp(-18.0 * DeltaSeconds);
 		Low.active = true;
 		Low.aim = FMath::Lerp(Low.aim, Wanted.aim, Step);
+		Low.lower = FMath::Lerp(Low.lower, Wanted.lower, Step);
 		Low.drop = FMath::Lerp(Low.drop, Wanted.drop, Step);
 		Low.bend = FMath::Lerp(Low.bend, Wanted.bend, Step);
 		Low.shift = FMath::Lerp(Low.shift, Wanted.shift, Step);
@@ -144,7 +146,7 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 void UForgeAnimInstance::UpdateGround(float DeltaSeconds)
 {
 	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
-	const AForgeCharacter* Character = Cast<AForgeCharacter>(TryGetPawnOwner());
+	const ACharacter* Character = Cast<ACharacter>(TryGetPawnOwner());  // El jugador y los enemigos con cuerpo de persona
 	const bool bOnGround = Character && Character->GetCharacterMovement()->IsMovingOnGround();
 	PlantWeight = bPlantFeet ? FMath::FInterpConstantTo(PlantWeight, bOnGround ? 1.f : 0.f, DeltaSeconds, FootPlantRate) : 0.f;
 	if (PlantWeight <= 0.f || !Mesh || !Mesh->GetWorld())
@@ -452,7 +454,7 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose, double HighFoot) cons
 	struct FArm
 	{
 		FCompactPoseBoneIndex Shoulder = FCompactPoseBoneIndex(INDEX_NONE), Elbow = FCompactPoseBoneIndex(INDEX_NONE), Hand = FCompactPoseBoneIndex(INDEX_NONE);
-		double Length = 0.0, Reach = 0.0, Forward = 0.0;  // En la animación: largo, 0–1 de estirado y cm por delante
+		double Length = 0.0, Reach = 0.0, Forward = 0.0, Height = 0.0;  // En la animación: largo, 0–1 de estirado, cm por delante y altura
 	};
 	FArm Arms[2];
 	FPoseRig::FLeg Legs[2] = {Rig.GetLeg(true), Rig.GetLeg(false)};
@@ -466,7 +468,9 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose, double HighFoot) cons
 		if (Has(Arm.Shoulder) && Has(Arm.Hand) && Has(Arm.Elbow))
 		{
 			Arm.Length = Pose[Arm.Elbow].GetTranslation().Size() + Pose[Arm.Hand].GetTranslation().Size();
-			Arm.Forward = ComponentSpaceOf(Pose, Arm.Hand).GetLocation().Y;
+			const FVector Hand = ComponentSpaceOf(Pose, Arm.Hand).GetLocation();
+			Arm.Forward = Hand.Y;
+			Arm.Height = Hand.Z;
 			Arm.Reach = (Arm.Forward - ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation().Y) / FMath::Max(1.0, Arm.Length);
 		}
 	}
@@ -516,7 +520,7 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose, double HighFoot) cons
 			continue;
 		}
 		const FVector Shoulder = ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation(), Hand = ComponentSpaceOf(Pose, Arm.Hand).GetLocation();
-		const forge::RigPoint Wanted = forge::lowHand(Core(Shoulder), Core(Hand), Arm.Reach, Arm.Forward, Low.aim, Arm.Length);
+		const forge::RigPoint Wanted = forge::lowHand(Core(Shoulder), Core(Hand), Arm.Reach, Arm.Forward, forge::handAim(Low, Arm.Height), Arm.Length);
 		const FVector Goal = FMath::Lerp(Hand, FVector(Wanted.y, Wanted.x, Wanted.z), Weight);
 		if (Goal.Equals(Hand, 0.01))
 		{
