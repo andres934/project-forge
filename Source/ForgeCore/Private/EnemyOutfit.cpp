@@ -37,7 +37,7 @@ bool parseOutfitKind(const std::string& name, OutfitKind& out) {
 OutfitLook outfitLook(OutfitKind kind, OutfitPaint paint) {
     static constexpr OutfitLook kLooks[] = {
         {"capucha", 0xb07a35, 0.95, 0}, {"tunica", 0x76512c, 0.95, 0}, {"saco", 0x7a6245, 1.0, 0},    {"vendas", 0xb5ab93, 0.95, 0},
-        {"cuero", 0x573826, 0.7, 0},    {"piedra", 0x85938f, 0.85, 0}, {"runa", 0x4fd6c0, 0.5, 0.35}, {"metal", 0x7b8488, 0.4, 0},
+        {"cuero", 0x573826, 0.7, 0},    {"piedra", 0x85938f, 0.85, 0}, {"runa", 0x4fd6c0, 0.5, 0.35}, {"metal", 0x8a837a, 0.62, 0},
         {"laton", 0xa8712f, 0.45, 0},   {"piel", 0xa8765a, 0.75, 0},   {"sombra", 0x15110f, 1.0, 0},  {"ojos", 0xf0b34a, 0.5, 0.8},
         {"capa", 0x5e1f1c, 0.95, 0},    {"adorno", 0xa83224, 0.9, 0},  {"madera", 0x7a5232, 0.85, 0}, {"mascara", 0xd9a23a, 0.4, 0}};
     static_assert(std::size(kLooks) == static_cast<std::size_t>(OutfitPaint::Count));
@@ -48,7 +48,7 @@ OutfitLook outfitLook(OutfitKind kind, OutfitPaint paint) {
         {K::Javelineer, C::Hood, 0x71833c}, {K::Javelineer, C::Tunic, 0xc4b797}, {K::Javelineer, C::Sack, 0x7d6238}, {K::Javelineer, C::Cape, 0x3d4a2a},
         {K::Duelist, C::Hood, 0x1f1a1c},    {K::Duelist, C::Tunic, 0x322a2c},    {K::Duelist, C::Leather, 0x4a2c22}, {K::Duelist, C::Cape, 0x96242a},
         {K::Duelist, C::Mask, 0xe2dccd},
-        {K::Wallbreaker, C::Tunic, 0x6a4a33}, {K::Wallbreaker, C::Leather, 0x4a3023}, {K::Wallbreaker, C::Metal, 0x626c71},
+        {K::Wallbreaker, C::Tunic, 0x6a4a33}, {K::Wallbreaker, C::Leather, 0x4a3023}, {K::Wallbreaker, C::Metal, 0x6b655e},
         {K::Warlord, C::Hood, 0xa8431f},    {K::Warlord, C::Tunic, 0x8a3c1c}};
     OutfitLook look = kLooks[static_cast<std::size_t>(paint)];
     for (const Change& c : kChanges) {

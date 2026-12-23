@@ -1,6 +1,8 @@
 """Luz de la zona de pruebas (23 dic): la exposición es fija y, con el sol de serie, casi todo salía quemado (hierba
 fluorescente, colores lavados). Solo cambia la intensidad del sol y del cielo, no mueve ni borra nada.
 
+SUSTITUIDO el 23 dic por create_painterly_zone.py, que pone la luz del estilo aprobado: no ejecutarlo después de él.
+
 Se puede repetir: pone valores, no los multiplica. Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/set_zone_light.py"
 """
