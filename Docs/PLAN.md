@@ -60,6 +60,11 @@ si no, deja las formas grises. Los enemigos usan el maniquí teñido con su colo
 El mapa vestido con esos modelos **no se sube** (`Content/Maps/ZonaPruebas.umap` del repo sigue gris): al regenerarlo
 en el PC de Paola queda como cambio local.
 
+Estilo visual «estilizado pictórico» (APROBADO por Paola el 23 dic, GDD V2): punto intermedio, ni foto ni anime. Lo pone
+`Tools/Editor/create_painterly_zone.py` sobre ZonaPruebas, después de `create_test_zone.py` y en lugar de
+`set_zone_light.py`. Cada PC genera sus materiales en `Content/Local`. PROVISIONAL (Claude): paletas, cifras de `ESTILO` y
+hierba en toda la zona.
+
 ## Pendientes de la recolección (hito 9)
 
 - El herrero solo regala la herramienta de bronce si no te queda ninguna y no puedes pagarla (hito 11, PROVISIONAL).
