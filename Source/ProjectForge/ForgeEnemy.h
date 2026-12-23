@@ -11,7 +11,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 
+#include "ForgeAsh.h"
 #include "ForgeCombatant.h"
+#include "ForgeOutfitVisual.h"
 #include "forge/Defense.h"
 #include "forge/Enemy.h"
 
@@ -27,7 +29,7 @@ class AForgeEnemyCamp;
 // Colores de aviso y de estado, los mismos para todos los enemigos y el jefe.
 namespace ForgeSignal
 {
-const FLinearColor Warn(1.f, 0.55f, 0.f);        // Golpe normal: naranja
+const FLinearColor Warn(1.f, 0.2f, 0.f);         // Golpe normal: naranja (en lineal: con 0.55 se veía dorado, casi como el rápido)
 const FLinearColor Fast(1.f, 0.9f, 0.1f);        // Golpe rápido: amarillo
 const FLinearColor Unblock(1.f, 0.05f, 0.05f);   // Imparable: rojo que parpadea
 const FLinearColor Stun(0.6f, 0.3f, 0.9f);       // Tambaleo o desviado por parry
@@ -159,6 +161,21 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath AnimClassPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float MeshScale = 1.f;  // 1 = 1,80 m
+	// Ropa sobre el maniquí (forge/EnemyOutfit.h): Saqueador, Lanzador, Duelista, Rompemuros, Caudillo o vacío. Con ella el
+	// arma es la del modelo, no el cubo. OutfitColors cambia sus colores: «pieza|RRGGBB» (capucha, tunica, piedra…).
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString Outfit;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString WarlordOutfit;  // La del élite con el rasgo Caudillo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") TArray<FString> OutfitColors;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor;   // Brazos (RRGGBB); vacío = el de su ropa
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString PantsColor;  // Piernas; igual
+	// Al morir se deshace en ceniza (ForgeAsh.h). AshSeconds 0 = desaparece sin más, como antes.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshDelay = 1.3f;     // s desde que muere: el tiempo de caer
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshSeconds = 2.8f;   // s en deshacerse entero
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 AshFlakes = 260;     // Puntos del cuerpo que sueltan ceniza
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshGrain = 13.f;     // cm de los trozos que se desprenden
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString AshEffect = TEXT("ceniza");  // «ceniza_clara» en sitios oscuros
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float DressedDeathLift = 13.f;  // cm: tumbado sobre lo que lleva a la espalda
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FVector AshWind = FVector(0.75, 0.6, 0.3);
 	// Animaciones (con maniquí). Ataques: «tipo|ruta|fracción del contacto», tipo N normal, R rápido, I imparable;
 	// la animación se estira para que el contacto caiga justo al acabar el aviso (la preparación lenta es el aviso).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FString> AttackAnims;
@@ -221,10 +238,13 @@ protected:
 	void Die();
 	void UpdateToken(bool bWants, int32 Cost);  // Pide o suelta su ficha de ataque
 	void UpdateDeath(float DeltaSeconds);
+	void LayWeaponDown();
 	bool IsHomeVisibleToPlayer() const;
 	void UpdateVisuals(float DeltaSeconds);
 	void SetColor(const FLinearColor& Color);
 	bool UseMannequin();
+	void DressUp();
+	void SetDressedSignal(const FLinearColor& Color, float Strength);
 	void LoadAnimations();
 	void PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f);
 	void UpdateAnimations();
@@ -249,6 +269,9 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Weapon;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
+	UPROPERTY() FForgeOutfitVisual OutfitVisual;
+	UPROPERTY() FForgeAsh Ash;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LimbMaterials;  // Con ropa: una por ranura del maniquí
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAttackAnims;
 	TArray<char> AttackAnimKinds;
 	TArray<float> AttackAnimContacts;
@@ -257,6 +280,8 @@ protected:
 	UPROPERTY() TObjectPtr<UAnimSequence> DeathAnim;
 	bool bHasMannequin = false;
 	bool bWeaponOnHand = false;
+	bool bOwnEliteLook = false;  // Su ropa ya dice que es élite (el estandarte del Caudillo): sin cono dorado
+	FTransform WeaponGrip;  // El arma en la mano, para devolverla al reaparecer
 	forge::EnemyMode LastAnimMode = forge::EnemyMode::Idle;
 	bool bSwingStarted = false;  // Ya suena la animación del golpe en curso
 	int32 AttackAnimCursor = 0;

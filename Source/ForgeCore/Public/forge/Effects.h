@@ -81,7 +81,9 @@ struct FxRecipe {
     std::string id;
     std::vector<FxEmitter> emitters;
     FxLight light;
+    bool ambient = false;  // De fondo (ceniza): solo usa parte del cupo, para no dejar sin efectos al combate
 };
+constexpr double kFxAmbientShare = 0.6;
 
 FORGECORE_API const std::vector<FxRecipe>& fxCatalog();
 FORGECORE_API const FxRecipe* findFx(const std::string& id);

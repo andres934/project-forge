@@ -16,7 +16,7 @@ namespace
 {
 const FName ColorParam(TEXT("Color"));
 const FLinearColor IdleColor(0.45f, 0.45f, 0.45f);
-const FLinearColor WarnColor(1.f, 0.55f, 0.f);     // Golpe normal: naranja
+const FLinearColor WarnColor(1.f, 0.2f, 0.f);      // Golpe normal: naranja, igual que ForgeSignal::Warn
 const FLinearColor FastColor(1.f, 0.9f, 0.1f);     // Golpe rápido: amarillo
 const FLinearColor UnblockColor(1.f, 0.05f, 0.05f); // Imparable: rojo que parpadea
 const FLinearColor StunColor(0.6f, 0.3f, 0.9f);    // Desviado por parry

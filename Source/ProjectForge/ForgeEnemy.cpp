@@ -153,6 +153,12 @@ void AForgeEnemy::BeginPlay()
 	}
 	if (UseMannequin() && BodyMaterial)
 	{
+		// El material de las formas básicas no vale para mallas con esqueleto (saldría el gris del motor): M_Ropa sí.
+		if (UMaterialInterface* Cloth = FForgeOutfitVisual::LoadCloth())
+		{
+			BodyMaterial = UMaterialInstanceDynamic::Create(Cloth, this);
+			BodyMaterial->SetScalarParameterValue(TEXT("Detalle"), 0.f);
+		}
 		// Todas las ranuras del maniquí con el mismo material de color: así el aviso (naranja, amarillo, rojo)
 		// se lee en todo el cuerpo igual que en el cilindro.
 		for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
@@ -162,6 +168,7 @@ void AForgeEnemy::BeginPlay()
 	}
 	ApplyBodyShape();
 	SetColor(BodyColor);
+	DressUp();
 }
 
 void AForgeEnemy::EndPlay(const EEndPlayReason::Type Reason)
@@ -357,6 +364,7 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	{
 		ProjectileHideLeft -= DeltaSeconds;
 		Weapon->SetVisibility(ProjectileHideLeft <= 0.f);
+		OutfitVisual.SetWeaponVisible(ProjectileHideLeft <= 0.f);
 	}
 	if (!Brain.alive())
 	{
@@ -658,9 +666,14 @@ void AForgeEnemy::ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacte
 	{
 		Projectile->Launch(this, Hero, MakeAttack(Spec), (Aim - From).GetSafeNormal(), ProjectileSpeed, ProjectileMaxRange,
 			ProjectileHitRadius, WeaponLength, BodyColor * 0.6f);
+		if (OutfitVisual.IsBuilt())
+		{
+			Projectile->Dress(OutfitVisual.GetKind());
+		}
 	}
 	ProjectileHideLeft = 0.8f;
 	Weapon->SetVisibility(false);
+	OutfitVisual.SetWeaponVisible(false);
 }
 
 void AForgeEnemy::UpdateCharge(AForgeCharacter* Hero)
@@ -926,9 +939,29 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	{
 		DeathLean = FMath::FInterpTo(DeathLean, 85.f, DeltaSeconds, 5.f);  // Sin animación: cae de espaldas
 	}
-	if (DeadTime > 4.f && !IsHidden())
+	if (bWeaponOnHand)
 	{
-		SetActorHiddenInGame(true);
+		LayWeaponDown();
+	}
+	if (!IsHidden())
+	{
+		if (AshSeconds > 0.f && DeadTime >= AshDelay && !Ash.IsActive() && DeadTime < AshDelay + AshSeconds)
+		{
+			// Tumbado de espaldas, «arriba» apunta a la cabeza; las criaturas caen de lado y empiezan por la cola.
+			const bool bCreature = !bHasMannequin;
+			if (Ash.Begin(this, bCreature ? Visual->GetForwardVector() : Visual->GetUpVector(), AshWind, AshFlakes, AshGrain, AshEffect))
+			{
+				GetMesh()->bPauseAnims = true;  // Quieto: si respirase, los trozos bailarían sobre él
+			}
+		}
+		if (Ash.IsActive())
+		{
+			Ash.Advance((DeadTime - AshDelay) / FMath::Max(0.1f, AshSeconds));
+		}
+		if (DeadTime > (Ash.IsActive() ? AshDelay + AshSeconds : 4.f))
+		{
+			SetActorHiddenInGame(true);
+		}
 	}
 	// Reaparece tras un tiempo de juego, lejos y nunca a la vista (5.1). En un campamento decide el campamento.
 	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -939,8 +972,28 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	}
 }
 
+void AForgeEnemy::LayWeaponDown()
+{
+	// El arma cae de la mano y queda plana junto al cuerpo, con el filo hacia fuera.
+	const float Fall = FMath::InterpEaseIn(0.f, 1.f, FMath::Clamp(DeadTime / 0.7f, 0.f, 1.f), 2.f);
+	const FTransform Hand = GetMesh()->GetSocketTransform(TEXT("hand_r"));
+	const FTransform Held = FTransform(WeaponGrip.GetRotation(), WeaponGrip.GetLocation()) * Hand;
+	const FVector Side = Visual->GetRightVector();
+	const FVector Feet = -FVector::VectorPlaneProject(Visual->GetUpVector(), FVector::UpVector).GetSafeNormal();
+	const FQuat Flat = FRotationMatrix::MakeFromXZ((Side + Feet * 0.6).GetSafeNormal(UE_SMALL_NUMBER, Side), FVector::UpVector).ToQuat();
+	FVector Ground = Held.GetLocation() + Side * 8.f;
+	Ground.Z = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f;
+	ArmPivot->SetWorldLocationAndRotation(FMath::Lerp(Held.GetLocation(), Ground, Fall), FQuat::Slerp(Held.GetRotation(), Flat, Fall));
+}
+
 void AForgeEnemy::Respawn()
 {
+	Ash.Restore();
+	GetMesh()->bPauseAnims = false;
+	if (bWeaponOnHand)
+	{
+		ArmPivot->SetRelativeTransform(WeaponGrip);
+	}
 	bDormant = false;
 	SetActorEnableCollision(true);
 	Brain.reset();
@@ -962,6 +1015,7 @@ void AForgeEnemy::Respawn()
 	bChargeHit = false;
 	ProjectileHideLeft = 0.f;
 	Weapon->SetVisibility(!(bQuadruped || bLarva));
+	OutfitVisual.SetWeaponVisible(true);
 	bSwingStarted = false;
 	LastAnimMode = forge::EnemyMode::Idle;
 	if (bHasMannequin)
@@ -1002,7 +1056,8 @@ bool AForgeEnemy::UseMannequin()
 	{
 		// El arma en la mano: la mueve la animación, no el brazo procedural.
 		ArmPivot->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
-		ArmPivot->SetRelativeTransform(FTransform(GripRotation, GripLocation));
+		WeaponGrip = FTransform(GripRotation, GripLocation);
+		ArmPivot->SetRelativeTransform(WeaponGrip);
 		bWeaponOnHand = true;
 	}
 	else
@@ -1011,6 +1066,54 @@ bool AForgeEnemy::UseMannequin()
 		ArmPivot->SetRelativeLocation(FVector(10.f, 28.f, 145.f * MeshScale));
 	}
 	return true;
+}
+
+void AForgeEnemy::DressUp()
+{
+	const bool bWarlord = bElite && IsWarlord() && !WarlordOutfit.IsEmpty();
+	const FString Wanted = (bWarlord ? WarlordOutfit : Outfit).TrimStartAndEnd();
+	if (!bHasMannequin || Wanted.IsEmpty())
+	{
+		return;
+	}
+	forge::OutfitKind Kind;
+	if (!forge::parseOutfitKind(TCHAR_TO_UTF8(*Wanted), Kind))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Forge] Ropa desconocida: %s"), *Wanted);
+		return;
+	}
+	if (!OutfitVisual.Build(GetMesh(), ArmPivot, Kind, OutfitColors))
+	{
+		return;
+	}
+	bOwnEliteLook = bWarlord;
+	const forge::OutfitBody BodyLook = forge::outfitBody(Kind);
+	auto Hex = [](const FString& Setting, unsigned Default)
+	{
+		return Setting.IsEmpty() ? FLinearColor(FColor((Default >> 16) & 255, (Default >> 8) & 255, Default & 255)) : FLinearColor(FColor::FromHex(Setting));
+	};
+	Weapon->SetStaticMesh(nullptr);  // El arma ya es la del modelo
+	const TArray<FName> Slots = GetMesh()->GetMaterialSlotNames();
+	for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
+	{
+		// El maniquí de Epic lleva los brazos en la ranura del torso, y la cabeza y las piernas en la otra.
+		const bool bArms = Slots.IsValidIndex(Slot) && Slots[Slot].ToString().Contains(TEXT("Torso"));
+		UMaterialInstanceDynamic* Limb = UMaterialInstanceDynamic::Create(FForgeOutfitVisual::LoadCloth(), this);
+		Limb->SetScalarParameterValue(TEXT("Detalle"), 0.f);
+		Limb->SetVectorParameterValue(ColorParam, bArms ? Hex(SkinColor, BodyLook.arms) : Hex(PantsColor, BodyLook.legs));
+		GetMesh()->SetMaterial(Slot, Limb);
+		LimbMaterials.Add(Limb);
+	}
+}
+
+void AForgeEnemy::SetDressedSignal(const FLinearColor& Color, float Strength)
+{
+	OutfitVisual.SetSignal(Color, Strength);
+	for (UMaterialInstanceDynamic* Limb : LimbMaterials)
+	{
+		Limb->SetVectorParameterValue(TEXT("Aviso"), Color);
+		Limb->SetScalarParameterValue(TEXT("FuerzaAviso"), Strength);
+	}
 }
 
 void AForgeEnemy::LoadAnimations()
@@ -1140,16 +1243,19 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	float ArmSpeed = 6.f;
 	FLinearColor Color = BodyColor;
 	FLinearColor WeaponColor = BodyColor * 0.6f;
+	float Signal = 0.f;  // Con ropa: cuánto la tiñe el color de aviso o de estado
 	const double Now = GetWorld()->GetTimeSeconds();
 	const forge::EnemyMode Mode = Brain.mode();
 
 	if (Mode == forge::EnemyMode::Dead)
 	{
 		Color = WeaponColor = ForgeSignal::Dead;
+		Signal = 0.55f;
 	}
 	else if (Brain.breakMeter().vulnerable())
 	{
 		Color = WeaponColor = ForgeSignal::Broken;
+		Signal = 0.65f;
 	}
 	else if (Brain.telegraphing())
 	{
@@ -1160,18 +1266,21 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 			WantPitch = 110.f;
 			const float Pulse = 0.5f + 0.5f * FMath::Sin(static_cast<float>(Now) * 25.f);
 			Color = WeaponColor = FMath::Lerp(FLinearColor(0.3f, 0.f, 0.f), ForgeSignal::Unblock, Pulse);
+			Signal = 0.8f;
 		}
 		else
 		{
 			WantPitch = 75.f;
 			WeaponColor = FMath::Lerp(BodyColor, Kind == 'R' ? ForgeSignal::Fast : ForgeSignal::Warn, FMath::Min(1.f, T * 1.5f));
 			Color = FMath::Lerp(BodyColor, WeaponColor, 0.6f);
+			Signal = 0.65f * FMath::Min(1.f, T * 1.5f);
 		}
 		ArmSpeed = Kind == 'R' ? 14.f : 8.f;
 	}
 	else if (Mode == forge::EnemyMode::Staggered)
 	{
 		Color = WeaponColor = ForgeSignal::Stun;
+		Signal = 0.6f;
 		ArmSpeed = 2.f;
 	}
 	if (Brain.telegraphing())
@@ -1210,10 +1319,17 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 		WeaponMaterial->SetVectorParameterValue(ColorParam, WeaponColor);
 	}
 
+	if (OutfitVisual.IsBuilt())
+	{
+		const bool bNormalWarning = Brain.alive() && Brain.telegraphing() && !IsCurrentUnblockable() && !Brain.breakMeter().vulnerable();
+		SetDressedSignal(bNormalWarning ? (IsCurrentFast() ? ForgeSignal::Fast : ForgeSignal::Warn) : Color, Signal);
+	}
+
 	// Muelle amortiguado hacia la vertical; roto se queda inclinado y muerto cae de espaldas.
 	const FVector2D Rest = Brain.breakMeter().vulnerable() ? FVector2D(-12.f, 0.f) : FVector2D::ZeroVector;
-	TiltVelocity += ((Rest - Tilt) * 120.f - TiltVelocity * 9.f) * DeltaSeconds;
-	Tilt += TiltVelocity * DeltaSeconds;
+	const float TiltStep = FMath::Min(DeltaSeconds, 1.f / 30.f);  // Con un tirón largo el muelle se dispara y hasta levanta a los muertos
+	TiltVelocity += ((Rest - Tilt) * 120.f - TiltVelocity * 9.f) * TiltStep;
+	Tilt += TiltVelocity * TiltStep;
 	Tilt.X = FMath::Clamp(Tilt.X, -40.f, 40.f);
 	Tilt.Y = FMath::Clamp(Tilt.Y, -40.f, 40.f);
 	if (bQuadruped || bLarva)
@@ -1225,10 +1341,14 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	else
 	{
 		Visual->SetRelativeRotation(FRotator(-Tilt.X + DeathLean, 0.f, Tilt.Y));
+		if (OutfitVisual.IsBuilt())
+		{
+			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight + DressedDeathLift * DeathLean / 85.f));
+		}
 	}
 	if (EliteMark)
 	{
-		EliteMark->SetVisibility(Brain.alive() && !bDormant);
+		EliteMark->SetVisibility(Brain.alive() && !bDormant && !bOwnEliteLook);
 		EliteMark->AddLocalRotation(FRotator(0.f, 90.f * DeltaSeconds, 0.f));
 	}
 }

@@ -412,6 +412,46 @@ std::vector<FxRecipe> buildCatalog() {
     }
     r.push_back({"aterrizaje", {wave(C::DustRing, F::Ground, 50, 260, 0.36, FxColor{0.6, 0.55, 0.5}, Dust, 0.5),
         dust(9, 330, 90, 34, 0.55, Dust, 0.30)}, {}});
+
+    // ================= Cuerpos que se deshacen =================
+    {
+        // Láminas de ceniza: se desprenden despacio, el viento las lleva y se deshacen en el aire. El eje es el viento.
+        const FxColor ash{0.11, 0.092, 0.08}, pale{0.25, 0.23, 0.21};
+        FxEmitter flakes = shards(2, 200, 24, 3.6, 1.7, ash, pale, FxBlend::Alpha, 1);
+        flakes.facing = FxFacing::Velocity;  // Alargadas: de cara a la cámara y tan pequeñas parecían cuadrados
+        flakes.stretch = 1.9;
+        flakes.grow = 0.25;
+        flakes.lift = 60;
+        flakes.drag = 0.25;
+        flakes.gravity = -25;
+        flakes.spin = 260;
+        flakes.radius = 5;
+        flakes.spread = 0.12;
+        flakes.erodeTo = 0.5;
+        // Polvo fino entre las láminas: es lo que da la estela.
+        FxEmitter grains = flakes;
+        grains.cell = C::SmokeA;
+        grains.altCell = C::SmokeB;
+        grains.facing = FxFacing::Camera;
+        grains.stretch = 1;
+        grains.count = 4;
+        grains.size = {1.4, 4.0};
+        grains.speed = {60, 300};
+        grains.life = {0.9, 2.0};
+        grains.grow = 0.6;
+        grains.radius = 8;
+        r.push_back({"ceniza", {flakes, grains}, {}, true});
+        // La misma, clara: para lugares oscuros como la mazmorra.
+        for (FxEmitter* e : {&flakes, &grains}) {
+            e->from = FxColor{0.62, 0.58, 0.55};
+            e->to = FxColor{0.95, 0.92, 0.90};
+        }
+        r.push_back({"ceniza_clara", {flakes, grains}, {}, true});
+        FxEmitter veil = dust(1, 110, 25, 26, 1.3, FxColor{0.13, 0.115, 0.10}, 0.16);
+        veil.lift = 35;
+        veil.drag = 0.5;
+        r.push_back({"ceniza_velo", {veil}, {}, true});
+    }
     return r;
 }
 
@@ -440,10 +480,11 @@ void FxSystem::spawn(const FxRecipe& recipe, const FxSpawn& where) {
     const FxVec axis = unit(where.axis, {1, 0, 0});
     const FxVec side = sideOf(axis);
     const FxVec lift = cross(axis, side);
+    const int limit = recipe.ambient ? static_cast<int>(budget_ * kFxAmbientShare) : budget_;
     auto pick = [this](const FxRange& range) { return lerp(range.min, range.max, rng_.unit()); };
     for (const FxEmitter& e : recipe.emitters) {
         for (int i = 0; i < e.count; ++i) {
-            if (static_cast<int>(particles_.size()) >= budget_) return;
+            if (static_cast<int>(particles_.size()) >= limit) return;
             FxParticle p;
             // Dirección dentro del cono, repartida por igual en la esfera.
             const double open = std::cos(e.cone * kPi / 180), close = std::cos(e.coneMin * kPi / 180);

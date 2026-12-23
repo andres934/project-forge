@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 
 #include "forge/Defense.h"
+#include "forge/EnemyOutfit.h"
 
 #include "ForgeEnemyProjectile.generated.h"
 
@@ -25,6 +26,9 @@ public:
 
 	void Launch(AActor* InThrower, AForgeCharacter* InHero, const forge::IncomingAttack& InAttack, const FVector& InDirection,
 		float InSpeed, float InMaxRange, float InHitRadius, float Length, const FLinearColor& Color);
+
+	// Después de lanzarla: con el modelo del arma de quien la tira, en vez del palo gris.
+	void Dress(forge::OutfitKind Kind);
 
 	// Caída (cm/s²) y segundos que se queda clavada antes de desaparecer. PROVISIONAL.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Jabalina") float Gravity = 250.f;

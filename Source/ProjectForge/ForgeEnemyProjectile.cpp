@@ -4,8 +4,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "ForgeCharacter.h"
+#include "ForgeOutfitVisual.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 AForgeEnemyProjectile::AForgeEnemyProjectile()
@@ -48,6 +50,22 @@ void AForgeEnemyProjectile::Launch(AActor* InThrower, AForgeCharacter* InHero, c
 	}
 	SetActorRotation(Velocity.Rotation());
 	bLaunched = true;
+}
+
+void AForgeEnemyProjectile::Dress(forge::OutfitKind Kind)
+{
+	const FVector Stick = Mesh->GetRelativeScale3D();
+	Mesh->SetRelativeScale3D(FVector::OneVector);  // La escala fina era para el cubo
+	if (UProceduralMeshComponent* Model = FForgeOutfitVisual::MakeWeapon(Mesh, Kind))
+	{
+		// El modelo se mide desde la empuñadura; el proyectil, desde su centro.
+		Model->SetRelativeLocation(FVector(-Model->CalcBounds(FTransform::Identity).Origin.X, 0.0, 0.0));
+		Mesh->SetStaticMesh(nullptr);
+	}
+	else
+	{
+		Mesh->SetRelativeScale3D(Stick);
+	}
 }
 
 void AForgeEnemyProjectile::Tick(float DeltaSeconds)

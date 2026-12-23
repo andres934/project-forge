@@ -256,7 +256,7 @@ void AForgeHUD::DrawEnemyWarnings()
 		}
 		const float T = Enemy->GetTelegraphFraction();
 		FString Text = TEXT("!");
-		FLinearColor Color(1.f, 0.55f, 0.f);
+		FLinearColor Color = ForgeSignal::Warn;
 		if (Enemy->IsCurrentUnblockable())
 		{
 			Text = TEXT("<< IMPARABLE: ESQUIVA >>");
