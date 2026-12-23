@@ -532,6 +532,12 @@ void AForgeFeel::FindPaintedGround()
 			}
 		}
 	}
+	// De menor a mayor: si uno pisa a otro (el empedrado de la plaza sobre la tierra del pueblo), manda el pequeño
+	PaintedGround.Sort([](const FPaintedGround& A, const FPaintedGround& B)
+	{
+		const FVector One = A.Local.GetSize() * A.Where.GetScale3D(), Two = B.Local.GetSize() * B.Where.GetScale3D();
+		return FMath::Abs(One.X * One.Y) < FMath::Abs(Two.X * Two.Y);
+	});
 	UE_LOG(LogTemp, Log, TEXT("[Forge] Suelos para las pisadas: %d losas de piedra y %d pintados"), Slabs.Num(), PaintedGround.Num());
 	PaintedGround.Insert(Slabs, 0);
 }
