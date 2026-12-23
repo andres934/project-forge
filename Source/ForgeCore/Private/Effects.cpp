@@ -416,17 +416,31 @@ std::vector<FxRecipe> buildCatalog() {
     // ================= Cuerpos que se deshacen =================
     {
         // Láminas de ceniza: se desprenden despacio, el viento las lleva y se deshacen en el aire. El eje es el viento.
-        const FxColor ash{0.085, 0.07, 0.06}, pale{0.20, 0.185, 0.17};
-        FxEmitter flakes = shards(3, 150, 32, 4.2, 1.5, ash, pale, FxBlend::Alpha, 1);
+        const FxColor ash{0.11, 0.092, 0.08}, pale{0.25, 0.23, 0.21};
+        FxEmitter flakes = shards(2, 200, 24, 3.6, 1.7, ash, pale, FxBlend::Alpha, 1);
+        flakes.facing = FxFacing::Velocity;  // Alargadas: de cara a la cámara y tan pequeñas parecían cuadrados
+        flakes.stretch = 1.9;
         flakes.grow = 0.25;
-        flakes.lift = 55;
-        flakes.drag = 0.35;
+        flakes.lift = 60;
+        flakes.drag = 0.25;
         flakes.gravity = -25;
         flakes.spin = 260;
         flakes.radius = 5;
         flakes.spread = 0.12;
         flakes.erodeTo = 0.5;
-        r.push_back({"ceniza", {flakes}, {}, true});
+        // Polvo fino entre las láminas: es lo que da la estela.
+        FxEmitter grains = flakes;
+        grains.cell = C::SmokeA;
+        grains.altCell = C::SmokeB;
+        grains.facing = FxFacing::Camera;
+        grains.stretch = 1;
+        grains.count = 4;
+        grains.size = {1.4, 4.0};
+        grains.speed = {60, 300};
+        grains.life = {0.9, 2.0};
+        grains.grow = 0.6;
+        grains.radius = 8;
+        r.push_back({"ceniza", {flakes, grains}, {}, true});
         FxEmitter veil = dust(1, 110, 25, 26, 1.3, FxColor{0.13, 0.115, 0.10}, 0.16);
         veil.lift = 35;
         veil.drag = 0.5;

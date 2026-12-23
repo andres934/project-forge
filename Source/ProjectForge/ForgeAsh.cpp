@@ -15,6 +15,9 @@ namespace
 {
 // Cuánto manda el ruido frente al avance recto. El mismo valor que MEZCLA en create_enemy_assets.py.
 constexpr float AshNoiseShare = 0.4f;
+// Con el ruido, el primer y el último tramo del frente no tocan nada: se saltan para que empiece y acabe a su hora.
+constexpr float AshFrontStart = 0.18f;
+constexpr float AshFrontEnd = 0.94f;
 
 // Un punto al azar de la malla, en el mundo.
 FVector RandomPointOn(const UMeshComponent* Mesh)
@@ -145,6 +148,7 @@ bool FForgeAsh::Begin(AActor* Owner, const FVector& Along, const FVector& InWind
 
 void FForgeAsh::Advance(float Progress)
 {
+	Progress = FMath::Lerp(AshFrontStart, AshFrontEnd, FMath::Clamp(Progress, 0.f, 1.f));
 	for (UMaterialInstanceDynamic* Paint : Paints)
 	{
 		Paint->SetScalarParameterValue(TEXT("Ceniza"), Progress);

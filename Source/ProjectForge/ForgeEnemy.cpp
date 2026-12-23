@@ -1307,8 +1307,9 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 
 	// Muelle amortiguado hacia la vertical; roto se queda inclinado y muerto cae de espaldas.
 	const FVector2D Rest = Brain.breakMeter().vulnerable() ? FVector2D(-12.f, 0.f) : FVector2D::ZeroVector;
-	TiltVelocity += ((Rest - Tilt) * 120.f - TiltVelocity * 9.f) * DeltaSeconds;
-	Tilt += TiltVelocity * DeltaSeconds;
+	const float TiltStep = FMath::Min(DeltaSeconds, 1.f / 30.f);  // Con un tirón largo el muelle se dispara y hasta levanta a los muertos
+	TiltVelocity += ((Rest - Tilt) * 120.f - TiltVelocity * 9.f) * TiltStep;
+	Tilt += TiltVelocity * TiltStep;
 	Tilt.X = FMath::Clamp(Tilt.X, -40.f, 40.f);
 	Tilt.Y = FMath::Clamp(Tilt.Y, -40.f, 40.f);
 	if (bQuadruped || bLarva)

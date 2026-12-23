@@ -29,7 +29,7 @@ class AForgeEnemyCamp;
 // Colores de aviso y de estado, los mismos para todos los enemigos y el jefe.
 namespace ForgeSignal
 {
-const FLinearColor Warn(1.f, 0.55f, 0.f);        // Golpe normal: naranja
+const FLinearColor Warn(1.f, 0.2f, 0.f);         // Golpe normal: naranja (en lineal: con 0.55 se veía dorado, casi como el rápido)
 const FLinearColor Fast(1.f, 0.9f, 0.1f);        // Golpe rápido: amarillo
 const FLinearColor Unblock(1.f, 0.05f, 0.05f);   // Imparable: rojo que parpadea
 const FLinearColor Stun(0.6f, 0.3f, 0.9f);       // Tambaleo o desviado por parry
@@ -168,7 +168,7 @@ public:
 	// Al morir se deshace en ceniza (ForgeAsh.h). AshSeconds 0 = desaparece sin más, como antes.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshDelay = 1.3f;     // s desde que muere: el tiempo de caer
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshSeconds = 2.8f;   // s en deshacerse entero
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 AshFlakes = 170;     // Puntos del cuerpo que sueltan ceniza
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 AshFlakes = 260;     // Puntos del cuerpo que sueltan ceniza
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshGrain = 13.f;     // cm de los trozos que se desprenden
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FVector AshWind = FVector(0.75, 0.6, 0.3);
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor = TEXT("A8765A");
