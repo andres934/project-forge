@@ -120,18 +120,18 @@ FString AForgeVillager::GetInteractPrompt() const
 
 void AForgeVillager::FindService()
 {
-	const forge::VillagerRole Role = GetRole();
-	if (Role == forge::VillagerRole::Merchant || Role == forge::VillagerRole::Keeper)
+	const forge::VillagerRole MyRole = GetRole();
+	if (MyRole == forge::VillagerRole::Merchant || MyRole == forge::VillagerRole::Keeper)
 	{
 		for (TActorIterator<AForgeCounter> It(GetWorld()); It; ++It)
 		{
-			if (It->IsMerchant() == (Role == forge::VillagerRole::Merchant))
+			if (It->IsMerchant() == (MyRole == forge::VillagerRole::Merchant))
 			{
 				Service = *It;
 			}
 		}
 	}
-	else if (Role == forge::VillagerRole::Carpenter)
+	else if (MyRole == forge::VillagerRole::Carpenter)
 	{
 		for (TActorIterator<AForgeStation> It(GetWorld()); It; ++It)
 		{
