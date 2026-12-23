@@ -1,5 +1,5 @@
 // Habilidades por afinidad (GDD 1.6 y 1.6.1): catálogo de guanteletes y espada, desbloqueo por nivel de afinidad,
-// puntos y rangos, 4 ranuras de activas por arma, enfriamientos, pasivas, ímpetu y definitiva (tecla R).
+// puntos y rangos, 8 accesos directos (habilidades por arma y objetos de recuperación comunes a las dos), enfriamientos, pasivas, ímpetu y definitiva (tecla R).
 // Nombres, niveles y cifras PROVISIONALES (1.6.1) y configurables.
 #pragma once
 
@@ -104,8 +104,15 @@ struct AbilityConfig {
     double momentumPerPerfectBlock = 8;
     double momentumDecayDelay = 6;    // s sin combate
     double momentumDecayPerSecond = 4;
-    int slots = 4;                    // Activas equipadas por arma (gatillo + 4 botones)
+    int slots = 8;                    // Accesos directos (Paola, 23 dic): teclas 1-8, como mucho kMaxSlots
+    int autoSlots = 4;                // Las habilidades nuevas entran solas solo en estos; el resto queda libre
 };
+
+constexpr int kMaxSlots = 8;
+// Un acceso directo guarda el id de una habilidad u «objeto:<nombre>».
+inline constexpr const char* kItemSlotPrefix = "objeto:";
+FORGECORE_API std::string itemSlotId(const std::string& itemId);
+FORGECORE_API std::string itemOfSlotId(const std::string& slotId);  // Vacío si no es un objeto
 
 // Catálogo completo de 1.6.1: 14 habilidades por familia.
 FORGECORE_API const std::vector<AbilityDef>& abilityCatalog();
@@ -153,6 +160,14 @@ public:
     // Reasignación gratis: devuelve todos los puntos de la familia (solo fuera de combate, lo comprueba el motor).
     void resetPoints(WeaponFamily family);
 
+    // Los objetos de recuperación ocupan el mismo acceso con las dos armas (cambiar de arma no los mueve). La habilidad
+    // que hubiera ahí pasa al primer acceso libre. Si el objeto ya estaba en otro, se intercambian. false si no se puede.
+    bool equipItem(int slot, const std::string& itemId);
+    std::string slotItem(int slot) const;  // Vacío si no hay un objeto
+    void clearAbilities(WeaponFamily family);  // Deja los objetos
+    // Primer acceso sin nada; -1 si están todos ocupados.
+    int freeSlot(WeaponFamily family) const;
+
     // Ranuras 0..slots-1. equip() quita la habilidad de otra ranura si ya estaba puesta.
     bool equip(WeaponFamily family, int slot, const AbilityDef& def, int affinityLevel);
     void unequip(WeaponFamily family, int slot);
@@ -177,7 +192,8 @@ public:
 private:
     AbilityConfig config_;
     std::map<std::string, int> bought_;  // Rangos comprados por encima del 1
-    std::array<std::array<std::string, 8>, 2> slots_{};
+    int slotCount() const;
+    std::array<std::array<std::string, 8>, 2> slots_{};  // Los objetos están repetidos en las dos filas
 };
 
 // Enfriamientos por habilidad.

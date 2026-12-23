@@ -53,7 +53,7 @@ TEST_CASE("Solo se equipan activas y nucleo desbloqueadas, y sin repetir") {
     CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("juicio_del_filo"), level));  // Definitiva: tecla R
     CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("corte_en_cruz"), level));  // Nivel 35
     CHECK(!book.equip(WeaponFamily::Sword, 0, *findAbility("embestida"), level));  // Otra arma
-    CHECK(!book.equip(WeaponFamily::Sword, 4, *findAbility("remolino"), level));  // Solo 4 ranuras
+    CHECK(!book.equip(WeaponFamily::Sword, 8, *findAbility("remolino"), level));  // Solo 8 accesos
     CHECK(book.equip(WeaponFamily::Sword, 0, *findAbility("remolino"), level));
     CHECK(book.equip(WeaponFamily::Sword, 2, *findAbility("remolino"), level));
     CHECK(book.slot(WeaponFamily::Sword, 0) == nullptr);  // Se movió, no se duplica

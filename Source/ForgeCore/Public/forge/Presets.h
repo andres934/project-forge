@@ -1,4 +1,5 @@
-// Conjuntos guardados (GDD 3.4, hito 11): hasta 3, cada uno con el arma, la armadura y las habilidades activas. Lo que
+// Conjuntos guardados (GDD 3.4, hito 11): hasta 3, cada uno con el arma, la armadura y las habilidades activas (los objetos
+// de los accesos directos no: se quedan donde están al cambiar). Lo que
 // usa tiene que estar en el inventario, no en el almacén. Cambiar tarda un momento, sin pausa, y un golpe lo corta.
 // Cifras PROVISIONALES y configurables.
 #pragma once

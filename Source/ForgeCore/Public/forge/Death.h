@@ -87,6 +87,8 @@ public:
     bool spend(const std::string& id, int count);
     // Guarda directamente en el almacén (lo fabricado en la estación del pueblo ya está a salvo).
     void store(const std::string& id, int count) { addMaterials(secured_, id, count); }
+    // Tirar lo que se lleva encima (o del botín de la mazmorra): desaparece. No toca el almacén.
+    bool discard(const std::string& id, int count, bool fromDungeon);
     // Llegar a un punto seguro: lo recogido queda a salvo. Devuelve cuánto se aseguró.
     int secure();
 

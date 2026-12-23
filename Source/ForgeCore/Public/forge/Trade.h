@@ -46,6 +46,8 @@ struct TradeConfig {
         {WareKind::Tool, "pico_bronce", 40, -1},
         {WareKind::Tool, "hacha_bronce", 40, -1},
         {WareKind::Supply, kMinorPotion, 25, 5},
+        {WareKind::Supply, kTravelBread, 8, 10},
+        {WareKind::Supply, kDriedMeat, 10, 10},
         {WareKind::Material, "Carbon", 12, 10},
         {WareKind::Material, "Lingote de bronce", 30, 10},
         {WareKind::Supply, "Plano: Corte fino de pino", 60, 1},
@@ -101,11 +103,6 @@ FORGECORE_API bool deservesFreeTool(const TradeState& t, const std::string& tool
 
 // ---- Usar un suministro ----
 
-struct PotionConfig {
-    double healShare = 0.35;       // De la vida máxima
-    double drinkSeconds = 0.8;     // Un golpe recibido lo interrumpe y no gasta la poción
-    double cooldownSeconds = 12;   // Entre pociones
-};
 // Aprende el plano y lo gasta. false si no lo tienes o ya lo sabías.
 FORGECORE_API bool learnPlan(const std::string& id, Belongings& b, CraftLog& log);
 FORGECORE_API bool spendSupply(Belongings& b, const std::string& id);  // Solo del inventario

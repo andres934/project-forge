@@ -158,6 +158,7 @@ public:
 	AForgeStation* GetStation() const;
 	bool UiStartCraft(const forge::RecipeDef& Recipe, int32 Units, const std::string& Supplement);
 	bool UiEquip(int32 Uid);
+	bool UiUnequip(forge::GearSlot Slot);  // Quitarse la pieza sin poner otra
 	const forge::GearBag& GetGear() const { return Gear; }
 	const forge::Loadout& GetLoadout() const { return Equipped; }
 	const forge::LoadoutStats& GetEquipStats() const { return EquipStats; }
@@ -181,9 +182,11 @@ public:
 	const forge::TradeState& GetTrade() const { return Trade; }
 	const forge::PresetList& GetPresets() const { return Presets; }
 	int32 GetCurrentPreset() const;  // El que llevas puesto tal cual; -1 si ninguno
-	int32 GetPotionCount() const;
-	float GetPotionCooldown() const { return PotionCooldownLeft; }
-	float GetDrinkFraction() const;  // 0 si no está bebiendo
+	int32 GetSupplyCount(const std::string& Id) const;  // Lo que llevas encima
+	const forge::RecoveryConfig& GetRecoveryConfig() const { return RecoverySettings; }
+	const forge::RecoveryState& GetRecovery() const { return Recovery; }
+	float GetDrinkFraction() const;  // 0 si no está tomando nada
+	FString GetDrinkName() const;    // Lo que está tomando, o lo último que tomó
 	void OpenCounter(AForgeCounter* Counter);
 	AForgeCounter* GetCounter() const;
 	bool UiBuy(const std::string& Id, int32 Count);
@@ -192,7 +195,8 @@ public:
 	bool UiMoveGear(int32 Uid, bool bToStorage);
 	bool UiMoveSupply(const std::string& Id, int32 Count, bool bToStorage);
 	bool UiStoreLooseGear();
-	bool UiUseSupply(const std::string& Id);  // Beber la poción o aprender el plano
+	bool UiUseSupply(const std::string& Id);  // Tomar la poción o el alimento, o aprender el plano
+	bool UiDiscard(const forge::InventoryEntry& Entry, int32 Count);  // Tirar: es definitivo
 	bool UiSavePreset(int32 Index);
 	bool UiClearPreset(int32 Index);
 	bool StartPresetSwap(int32 Index);
@@ -242,6 +246,7 @@ public:
 	bool UiAssignSlot(const forge::AbilityDef& Def, int32 Slot);
 	bool UiSwapSlots(int32 From, int32 To);
 	bool UiClearSlot(int32 Slot);
+	bool UiAssignItem(const std::string& ItemId, int32 Slot);  // Objeto de recuperación; Slot < 0: el primero libre
 	const FString& GetMenuMessage(float& OutAlpha) const;
 	float GetSwapFraction() const { return SwapLeft > 0.f ? 1.f - SwapLeft / FMath::Max(0.01f, WeaponSwapSeconds) : 0.f; }
 	FString GetSwapTargetName() const;
@@ -294,6 +299,9 @@ public:
 	UFUNCTION(Exec) void ForgeVender(const FString& Id, int32 Cantidad);    // hueso 3 | hoja_bronce
 	UFUNCTION(Exec) void ForgeConjunto(int32 Numero, const FString& Accion);  // «1 guardar» o «1» para ponérselo
 	UFUNCTION(Exec) void ForgePocion();
+	UFUNCTION(Exec) void ForgeAcceso(int32 Ranura, const FString& Objeto);  // «5 pan»: pone el objeto en ese acceso directo; sin objeto lo vacía
+	UFUNCTION(Exec) void ForgeQuitar(const FString& Ranura);                // guanteletes | hoja | empunadura | cabeza | torso | piernas
+	UFUNCTION(Exec) void ForgeTirar(const FString& Id, int32 Cantidad);     // hueso 3 | yelmo_bronce
 	UFUNCTION(Exec) void ForgeBotin(const FString& Pieza, int32 Elite);     // Equipo de enemigo: espada | guanteletes | armadura
 	UFUNCTION(Exec) void ForgeReponer();                                    // El comerciante repone ya
 	// Efectos y sonidos (ForgeCharacterFeel.cpp)
@@ -308,7 +316,7 @@ public:
 	UFUNCTION(Exec) void ForgeHabilidad(int32 Ranura, const FString& Id);
 	UFUNCTION(Exec) void ForgeImpetu(float Valor);
 	UFUNCTION(Exec) void ForgeEnfriamientos(int32 Activos);
-	UFUNCTION(Exec) void ForgeUsar(int32 Ranura);  // 1-4 habilidad de la ranura, 0 definitiva (pruebas sin teclado)
+	UFUNCTION(Exec) void ForgeUsar(int32 Ranura);  // 1-8 acceso directo (habilidad u objeto), 0 definitiva (pruebas sin teclado)
 	UFUNCTION(Exec) void ForgeEspadaPose(float X, float Y, float Z, float Pitch, float Yaw, float Roll);
 	// Partida (hito 7, GDD 14.4): solo autoguardado; estas órdenes informan o cambian de ranura, no guardan a mano.
 	UFUNCTION(Exec) void ForgePartida();                              // Estado del guardado
@@ -522,9 +530,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float RestockHours = 1.f;         // Horas jugadas entre reposiciones
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") TArray<FString> MerchantPrices;   // «objeto|precio|existencias»
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") TArray<FString> MaterialValues;   // «material|valor»
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float PotionHealShare = 0.35f;    // De la vida máxima
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float PotionDrinkSeconds = 0.8f;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") float PotionCooldownSeconds = 12.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Comercio") TArray<FString> RecoveryItems;    // «objeto|vida|estamina|reparto|uso|espera»
 
 	// Muerte y bolsa recuperable (hito 5, GDD 2.6).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Muerte") float DeathScreenSeconds = 4.f;
@@ -645,15 +651,7 @@ private:
 	UAnimSequence* AbilityAnimFor(const forge::AbilityDef& Def) const;
 	void StartDashStrike(const forge::AttackAction& Strike, UAnimSequence* Anim, double Range, const forge::AbilityDef* Ability, bool bDashWithoutTarget);
 	void SlotPressed(int32 Slot);
-	void Slot1Pressed() { SlotPressed(0); }
-	void Slot2Pressed() { SlotPressed(1); }
-	void Slot3Pressed() { SlotPressed(2); }
-	void Slot4Pressed() { SlotPressed(3); }
 	void SlotReleased(int32 Slot);
-	void Slot1Released() { SlotReleased(0); }
-	void Slot2Released() { SlotReleased(1); }
-	void Slot3Released() { SlotReleased(2); }
-	void Slot4Released() { SlotReleased(3); }
 	// Ráfaga y demás habilidades de mantener (forge::ChannelRun).
 	void StartChannel(const forge::AbilityDef& Def, int32 Rank);
 	void UpdateChannel(float DeltaSeconds);
@@ -738,6 +736,7 @@ private:
 	bool FinishSale(const forge::TradeResult& Result, const FString& Name, const std::string& Id, const char* Kind);
 	bool FinishMove(forge::MoveResult Result);
 	void QuickItemPressed();
+	void UseRecovery(const std::string& Id);
 	bool CanDrinkNow() const;
 	bool HandsBusy() const { return SwapLeft > 0.f || DrinkLeft > 0.f; }  // Cambiando de arma o bebiendo: no se ataca
 	void InterruptHands();
@@ -981,7 +980,9 @@ private:
 	// Inventario, comercio y conjuntos
 	forge::InventoryConfig InventorySettings;
 	forge::TradeConfig TradeSettings;
-	forge::PotionConfig PotionSettings;
+	forge::RecoveryConfig RecoverySettings;
+	forge::RecoveryState Recovery;
+	std::string UsingItem;  // Lo que se está tomando (o lo último)
 	forge::Supplies SupplyStock;
 	forge::TradeState Trade;
 	forge::PresetList Presets{};
@@ -989,7 +990,6 @@ private:
 	int32 PendingPreset = -1;  // Conjunto al que se está cambiando; -1 = solo el arma
 	int32 LastPreset = -1;
 	float DrinkLeft = 0.f;
-	float PotionCooldownLeft = 0.f;
 
 	// Muerte, salida y bolsa
 	forge::Expedition Expedition;

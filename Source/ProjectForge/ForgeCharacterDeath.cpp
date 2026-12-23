@@ -239,6 +239,7 @@ void AForgeCharacter::Die()
 	SwapLeft = 0.f;
 	PendingPreset = -1;
 	DrinkLeft = 0.f;
+	Recovery.stopEffect();
 	bBlockHeld = false;
 	bExitHeld = false;
 	Defense.releaseBlock();

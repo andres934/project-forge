@@ -269,6 +269,12 @@ void AForgeCharacter::ApplySave(const forge::SaveData& Data)
 	const std::vector<std::string> Dropped = Abilities.restore(Data.abilityRanks, Data.abilitySlots);
 	for (const std::string& Id : Dropped)
 	{
+		const std::string Item = forge::itemOfSlotId(Id);
+		if (!Item.empty())
+		{
+			Notify(FString::Printf(TEXT("Objeto de los accesos directos que ya no existe: %s"), *Utf8(Item)), WarningColor, 10.f);
+			continue;
+		}
 		Notify(FString::Printf(TEXT("Habilidad guardada que ya no existe: %s (sus puntos vuelven a estar libres)"), *Utf8(Id)), WarningColor, 10.f);
 	}
 	SavedWeaponFamily = Utf8(Data.activeFamily);

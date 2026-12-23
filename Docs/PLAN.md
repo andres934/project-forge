@@ -171,6 +171,15 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
   Calidad del 5 al 60 %, para que lo fabricado siga siendo mejor. Las espadas dan hoja y empuñadura.
 - Con dos o más conjuntos guardados X pasa al siguiente; si no, alterna guanteletes y espada. Tarda 1,2 s y un golpe
   recibido lo corta. Los conjuntos se guardan fuera de combate.
+- Accesos directos (Paola, 23 dic): 8, con las teclas 1–8, para habilidades y objetos de recuperación. Los objetos ocupan
+  el mismo acceso con las dos armas, y ni cambiar de arma ni de conjunto los mueve. Las habilidades nuevas entran solas
+  solo en los cuatro primeros. Se cambian fuera de combate.
+- Alimentos (sin fabricar todavía; los vende el comerciante, 10 de cada): Pan de viaje, 30 % de la vida en 15 s, 8 monedas;
+  Cecina de ciervo, 60 % de la estamina en 10 s, 10 monedas. 1,5 s en comerlos y 20 s de espera entre alimentos, aparte de
+  la espera de la poción. Un alimento nuevo sustituye al anterior: no se acumulan.
+- Inventario (23 dic): clic elige, doble clic equipa o toma. Se filtra por tipo y se ordena por tipo, nombre, rareza o
+  cantidad. Quitarse una pieza pide sitio libre. Tirar es definitivo, pide un segundo clic y no vale para lo puesto, lo de un
+  conjunto ni lo del almacén.
 - Poción de curación menor (Z): 35 % de la vida, 0,8 s, 12 s de espera; un golpe la corta sin gastarla. También la
   sueltan a veces saqueadores, lanzadores (5 %) y duelistas (10 %).
 

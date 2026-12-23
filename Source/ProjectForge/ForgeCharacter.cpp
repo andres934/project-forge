@@ -273,9 +273,9 @@ void AForgeCharacter::BuildInput()
 	ExitAction = MakeAction(TEXT("IA_SalirMazmorra"), EInputActionValueType::Boolean);
 
 	SlotActions.Reset();
-	for (int32 i = 0; i < 4; ++i)
+	for (int32 i = 0; i < forge::kMaxSlots; ++i)
 	{
-		SlotActions.Add(MakeAction(*FString::Printf(TEXT("IA_Habilidad%d"), i + 1), EInputActionValueType::Boolean));
+		SlotActions.Add(MakeAction(*FString::Printf(TEXT("IA_AccesoDirecto%d"), i + 1), EInputActionValueType::Boolean));
 	}
 	UltimateAction = MakeAction(TEXT("IA_Definitiva"), EInputActionValueType::Boolean);
 	SwapAction = MakeAction(TEXT("IA_CambiarArma"), EInputActionValueType::Boolean);
@@ -314,11 +314,13 @@ void AForgeCharacter::BuildInput()
 	MappingContext->MapKey(ParryAction, EKeys::F);
 	MappingContext->MapKey(InteractAction, EKeys::E);
 	MappingContext->MapKey(ExitAction, EKeys::G);
-	// Habilidades (2.4, provisional): 1–4 y R; X cambia de conjunto o de arma; Z bebe una poción; K abre las habilidades.
-	MappingContext->MapKey(SlotActions[0], EKeys::One);
-	MappingContext->MapKey(SlotActions[1], EKeys::Two);
-	MappingContext->MapKey(SlotActions[2], EKeys::Three);
-	MappingContext->MapKey(SlotActions[3], EKeys::Four);
+	// Accesos directos 1–8 (habilidades y objetos de recuperación) y R; X cambia de conjunto o de arma; Z bebe una
+	// poción; K abre las habilidades.
+	const FKey SlotKeys[forge::kMaxSlots] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight};
+	for (int32 i = 0; i < forge::kMaxSlots; ++i)
+	{
+		MappingContext->MapKey(SlotActions[i], SlotKeys[i]);
+	}
 	MappingContext->MapKey(UltimateAction, EKeys::R);
 	MappingContext->MapKey(SwapAction, EKeys::X);
 	MappingContext->MapKey(QuickItemAction, EKeys::Z);
@@ -360,15 +362,12 @@ void AForgeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AForgeCharacter::InteractPressed);
 		Input->BindAction(ExitAction, ETriggerEvent::Started, this, &AForgeCharacter::ExitPressed);
 		Input->BindAction(ExitAction, ETriggerEvent::Completed, this, &AForgeCharacter::ExitReleased);
-		Input->BindAction(SlotActions[0], ETriggerEvent::Started, this, &AForgeCharacter::Slot1Pressed);
-		Input->BindAction(SlotActions[1], ETriggerEvent::Started, this, &AForgeCharacter::Slot2Pressed);
-		Input->BindAction(SlotActions[2], ETriggerEvent::Started, this, &AForgeCharacter::Slot3Pressed);
-		Input->BindAction(SlotActions[3], ETriggerEvent::Started, this, &AForgeCharacter::Slot4Pressed);
-		// Soltar la ranura acaba las habilidades de mantener (Ráfaga).
-		Input->BindAction(SlotActions[0], ETriggerEvent::Completed, this, &AForgeCharacter::Slot1Released);
-		Input->BindAction(SlotActions[1], ETriggerEvent::Completed, this, &AForgeCharacter::Slot2Released);
-		Input->BindAction(SlotActions[2], ETriggerEvent::Completed, this, &AForgeCharacter::Slot3Released);
-		Input->BindAction(SlotActions[3], ETriggerEvent::Completed, this, &AForgeCharacter::Slot4Released);
+		for (int32 i = 0; i < SlotActions.Num(); ++i)
+		{
+			Input->BindAction(SlotActions[i], ETriggerEvent::Started, this, &AForgeCharacter::SlotPressed, i);
+			// Soltar la ranura acaba las habilidades de mantener (Ráfaga).
+			Input->BindAction(SlotActions[i], ETriggerEvent::Completed, this, &AForgeCharacter::SlotReleased, i);
+		}
 		Input->BindAction(UltimateAction, ETriggerEvent::Started, this, &AForgeCharacter::UltimatePressed);
 		Input->BindAction(SwapAction, ETriggerEvent::Started, this, &AForgeCharacter::SwapPressed);
 		Input->BindAction(QuickItemAction, ETriggerEvent::Started, this, &AForgeCharacter::QuickItemPressed);
@@ -581,7 +580,7 @@ void AForgeCharacter::UpdateSpeed()
 	}
 	if (DrinkLeft > 0.f)
 	{
-		Speed = WalkSpeed;  // Bebiendo también
+		Speed = WalkSpeed;  // Bebiendo o comiendo también
 	}
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
