@@ -14,6 +14,7 @@
 #include "forge/Death.h"
 #include "forge/Defense.h"
 #include "forge/DungeonRun.h"
+#include "forge/LowReach.h"
 #include "forge/Metrics.h"
 #include "forge/Experience.h"
 #include "forge/Feel.h"
@@ -218,6 +219,8 @@ public:
 	const forge::Weapon& GetActiveWeapon() const { return ActiveWeapon; }
 	const forge::AbilityBook& GetAbilityBook() const { return Abilities; }
 	// Golpe con pasos propios: sus piernas mandan sobre el ajuste de pies al suelo del Animation Blueprint.
+	// Golpe a un enemigo bajo: cuánto hay que agacharse e inclinarse. false = golpe normal.
+	bool GetLowReach(forge::LowReach& Out) const;
 	bool WantsAttackLegs() const { return bAttackStepLegs && MoveState == EForgeMoveState::Attacking; }
 	const forge::Cooldowns& GetCooldowns() const { return AbilityCooldowns; }
 	const forge::Momentum& GetMomentum() const { return MomentumMeter; }
@@ -403,6 +406,12 @@ public:
 	// Si el puño toca al enemigo antes del fotograma de impacto, el golpe (micro-pausa, sacudida y daño) se aplica
 	// al llegar a ese fotograma, con el brazo estirado: si no, la pausa cae a mitad del recorrido y no se siente.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") bool bHitOnContactFrame = true;
+	// Golpes a enemigos bajos (forge/LowReach.h): por debajo de LowReachTop (cm de alto) el puño baja hasta ellos. 0 = nunca.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachTop = 115.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachAim = 0.68f;      // A qué parte de su altura
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachMaxDrop = 32.f;   // cm que baja la cadera
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachMaxBend = 38.f;   // Grados del torso
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachRange = 260.f;    // cm: más lejos no se agacha
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") TArray<FName> GauntletHitBones = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 23.f;  // cm alrededor de cada puño o pie
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja

@@ -58,6 +58,32 @@ float AForgeCharacter::GetChargeFraction() const
 	return FMath::Max(0.01f, static_cast<float>(forge::chargeFraction(Moveset.charge, AttackHeldTime)));
 }
 
+bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
+{
+	// El combo, el golpe cargado, el contraataque y la Ráfaga; las demás habilidades tienen su propia postura.
+	const AActor* Target = AttackTarget.Get();
+	if (LowReachTop <= 0.f || !Target || MoveState != EForgeMoveState::Attacking || ActiveFamily != forge::WeaponFamily::Gauntlets ||
+		(CurrentAbility && !bChanneling) || DistanceTo2D(Target) > LowReachRange)
+	{
+		return false;
+	}
+	const float LastHit = static_cast<float>(CurrentAttack.windup + FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
+	if (!bChanneling && AttackElapsed > LastHit + HitboxTrailSeconds)
+	{
+		return false;  // Ya ha golpeado: se incorpora durante la recuperación
+	}
+	float Radius = 0.f, HalfHeight = 0.f;
+	Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
+	const double Middle = Target->GetActorLocation().Z - FeelFeet().Z;
+	forge::LowReachConfig Settings;
+	Settings.lowTop = LowReachTop;
+	Settings.aimShare = LowReachAim;
+	Settings.dropMax = LowReachMaxDrop;
+	Settings.bendMax = LowReachMaxBend;
+	Out = forge::lowReach(Middle - HalfHeight, Middle + HalfHeight, Settings);
+	return Out.active;
+}
+
 bool AForgeCharacter::GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const
 {
 	OutAnim = nullptr;

@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "forge/LowReach.h"
 #include "ForgeAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -34,6 +35,11 @@ private:
 	float LegTime = 0.f;
 	float LegWeight = 0.f;
 	TArray<TPair<FName, FQuat>> Grip;  // Dedos cerrados: hueso y giro local
+	forge::LowReach Low;               // Golpe a un enemigo bajo
+	float LowWeight = 0.f;
+
+	void Evaluate_Base(FPoseContext& Output, FAnimNode_Base* InRootNode);
+	void BendDown(FCompactPose& Pose) const;
 };
 
 UCLASS(Transient, Blueprintable, Config = Game)
@@ -48,6 +54,10 @@ public:
 	// Por debajo de StillSpeed (cm/s) la pose de carga mueve también las piernas; por encima de MoveSpeed, solo el torso.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Carga") float StillSpeed = 40.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Carga") float MoveSpeed = 140.f;
+
+	// Segundos para agacharse al golpear a un enemigo bajo y para volver a incorporarse.
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendIn = 0.09f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendOut = 0.2f;
 
 	// Llamado desde el proxy en el hilo de juego: lee del personaje si está cargando y suaviza los pesos.
 	void UpdateChargeOverlay(float DeltaSeconds);
@@ -64,6 +74,8 @@ public:
 	const UAnimSequence* GetLegAnim() const { return LegAnim; }
 	float GetLegTime() const { return LegTime; }
 	float GetLegWeight() const { return LegWeight; }
+	const forge::LowReach& GetLow() const { return Low; }
+	float GetLowWeight() const { return LowWeight; }
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
@@ -78,4 +90,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> LegAnim;
 	float LegTime = 0.f;
 	float LegWeight = 0.f;
+	forge::LowReach Low;
+	float LowWeight = 0.f;
 };
