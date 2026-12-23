@@ -9,6 +9,8 @@ ROOF = ((0.070, 0.032, 0.024), (0.165, 0.072, 0.048), (0.250, 0.122, 0.082))    
 GRASS = ((0.050, 0.092, 0.034), (0.098, 0.160, 0.047), (0.180, 0.225, 0.072))
 EARTH = ((0.105, 0.070, 0.048), (0.185, 0.128, 0.082), (0.275, 0.205, 0.132))
 
+SUN_YAW = 78   # Hacia dónde va la luz del sol (grados)
+
 # Ruido y pinceladas propios. «mancha» da un tono por pincelada, con los bordes fundidos.
 PINCEL = """
 struct Pincel

@@ -31,7 +31,7 @@ import sys
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pincel import CLIFF, COAST, EARTH, GRASS, PAVING, PINCEL, STONE, f3  # noqa: E402
+from pincel import CLIFF, COAST, EARTH, GRASS, PAVING, PINCEL, STONE, SUN_YAW, f3  # noqa: E402
 
 SOURCE_MAP = "/Game/Maps/ZonaPruebas"
 FOLDER = "/Game/Local/Estilo"
@@ -556,7 +556,7 @@ plant_grass()
 # ---- Luz, bruma e imagen ----
 for actor in actors.get_all_level_actors():
     if isinstance(actor, unreal.DirectionalLight):
-        actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=-38, yaw=78), False)
+        actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=-38, yaw=SUN_YAW), False)
         for key, value in (("intensity", ESTILO["sol"]), ("light_color", unreal.Color(r=255, g=232, b=200, a=255)), ("light_source_angle", 1.5)):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.SkyLight):

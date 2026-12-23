@@ -14,11 +14,12 @@ import sys
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pincel import PINCEL, ROOF  # noqa: E402
+from pincel import PINCEL, ROOF, SUN_YAW  # noqa: E402
 from village_geometry import CRISTAL, HOJA, MADERA, METAL, PIEDRA, TEJA, TELA, YESO, Mesh, Side  # noqa: E402
 
 FOLDER = "/Game/Local/Pueblo"
 M = 100.0
+SHADE_FILL = 1.0     # Parámetro «RellenoSombra» de M_Pueblo_Pictorico: luz añadida a mano en la sombra. Con ciclo de noche, bajarlo a 0
 
 # Colores (lineales), emparentados con las paletas de pincel.py y algo más claros: en sombra no se quedan en negro.
 VIGA = (0.165, 0.100, 0.058)
@@ -222,7 +223,7 @@ def window(side, u, z, w=0.85, h=1.05, shutters=VERDE, box=False, base=0.0):
             bloom = i >= 24
             at = side.p(u + rng.uniform(-0.44, 0.44) * w, z - (0.10 if bloom else 0.17) + rng.uniform(-0.02, 0.03), base + rng.uniform(0.05, 0.27))
             r = 0.030 if bloom else 0.062
-            side.m.lathe(at, [(r * 0.4, 0), (r, r * 0.6), (r * 0.7, r * 1.5), (0.0, r * 1.8)], (FLOR, FLOR, CREMA)[i % 3] if bloom else HOJAS, HOJA, 6, lump=0.2)
+            side.m.lathe(at, rounded([(r * 0.4, 0), (r, r * 0.6), (r * 0.7, r * 1.5), (0.0, r * 1.8)], 2), (FLOR, FLOR, CREMA)[i % 3] if bloom else HOJAS, HOJA, 12, lump=0.10)
 
 
 def door(side, u, w=1.05, h=2.1, z=0.08, color=TABLA, base=0.0, step=True):
@@ -293,12 +294,12 @@ def icon_crate(f, z):
 # ---- Objetos --------------------------------------------------------------------------------------------------------
 
 def barrel(m, x, y, z=0.0, r=0.32, h=0.95, fill=None, solid=True):
-    bulge = [(r * (0.80 + 0.20 * math.sin(math.pi * t)), h * t) for t in (0, 0.2, 0.4, 0.6, 0.8, 1.0)]
-    m.lathe((x, y, z), bulge, TABLA, MADERA, 14, cap=fill or TESTA)
+    bulge = [(r * (0.80 + 0.20 * math.sin(math.pi * t)), h * t) for t in (i / 10 for i in range(11))]
+    m.lathe((x, y, z), bulge, TABLA, MADERA, 24, cap=fill or TESTA)
     for t in (0.10, 0.32, 0.68, 0.90):
         ring = r * (0.80 + 0.20 * math.sin(math.pi * t))
-        m.lathe((x, y, z + h * t - 0.025), [(ring - 0.01, 0), (ring + 0.014, 0.004), (ring + 0.014, 0.046), (ring - 0.01, 0.05)], HIERRO, METAL, 14)
-    m.lathe((x, y, z + h - 0.005), [(r * 0.80, 0), (r * 0.80, 0.03), (r * 0.70, 0.03), (r * 0.70, 0.0)], TABLA, MADERA, 14)
+        m.lathe((x, y, z + h * t - 0.025), [(ring - 0.01, 0), (ring + 0.014, 0.004), (ring + 0.014, 0.046), (ring - 0.01, 0.05)], HIERRO, METAL, 24)
+    m.lathe((x, y, z + h - 0.005), [(r * 0.80, 0), (r * 0.80, 0.03), (r * 0.70, 0.03), (r * 0.70, 0.0)], TABLA, MADERA, 24)
     if solid:
         m.solid(x - r * 0.85, x + r * 0.85, y - r * 0.85, y + r * 0.85, z, z + h)
 
@@ -319,14 +320,30 @@ def crate(m, x, y, z=0.0, w=0.6, h=0.5, d=None, yaw=0.0, solid=True):
             m.solid(-w / 2, w / 2, -d / 2, d / 2, 0, h)
 
 
+def rounded(points, steps=3):
+    """Perfil de torno suavizado: curva de Catmull-Rom por los puntos dados."""
+    out, last = [], len(points) - 1
+    for i in range(last):
+        a, b, c, d = points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, last)]
+        for s in range(steps):
+            t = s / steps
+            out.append(tuple(0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t
+                                    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1)))
+    return out + [points[-1]]
+
+
 def sack(m, x, y, z=0.0, r=0.24, h=0.55, color=SACO):
-    m.lathe((x, y, z), [(r * 0.75, 0), (r * 1.02, h * 0.12), (r * 1.05, h * 0.35), (r * 0.85, h * 0.62), (r * 0.36, h * 0.80), (r * 0.26, h * 0.85),
-                        (r * 0.46, h * 0.98), (r * 0.30, h)], color, TELA, 12, squash=(1.0, 0.86), lump=0.06)
-    m.lathe((x, y, z + h * 0.80), [(r * 0.33, 0), (r * 0.36, 0.02), (r * 0.33, 0.045)], VIGA, TELA, 10, squash=(1.0, 0.86))
+    """Saco panzudo, caído hacia abajo y con pliegues que nacen en la atadura."""
+    shape = rounded([(r * 0.80, 0), (r * 1.08, h * 0.08), (r * 1.10, h * 0.26), (r * 0.92, h * 0.54), (r * 0.42, h * 0.78),
+                     (r * 0.26, h * 0.85), (r * 0.46, h * 0.97), (r * 0.34, h)])
+    depth = [0.0 if height < h * 0.45 else 0.11 * min(1.0, (height / h - 0.45) / 0.35) for _, height in shape]
+    m.lathe((x, y, z), shape, color, TELA, 36, squash=(1.0, 0.86), lump=0.03, folds=(9, depth))
+    m.lathe((x, y, z + h * 0.82), [(r * 0.26, 0), (r * 0.36, 0.012), (r * 0.36, 0.032), (r * 0.26, 0.044)], VIGA, TELA, 20, squash=(1.0, 0.86))
 
 
 def jar(m, x, y, z=0.0, r=0.13, h=0.32, color=BARRO):
-    m.lathe((x, y, z), [(r * 0.6, 0), (r, h * 0.35), (r * 0.95, h * 0.6), (r * 0.5, h * 0.85), (r * 0.62, h)], color, YESO, 12, cap=tuple(c * 0.35 for c in color))
+    m.lathe((x, y, z), rounded([(r * 0.6, 0), (r, h * 0.35), (r * 0.95, h * 0.6), (r * 0.5, h * 0.85), (r * 0.62, h)]), color, YESO, 24, lump=0.02,
+            cap=tuple(c * 0.35 for c in color))
 
 
 def firewood(m, x, y, rows=4, wide=1.4, length=0.42, yaw=0.0):
@@ -338,7 +355,7 @@ def firewood(m, x, y, rows=4, wide=1.4, length=0.42, yaw=0.0):
             for i in range(n - k % 2):
                 u = -wide / 2 + r + 2 * r * i + (r if k % 2 else 0)
                 j = m.rng.uniform(-0.03, 0.03)
-                m.rod((u, -length / 2 + j, r + k * r * 1.75), (u, length / 2 + j, r + k * r * 1.75), r * m.rng.uniform(0.86, 1.03), VIGA, MADERA, 8, cap=m.tone(TESTA, 0.15), lump=0.04)
+                m.rod((u, -length / 2 + j, r + k * r * 1.75), (u, length / 2 + j, r + k * r * 1.75), r * m.rng.uniform(0.86, 1.03), VIGA, MADERA, 12, cap=m.tone(TESTA, 0.15), lump=0.03)
         for s in (-1, 1):
             m.box(*sorted((s * wide / 2, s * (wide / 2 + 0.08))), -0.05, 0.05, 0, rows * r * 1.75 + 0.22, TABLA, MADERA)
         m.solid(-wide / 2, wide / 2, -length / 2, length / 2, 0, rows * r * 1.75 + 0.08)
@@ -594,12 +611,13 @@ def casita_huerto(m):
                 for j in range(2):
                     x, y, r = xa + (xb - xa) * (i + 0.5) / 3, ya + (yb - ya) * (j + 0.5) / 2, m.rng.uniform(0.11, 0.15)
                     if (k + (s > 0)) % 2:
-                        m.lathe((x, y, 0.13), [(r * 0.6, 0), (r, r * 0.5), (r * 0.9, r * 1.1), (r * 0.25, r * 1.35), (0, r * 1.3)], (0.200, 0.270, 0.095), HOJA, 9, lump=0.12)
+                        m.lathe((x, y, 0.13), rounded([(r * 0.6, 0), (r, r * 0.5), (r * 0.9, r * 1.1), (r * 0.35, r * 1.42), (0, r * 1.45)]), (0.200, 0.270, 0.095), HOJA, 20, lump=0.05)
                         for q in range(5):
                             t = q * 1.257 + i
-                            m.lathe((x + math.cos(t) * r, y + math.sin(t) * r, 0.13), [(0.03, 0), (r * 0.55, 0.05), (0, 0.13)], HOJAS, HOJA, 6, lump=0.15)
+                            m.lathe((x + math.cos(t) * r, y + math.sin(t) * r, 0.13), rounded([(0.03, 0), (r * 0.55, 0.05), (r * 0.40, 0.10), (0, 0.13)], 2), HOJAS, HOJA, 14, lump=0.08)
                     else:
-                        m.lathe((x, y, 0.13), [(r * 0.5, 0), (r, r * 0.4), (r, r * 0.8), (r * 0.4, r * 1.2), (r * 0.12, r * 1.25), (r * 0.10, r * 1.7)], (0.480, 0.200, 0.045), YESO, 10, lump=0.07)
+                        m.lathe((x, y, 0.13), shape := rounded([(r * 0.5, 0), (r * 1.02, r * 0.5), (r * 1.02, r * 1.0), (r * 0.5, r * 1.45), (r * 0.14, r * 1.38)]), (0.480, 0.200, 0.045), YESO, 32, folds=(8, [0.045] * len(shape)))
+                        m.lathe((x, y, 0.13 + r * 1.25), [(r * 0.15, 0), (r * 0.12, r * 0.35), (r * 0.16, r * 0.65)], HOJAS, HOJA, 12)
     barrel(m, L / 2 - 0.45, W / 2 + 0.50, r=0.34, fill=AGUA)
     firewood(m, -1.35, W / 2 + 0.40, 4, 1.3)
     lantern(m, 0.72, -W / 2 - 0.26, 2.38)
@@ -716,7 +734,7 @@ def forja(m):
 
 def yunque(m):
     """Yunque de 0,8 m sobre un tocón, en el sitio de la estación."""
-    m.lathe((0, 0, 0), [(0.34, 0), (0.31, 0.10), (0.29, 0.50)], VIGA, MADERA, 12, lump=0.05, cap=TESTA)
+    m.lathe((0, 0, 0), [(0.34, 0), (0.31, 0.10), (0.29, 0.50)], VIGA, MADERA, 20, lump=0.04, cap=TESTA)
     m.lathe((0, 0, 0.36), [(0.29, 0), (0.312, 0.005), (0.312, 0.05), (0.29, 0.055)], HIERRO, METAL, 12)
     m.box(-0.22, 0.22, -0.15, 0.15, 0.49, 0.56, HIERRO, METAL, 0.02)
     m.box(-0.12, 0.12, -0.09, 0.09, 0.55, 0.67, HIERRO, METAL, 0.02)
@@ -795,7 +813,7 @@ def carpinteria(m):
                 m.box(-0.45 + i * 0.30, -0.17 + i * 0.30, -0.95 + m.rng.uniform(-0.06, 0.06), 0.95 + m.rng.uniform(-0.06, 0.06), 0.08 + k * 0.075, 0.148 + k * 0.075, TABLA_CLARA, MADERA, 0.012, 0.004, spread=0.2)
         m.solid(-0.47, 0.47, -1.0, 1.0, 0, 0.40)
     for x, z in ((2.72, 0.17), (3.08, 0.17), (2.90, 0.47)):
-        m.rod((x, -0.85, z), (x, 1.15, z), 0.175, VIGA, MADERA, 12, cap=TESTA, taper=0.93, lump=0.03)
+        m.rod((x, -0.85, z), (x, 1.15, z), 0.175, VIGA, MADERA, 20, cap=TESTA, taper=0.93, lump=0.03)
     for x in (2.50, 3.30):
         for y in (-0.5, 0.8):
             m.box(x - 0.06, x + 0.06, y - 0.05, y + 0.05, 0, 0.16, TABLA, MADERA, 0.02)
@@ -843,13 +861,13 @@ def comerciante(m):
     # Género: el centro queda libre para que se vea al comerciante.
     crate(m, -1.55, -0.86, 1.02, 0.52, 0.18, 0.46, solid=False)
     for i in range(9):
-        m.lathe((-1.70 + (i % 3) * 0.15, -1.0 + (i // 3) * 0.14, 1.19), [(0.03, 0), (0.07, 0.05), (0.06, 0.10), (0.0, 0.125)], ROJO if i % 2 else (0.420, 0.300, 0.060), HOJA, 8, lump=0.05)
+        m.lathe((-1.70 + (i % 3) * 0.15, -1.0 + (i // 3) * 0.14, 1.19), rounded([(0.03, 0), (0.07, 0.05), (0.06, 0.10), (0.018, 0.118), (0.0, 0.108)]), ROJO if i % 2 else (0.420, 0.300, 0.060), HOJA, 18, lump=0.02)
     jar(m, -1.08, -0.80, 1.02, 0.12, 0.30)
     jar(m, -0.86, -0.92, 1.02, 0.09, 0.22, AZUL)
     sack(m, 1.62, -0.84, 1.02, 0.19, 0.40)
     jar(m, 1.22, -0.78, 1.02, 0.11, 0.26, OCRE)
     for i in range(3):
-        m.rod((0.80 + i * 0.03, -1.02 + i * 0.14, 1.07), (1.10, -1.00 + i * 0.12, 1.07), 0.05, (ROJO, AZUL, VERDE)[i], TELA, 10)
+        m.rod((0.80 + i * 0.03, -1.02 + i * 0.14, 1.07), (1.10, -1.00 + i * 0.12, 1.07), 0.05, (ROJO, AZUL, VERDE)[i], TELA, 20)
     # Trasera: pared de tablas con estantes llenos.
     back = Side(m, (0, W / 2 + 0.11), (0, 1))
     planks(back, -L / 2 - 0.11, L / 2 + 0.11, 0.10, H + 0.02, 0.0, 0.08)
@@ -866,8 +884,8 @@ def comerciante(m):
         if i % 2:
             crate(m, x, y, 1.12, 0.36, 0.26, 0.32, solid=False)
         else:
-            m.rod((x - 0.18, y, 1.20), (x + 0.18, y, 1.20), 0.075, (ROJO, CREMA, AZUL, VERDE)[i // 2], TELA, 10)
-            m.rod((x - 0.17, y + 0.02, 1.33), (x + 0.17, y + 0.02, 1.33), 0.065, (CREMA, VERDE, ROJO, OCRE)[i // 2], TELA, 10)
+            m.rod((x - 0.18, y, 1.20), (x + 0.18, y, 1.20), 0.075, (ROJO, CREMA, AZUL, VERDE)[i // 2], TELA, 20)
+            m.rod((x - 0.17, y + 0.02, 1.33), (x + 0.17, y + 0.02, 1.33), 0.065, (CREMA, VERDE, ROJO, OCRE)[i // 2], TELA, 20)
         if i % 3 == 0:
             crate(m, x, y, 0.50, 0.42, 0.34, 0.34, solid=False)
         else:
@@ -942,6 +960,9 @@ TYPES = {
 }
 # Suelos que se pisan (x0, x1, y0, y1): llevan «Piedra» en el nombre para que suenen a piedra (forge::surfaceFromName).
 FLOORS = {"forja": (-2.2, 2.2, -2.05, 1.7), "almacen": (-1.4, 1.4, -1.1, 1.1)}
+# Farol encendido (x, y, z del edificio): luz corta y sin sombras donde el sol no entra.
+LAMPS = {"comerciante": (0.0, -0.25, 2.05), "almacen": (0.0, -0.45, 1.95)}
+LAMP_POWER, LAMP_REACH = 3.0, 2.6   # candelas y metros
 # Etiqueta, tipo, x, y (m) y giro (0 = frente hacia -Y).
 VILLAGE = [
     ("Casa_1", "cabana_yeso", -18, 18, 0), ("Casa_2", "casa_entramado", 18, 18, 0), ("Casa_3", "casa_piedra", -18, -18, 180),
@@ -949,7 +970,7 @@ VILLAGE = [
     ("Carpinteria", "carpinteria", 10, 7, 0), ("Comerciante", "comerciante", 0, -10, 180), ("Almacen", "almacen", 5, -5, 180),
 ]
 # Lo que coloca este módulo, y lo que colocaba con las piezas del pack: «Zona_Casa_1_07», «Zona_Forja_Horno»...
-OURS = re.compile(r"(Casa_[1-4]|Forja|Carpinteria|Comerciante|Almacen)(_\d\d|_Yunque|_Horno|_Edificio|_Choque|_Suelo)*$")
+OURS = re.compile(r"(Casa_[1-4]|Forja|Carpinteria|Comerciante|Almacen)(_\d\d|_Yunque|_Horno|_Edificio|_Choque|_Suelo|_Farol)*$")
 
 
 # ---- Unreal ---------------------------------------------------------------------------------------------------------
@@ -1005,22 +1026,29 @@ def village_material():
     inputs = {"V": (vertex, ""), "A": (vertex, "A"), "UV": (node(unreal.MaterialExpressionTextureCoordinate, 600), ""),
               "N": (node(unreal.MaterialExpressionVertexNormalWS, 800), ""), "P": (where, "")}
 
-    def custom(kind, code, y):
+    def custom(kind, code, y, extra=None):
+        wires = {**inputs, **(extra or {})}
         made = node(unreal.MaterialExpressionCustom, y, output_type=kind, code=code)
         pins = []
-        for label in inputs:
+        for label in wires:
             pin = unreal.CustomInput()
             pin.set_editor_property("input_name", label)
             pins.append(pin)
         made.set_editor_property("inputs", pins)
-        for label, (source, output) in inputs.items():
+        for label, (source, output) in wires.items():
             if not mel.connect_material_expressions(source, output, made, label):
                 raise RuntimeError(f"M_Pueblo_Pictorico: no se pudo conectar «{label}»")
         return made
 
     one, three = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
     color = custom(three, PAINT + "return saturate(color);", 1000)
-    glow = custom(three, PAINT + "return tipo == 6 ? color * 0.42 : color * float3(1.12, 1.0, 0.84) * 0.055;", 1200)  # Cristal con luz cálida; en lo demás, un relleno mínimo para que la sombra no se vaya a negro
+    # Cristal con luz cálida. En lo demás, un relleno mínimo y un rebote cálido en las caras de espaldas al sol: así una
+    # fachada en sombra conserva su color.
+    away = "float2(%.3f, %.3f)" % (math.cos(math.radians(SUN_YAW)), math.sin(math.radians(SUN_YAW)))
+    fill = node(unreal.MaterialExpressionScalarParameter, 900, parameter_name="RellenoSombra", default_value=SHADE_FILL)
+    glow = custom(three, PAINT + f"""if (tipo == 6) return color * 0.42;
+float rebote = smoothstep(-0.2, 0.9, dot(normalize(N).xy, {away}));
+return color * float3(1.14, 1.0, 0.82) * (0.055 + 0.075 * rebote) * F;""", 1200, {"F": (fill, "")})
     rough = custom(one, "return abs(A * 7.0 - 4.0) < 0.5 ? 0.55 : (A * 7.0 > 5.5 && A * 7.0 < 6.5 ? 0.45 : 0.92);", 1400)
     shine = custom(one, "return abs(A * 7.0 - 4.0) < 0.5 ? 0.5 : 0.2;", 1600)
     for source, prop in ((color, unreal.MaterialProperty.MP_BASE_COLOR), (glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR),
@@ -1065,7 +1093,7 @@ def remove_old(actors, prefix):
     gone = []
     for actor in actors.get_all_level_actors():
         name = actor.get_actor_label()
-        if isinstance(actor, unreal.StaticMeshActor) and name.startswith(prefix) and OURS.match(name[len(prefix):]):
+        if isinstance(actor, (unreal.StaticMeshActor, unreal.PointLight)) and name.startswith(prefix) and OURS.match(name[len(prefix):]):
             gone.append(name)
             actors.destroy_actor(actor)
     return gone
@@ -1099,4 +1127,14 @@ def build_village(actors, prefix, only=None):
             floor = Mesh()
             floor.solid(*FLOORS[kind], -0.1, 0.07)
             place(bake(floor.collision(), name + "_Suelo_Piedra", material, True), label + "_Suelo", x, y, yaw, False)
+        if kind in LAMPS:
+            lx, ly, lz = LAMPS[kind]
+            a = math.radians(yaw)
+            lamp = actors.spawn_actor_from_class(unreal.PointLight, unreal.Vector((x + lx * math.cos(a) - ly * math.sin(a)) * M, (y + lx * math.sin(a) + ly * math.cos(a)) * M, lz * M))
+            lamp.set_actor_label(f"{prefix}{label}_Farol")
+            light = lamp.point_light_component
+            light.set_mobility(unreal.ComponentMobility.MOVABLE)
+            for key, value in (("intensity_units", unreal.LightUnits.CANDELAS), ("intensity", LAMP_POWER), ("attenuation_radius", LAMP_REACH * M),
+                               ("light_color", unreal.Color(r=255, g=196, b=124, a=255)), ("cast_shadows", False), ("source_radius", 8.0), ("specular_scale", 0.2)):
+                light.set_editor_property(key, value)
         unreal.log(f"[Pueblo] {label}: {len(mesh.triangles)} triángulos, {len(mesh.solids)} cajas de choque")

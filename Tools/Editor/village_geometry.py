@@ -65,7 +65,7 @@ class Mesh:
         k = 1.0 + self.rng.uniform(-spread, spread)
         return tuple(min(1.0, c * k) for c in color)
 
-    def face(self, pts, out, color, kind, grain=None, smooth=None, shift=None):
+    def face(self, pts, out, color, kind, grain=None, smooth=None, shift=None, uvs=None):
         """Polígono convexo. out: hacia dónde mira; smooth: normales por vértice; grain: dirección de la veta."""
         n = (0.0, 0.0, 0.0)
         for i in range(1, len(pts) - 1):
@@ -76,6 +76,7 @@ class Mesh:
         if dot(n, out) < 0:
             pts, n = pts[::-1], (-n[0], -n[1], -n[2])
             smooth = smooth[::-1] if smooth else None
+            uvs = uvs[::-1] if uvs else None
         u = grain or (pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2])
         u = add(u, n, -dot(u, n))
         if dot(u, u) < 1e-8:  # La veta sale de cara: es una testa
@@ -88,7 +89,7 @@ class Mesh:
         for i, p in enumerate(pts):
             self.points.append(self._point(p))
             self.normals.append(self._direction(smooth[i] if smooth else n))
-            self.uvs.append((dot(p, u) + su, dot(p, v) + sv))
+            self.uvs.append((uvs[i][0] + su, uvs[i][1] + sv) if uvs else (dot(p, u) + su, dot(p, v) + sv))
             self.colors.append(paint)
         for i in range(1, len(pts) - 1):  # Unreal es zurdo: el orden va al revés
             self.triangles.append((first, first + i + 1, first + i))
@@ -161,13 +162,20 @@ class Mesh:
         length = math.sqrt(dot(sub(q, p), sub(q, p)))
         self.block(add(p, sub(q, p), 0.5), (length / 2, wide / 2, deep / 2), (d, side, top), color, kind, bevel, wobble, spread)
 
-    def lathe(self, base, profile, color, kind, sides=14, axis=(0, 0, 1), squash=(1.0, 1.0), lump=0.0, cap=None):
-        """Pieza de torno: profile = [(radio, altura)...] de abajo arriba. squash aplasta; lump la hace irregular."""
+    def lathe(self, base, profile, color, kind, sides=20, axis=(0, 0, 1), squash=(1.0, 1.0), lump=0.0, cap=None, folds=None):
+        """Pieza de torno: profile = [(radio, altura)...] de abajo arriba. squash aplasta; lump la hace irregular
+        (con 12 lados o más, de forma suave; con menos, a trozos, como el carbón). folds = (cuántos, [hondura por anillo])."""
         color, rng = self.tone(color), self.rng
         axis = unit(axis)
         a = unit(cross(axis, (0, 0, 1) if abs(axis[2]) < 0.9 else (1, 0, 0)))
         b = cross(axis, a)
-        bumps = [[1 + rng.uniform(-lump, lump) for _ in range(sides)] for _ in profile]
+        if sides >= 12:
+            p2, p3 = rng.uniform(0, 6.28), rng.uniform(0, 6.28)
+            bumps = [[1 + lump * 0.6 * (math.cos(2 * t + p2 + 0.12 * k) + math.cos(3 * t + p3 - 0.15 * k))
+                      + (folds[1][k] * math.cos(folds[0] * t + p2) if folds else 0.0)
+                      for t in (2 * math.pi * i / sides for i in range(sides))] for k in range(len(profile))]
+        else:
+            bumps = [[1 + rng.uniform(-lump, lump) for _ in range(sides)] for _ in profile]
         rings = []
         for k, (r, h) in enumerate(profile):
             ring = []
@@ -180,10 +188,20 @@ class Mesh:
 
         def normal(k, i):
             k0, k1 = max(0, k - 1), min(len(profile) - 1, k + 1)
+            if (lump or folds) and sides >= 12 and profile[k][0] > 0.004:  # Con bultos o pliegues, la normal sale de la forma real
+                around, up = sub(rings[k][(i + 1) % sides], rings[k][i - 1]), sub(rings[k1][i], rings[k0][i])
+                n = cross(around, up)
+                if dot(n, n) > 1e-16:
+                    return unit(n)
             dr, dh = profile[k1][0] - profile[k0][0], profile[k1][1] - profile[k0][1]
             t = 2 * math.pi * i / sides
             return unit(add(add(tuple(-dr * c for c in axis), a, math.cos(t) * dh), b, math.sin(t) * dh))
 
+        # La pintura da la vuelta a la pieza sin saltos: con UV propias en cada cara, se veían facetas.
+        girth = 2 * math.pi * max(r for r, _ in profile) / sides
+        along = [0.0]
+        for (r0, h0), (r1, h1) in zip(profile, profile[1:]):
+            along.append(along[-1] + math.hypot(r1 - r0, h1 - h0))
         for k in range(len(profile) - 1):
             for i in range(sides):
                 j = (i + 1) % sides
@@ -192,12 +210,13 @@ class Mesh:
                 out = add(add(add(smooth[0], smooth[1]), smooth[2]), smooth[3])
                 if dot(out, out) < 1e-6:
                     continue
-                self.face([rings[q[0]][q[1]] for q in quad], out, color, kind, axis, smooth, shift)
+                self.face([rings[q[0]][q[1]] for q in quad], out, color, kind, axis, smooth, shift,
+                          [(along[k], i * girth), (along[k], (i + 1) * girth), (along[k + 1], (i + 1) * girth), (along[k + 1], i * girth)])
         for k, s in ((0, -1), (-1, 1)):
             if profile[k][0] > 0.004:
                 self.face(rings[k], tuple(c * s for c in axis), cap or color, kind, a, shift=shift)
 
-    def rod(self, p, q, radius, color, kind=MADERA, sides=10, cap=None, taper=1.0, lump=0.0):
+    def rod(self, p, q, radius, color, kind=MADERA, sides=14, cap=None, taper=1.0, lump=0.0):
         d = sub(q, p)
         length = math.sqrt(dot(d, d))
         c = min(radius * 0.25, length * 0.2)
