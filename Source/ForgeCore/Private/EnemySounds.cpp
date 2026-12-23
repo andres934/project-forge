@@ -105,7 +105,7 @@ SoundPlay CreatureVoice::say(VoiceEvent event) {
     if (event == VoiceEvent::Idle && kind_ == CreatureKind::Wolf && rng_.unit() < cfg_.howlChance) {
         out.id = "lobo_aullido";
         out.volume = 1;
-        busy_ = 3.6;
+        busy_ = 2.6;
     }
     return out;
 }

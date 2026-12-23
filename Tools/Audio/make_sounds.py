@@ -594,10 +594,10 @@ LOBO_ABIERTA = ((760, 160, 1.0), (1500, 240, 0.9), (2800, 420, 0.6), (4100, 700,
 
 def lobo_aullido(k, i):
     # Sube, se sostiene con un leve temblor y cae al final; casi sin armónicos, con eco del llano.
-    d, top = (3.6, 3.0)[i % 2], (560, 640)[i % 2]
+    d, top = (2.5, 2.1)[i % 2], (560, 640)[i % 2]
     x = k.voice(d, [(0, top * 0.52), (0.1, top * 0.72), (0.2, top), (0.55, top * 0.97), (0.8, top * 0.88), (1, top * 0.6)],
                 [(0, 0), (0.08, 0.5), (0.22, 1), (0.7, 0.85), (1, 0)], ((520, 260, 1), (1050, 260, 0.35), (1900, 400, 0.1)), tilt=2.0, jitter=0.006, breath=0.06, vibrato=(5.2, 0.008))
-    return k.room(x, 1.5, 0.45, 2600)
+    return k.room(x, 1.1, 0.4, 2600)
 
 
 def lobo_grunido(k, i):
