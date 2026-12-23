@@ -135,14 +135,16 @@ void buildCuirass(Outfit& o) {
         return [=](double u, double v) { return onSection(body(from + (to - from) * u), 2 * kPi * v, extra + 0.2 * std::sin(2 * kPi * v * 16)); };
     };
     o.on(OutfitBone::Waist, kPadding).plate(padding(123, 98, 0.55), 6, 32, 0.3, true, axis(123, 98));
-    o.on(OutfitBone::Pelvis, kPadding).plate(padding(101, 87.5, 0.5), 4, 32, 0.3, true, axis(101, 87.5));
+    o.on(OutfitBone::Pelvis, kPadding).plate(padding(103, 86, 0.9), 4, 32, 0.3, true, axis(103, 86));
     // Jubón del cuello al pecho, con cuello alto.
     const auto yoke = [](double u, double v) {
-        const double z = 158.5 - 24.5 * u, a = 2 * kPi * v;
-        return onSection(sectionAt({{158.5, 7.6, 6.6, -7.6}, {156.5, 8.6, 6.8, -8.6}, {154.4, 14.0, 7.2, -10.4}, {151.5, 18.4, 8.6, -12.0}, {147, 18.9, 12.6, -13.4}, {142, 18.6, 15.2, -14.6}, {134, 17.8, 16.9, -14.6}}, z), a,
-                         0.5 + 0.15 * std::sin(a * 16), 0.9);
+        const double z = 158.5 - 35.5 * u, a = 2 * kPi * v;
+        return onSection(sectionAt({{158.5, 7.6, 6.6, -7.6}, {156.5, 8.6, 6.8, -8.6}, {154.4, 14.0, 7.2, -10.4}, {151.5, 18.4, 8.6, -12.0}, {147, 18.9, 12.6, -13.4}, {142, 18.6, 15.2, -14.6}, {134, 18.0, 16.6, -14.4}, {128, 17.3, 16.3, -12.4}, {123, 16.0, 15.6, -10.4}}, z), a,
+                         0.55 + 0.12 * std::sin(a * 16), 0.82);
     };
-    o.on(chest, kPadding).plate(yoke, 14, 40, 0.3, true, axis(158.5, 134));
+    o.on(chest, kPadding).plate(yoke, 20, 44, 0.3, true, axis(158.5, 123));
+    // Axilas: tapan el músculo que une brazo y espalda al mover los brazos.
+    for (const double side : {1.0, -1.0}) o.ball(chest, kPadding, {side * 16.6, -4.0, 140.5}, {6.2, 9.9, 12.0}, 10, 18);
     // Peto: sisas para los brazos y escote; una arista suave baja por el centro.
     const auto top = [](double a) {
         const double w = wrapped(a), side = std::pow(std::abs(std::sin(w)), 1.6), front = std::max(0.0, std::cos(w));
@@ -155,7 +157,7 @@ void buildCuirass(Outfit& o) {
         const double blades = 0.7 * (bump(std::abs(w), 2.55, 0.3)) * bump(z, 139, 8);
         Section s = body(z);
         s.width = std::min(s.width, 17.2);
-        return onSection(s, a, 1.35 + keel + pecs + blades, 0.88);
+        return onSection(s, a, 1.75 + keel + pecs + blades, 0.80);
     };
     o.on(chest, kMetal).plate([=](double u, double v) {
         const double a = 2 * kPi * v, z = top(a) + (116.5 - top(a)) * u;
@@ -205,10 +207,10 @@ void buildCuirass(Outfit& o) {
         o.on(thigh, kPadding).plate([=](double u, double v) { return hip(102 - 20.5 * u, -0.10 + 3.3 * v, 1.0 + 0.25 * std::sin(v * 40)); }, 5, 30, 0.35, false, centre);
         for (int i = 0; i < 3; ++i) {
             const double z0 = 100.8 - 5.0 * i, z1 = z0 - 6.2, a0 = 0.20 + 0.03 * i, a1 = 1.72 - 0.08 * i;
-            o.on(thigh, kMetal).plate([=](double u, double v) { return hip(z0 + (z1 - z0) * u, a0 + (a1 - a0) * v, 1.75 + 0.2 * u); }, 4, 18, 0.35, false, centre);
-            o.on(thigh, kTrim).plate([=](double u, double v) { return hip(z1 + 0.9 - 1.0 * u, a0 + (a1 - a0) * v, 2.15); }, 1, 18, 0.45, false, centre);
+            o.on(thigh, kMetal).plate([=](double u, double v) { return hip(z0 + (z1 - z0) * u, a0 + (a1 - a0) * v, 2.0 + 0.25 * u); }, 4, 18, 0.35, false, centre);
+            o.on(thigh, kTrim).plate([=](double u, double v) { return hip(z1 + 0.9 - 1.0 * u, a0 + (a1 - a0) * v, 2.45); }, 1, 18, 0.45, false, centre);
             for (const double t : {0.08, 0.92}) {
-                const P p = hip(z0 - 3.2, a0 + (a1 - a0) * t, 1.95);
+                const P p = hip(z0 - 3.2, a0 + (a1 - a0) * t, 2.2);
                 o.on(thigh, kTrim).rivet(p, unit(sub(p, centre(0))), 0.6);
             }
         }
@@ -220,7 +222,7 @@ void buildCuirass(Outfit& o) {
 Shell upperArm(double side) {
     return {limb(side, {19.9, -1.9, 146}, {35, -1.9, 120.9}), [](double x) {
         const double t = std::clamp(x / 29.3, 0.0, 1.0);
-        return std::array<double, 4>{5.4 - 2.2 * smooth(t * 1.3), 7.0 - 0.6 * t, 9.0 - 4.4 * smooth(t * 1.25), 9.6 - 3.4 * smooth(t * 1.2)};
+        return std::array<double, 4>{5.6 - 1.8 * smooth(t * 1.2), 7.6 - 0.6 * t, 9.0 - 3.9 * smooth(t * 1.25), 10.4 - 3.7 * smooth(t * 1.05)};
     }};
 }
 void buildPauldrons(Outfit& o) {
@@ -238,6 +240,11 @@ void buildPauldrons(Outfit& o) {
         o.on(bone, kMetal).plate([=](double u, double v) { return dome(u, v, 0); }, 12, 28, 0.45, false, axis);
         o.on(bone, kTrim).plate([=](double u, double v) { return dome(0.93 + 0.08 * u, v, 0.25); }, 1, 28, 0.55, false, axis);
         o.rope(bone, kTrim, [=](double u) { return dome(0.02, u, 0.1); }, [](double) { return 0.55; }, 24, 7);
+        // Forro que cierra la boca de la cúpula por el lado del cuello.
+        o.on(bone, kPadding).plate([=](double u, double v) {
+            const P rim = dome(0.05, v, -0.5), core = arm.f.at(-7.6, 1.0, 0);
+            return add(rim, mul(sub(core, rim), 0.97 * u));
+        }, 4, 28, 0.2, false, [=](double) { return arm.f.at(6, 0, 0); });
         // Nervio central, como la cresta del yelmo.
         o.rope(bone, kMetal, [=](double u) { return dome(0.06 + 0.86 * u, 0.5, 0.1); }, [](double u) { return 0.35 + 0.75 * std::sin(kPi * u); }, 14, 8);
         lame(o, bone, arm, 2.4, 8.4, -1.75, 1.75, 1.95, 0.35);
@@ -254,7 +261,8 @@ void buildBracers(Outfit& o) {
         const auto upper = left ? OutfitBone::UpperarmLeft : OutfitBone::UpperarmRight;
         const auto elbow = left ? OutfitBone::ElbowLeft : OutfitBone::ElbowRight;
         const Shell arm = upperArm(side);
-        o.on(upper, kPadding).plate([=](double u, double v) { return arm.at(5.0 + 21.5 * u, 2 * kPi * v, 0.65 + 0.15 * std::sin(u * 40)); }, 20, 22, 0.3, true, [=](double u) { return arm.f.at(5.0 + 21.5 * u, 0, 0); });
+        o.on(upper, kPadding).plate([=](double u, double v) { return arm.at(-1.0 + 27.5 * u, 2 * kPi * v, 1.0 + 0.15 * std::sin(u * 40)); }, 20, 22, 0.3, true, [=](double u) { return arm.f.at(-1.0 + 27.5 * u, 0, 0); });
+        o.ball(upper, kPadding, {side * 20.8, -3.0, 143.6}, {6.0, 10.4, 8.6}, 10, 18);
         lame(o, upper, arm, 14.2, 19.6, -1.9, 1.9, 1.25, 0.2);
         lame(o, upper, arm, 18.4, 23.8, -1.9, 1.9, 1.05, 0.2);
 
@@ -262,7 +270,9 @@ void buildBracers(Outfit& o) {
             const double t = std::clamp(x / 27.2, 0.0, 1.0);
             return std::array<double, 4>{5.1 - 1.5 * t, 5.9 - 2.0 * t, 4.8 - 1.0 * t, 5.7 - 1.5 * t};
         }};
-        o.on(elbow, kPadding).plate([=](double u, double v) { return fore.at(1.5 + 12.5 * u, 2 * kPi * v, 0.45); }, 5, 22, 0.3, true, [=](double u) { return fore.f.at(1.5 + 12.5 * u, 0, 0); });
+        o.on(elbow, kPadding).plate([=](double u, double v) { return fore.at(1.5 + 12.5 * u, 2 * kPi * v, 0.75); }, 5, 22, 0.3, true, [=](double u) { return fore.f.at(1.5 + 12.5 * u, 0, 0); });
+        // Codo y rodilla llevan una bola de acolchado: al doblarse no se abre hueco.
+        o.ball(elbow, kPadding, fore.f.at(0.2, -0.4, -0.6), {6.1, 6.1, 6.1}, 8, 16);
         // El hueco de dentro del codo queda libre: el brazo se dobla hacia delante.
         lame(o, elbow, fore, 3.0, 8.6, -kPi, 1.05, 1.0, 0.1);
         lame(o, elbow, fore, 7.6, 13.0, -kPi, kPi, 0.75, 0.1);
@@ -292,7 +302,7 @@ void buildGreaves(Outfit& o) {
             const Section s = sectionAt({{44, 5.4, 7.0, -6.4}, {38, 6.2, 9.2, -5.2}, {30, 7.8, 11.0, -5.8}, {22, 8.7, 12.2, -6.4}, {14, 9.3, 13.0, -7.6}, {8, 9.8, 13.2, -9.4}}, x);
             return std::array<double, 4>{s.width, s.width * 0.98, s.front, -s.back};
         }};
-        o.on(thigh, kPadding).plate([=](double u, double v) { return leg.at(9 + 33 * u, 2 * kPi * v, 0.55); }, 11, 28, 0.3, true, [=](double u) { return leg.f.at(9 + 33 * u, 0, 2); });
+        o.on(thigh, kPadding).plate([=](double u, double v) { return leg.at(9 + 33 * u, 2 * kPi * v, 0.9); }, 11, 28, 0.3, true, [=](double u) { return leg.f.at(9 + 33 * u, 0, 2); });
         lame(o, thigh, leg, 19.0, 31.0, front - 1.75, front + 1.45, 1.2, 0.0);
         lame(o, thigh, leg, 29.4, 37.4, front - 1.75, front + 1.45, 0.95, 0.15);
         for (const double x : {22.0, 32.6}) strap(o, thigh, leg, x, 2.0, 0.75);
@@ -302,6 +312,7 @@ void buildGreaves(Outfit& o) {
             return std::array<double, 4>{s.width, s.width * 0.88, s.front, -s.back};
         }};
         o.on(calf, kPadding).plate([=](double u, double v) { return shin.at(1.5 + 37 * u, 2 * kPi * v, 0.55); }, 14, 28, 0.3, true, [=](double u) { return shin.f.at(1.5 + 37 * u, 0, -2); });
+        o.ball(calf, kPadding, shin.f.at(-0.6, 0.1, -0.2), {5.9, 6.9, 7.2}, 8, 18);
         // Espinillera con arista.
         const auto greave = [=](double u, double v, double extra) {
             const double x = 6.5 + 30.5 * u, a = front - 2.15 + 4.3 * v;
