@@ -103,13 +103,14 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 
 ## Aspecto de los enemigos (23 dic, en curso)
 
-- Estilo «Expoliadores» elegido por Paola (GDD 5.4). Hecho en código: el saqueador raso (`forge/EnemyOutfit.h`, vista previa
-  con `forge_outfit`), colgado de los huesos del maniquí por `FForgeOutfitVisual`. No cambia el combate ni la colisión.
-- Cada PC crea el material con `Tools/Editor/create_enemy_assets.py`. Si falta, el enemigo se ve como antes. Ese mismo
-  material corrige el gris de los cuatro humanoides, que ahora muestran su color y sus avisos.
-- PROVISIONAL (Claude): colores de `Config/DefaultGame.ini`, cuánto se tiñe la ropa al avisar, y que el élite Caudillo
-  lleve de momento la ropa del raso.
-- Falta: lanzador, duelista, rompemuros, Caudillo y criaturas, cuando Paola dé por bueno el raso.
+- Estilo «Expoliadores» elegido por Paola (GDD 5.4). La banda entera en código: raso, lanzador, duelista, rompemuros y Caudillo
+  (`forge/EnemyOutfit.h`, vista previa con `forge_outfit`), colgados de los huesos del maniquí por `FForgeOutfitVisual`. No
+  cambia el combate ni la colisión. La jabalina en vuelo lleva el mismo modelo.
+- Cada PC crea los materiales con `Tools/Editor/create_enemy_assets.py`. Si faltan, el enemigo se ve como antes.
+- PROVISIONAL (Claude): el detalle y los colores de cada uno, cuánto se tiñe la ropa al avisar, y que el estandarte sustituya al
+  cono dorado solo en el Caudillo (los demás élites lo conservan).
+- Falta: las criaturas, y cerrar los dedos sobre el arma.
+- Luz: el sol de la zona baja de 10 a 3 lux (`Tools/Editor/set_zone_light.py`) y el aviso normal pasa a un naranja de verdad.
 - Al morir y caer, cualquier enemigo (también criaturas y jefe) se deshace en ceniza con el viento, como pidió Paola el 23 dic
   (`FForgeAsh`, material `M_Ceniza`, del mismo script). PROVISIONAL: espera de 1,3 s, 2,8 s en deshacerse, dirección del viento.
 

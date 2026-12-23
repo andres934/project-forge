@@ -161,15 +161,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath AnimClassPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float MeshScale = 1.f;  // 1 = 1,80 m
-	// Ropa sobre el maniquí (forge/EnemyOutfit.h): «Saqueador» o vacío. Con ella, brazos del color de la piel, piernas del
-	// pantalón y el arma del modelo en vez del cubo. Colores: «pieza|RRGGBB» (capucha, tunica, piedra…).
+	// Ropa sobre el maniquí (forge/EnemyOutfit.h): Saqueador, Lanzador, Duelista, Rompemuros, Caudillo o vacío. Con ella el
+	// arma es la del modelo, no el cubo. OutfitColors cambia sus colores: «pieza|RRGGBB» (capucha, tunica, piedra…).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString Outfit;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString WarlordOutfit;  // La del élite con el rasgo Caudillo
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") TArray<FString> OutfitColors;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor;   // Brazos (RRGGBB); vacío = el de su ropa
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString PantsColor;  // Piernas; igual
 	// Al morir se deshace en ceniza (ForgeAsh.h). AshSeconds 0 = desaparece sin más, como antes.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshDelay = 1.3f;     // s desde que muere: el tiempo de caer
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshSeconds = 2.8f;   // s en deshacerse entero
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 AshFlakes = 260;     // Puntos del cuerpo que sueltan ceniza
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshGrain = 13.f;     // cm de los trozos que se desprenden
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString AshEffect = TEXT("ceniza");  // «ceniza_clara» en sitios oscuros
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float DressedDeathLift = 13.f;  // cm: tumbado sobre lo que lleva a la espalda
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FVector AshWind = FVector(0.75, 0.6, 0.3);
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor = TEXT("A8765A");
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString PantsColor = TEXT("463A30");
@@ -277,6 +282,7 @@ protected:
 	UPROPERTY() TObjectPtr<UAnimSequence> DeathAnim;
 	bool bHasMannequin = false;
 	bool bWeaponOnHand = false;
+	bool bOwnEliteLook = false;  // Su ropa ya dice que es élite (el estandarte del Caudillo): sin cono dorado
 	FTransform WeaponGrip;  // El arma en la mano, para devolverla al reaparecer
 	forge::EnemyMode LastAnimMode = forge::EnemyMode::Idle;
 	bool bSwingStarted = false;  // Ya suena la animación del golpe en curso

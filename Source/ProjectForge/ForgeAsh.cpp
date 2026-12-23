@@ -50,7 +50,7 @@ FVector RandomPointOn(const UMeshComponent* Mesh)
 }
 } // namespace
 
-bool FForgeAsh::Begin(AActor* Owner, const FVector& Along, const FVector& InWind, int32 Flakes, float Grain)
+bool FForgeAsh::Begin(AActor* Owner, const FVector& Along, const FVector& InWind, int32 Flakes, float Grain, const FString& InEffect)
 {
 	Restore();
 	UMaterialInterface* Ash = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Local/Enemigos/M_Ceniza.M_Ceniza"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -82,6 +82,7 @@ bool FForgeAsh::Begin(AActor* Owner, const FVector& Along, const FVector& InWind
 	}
 
 	Body = Owner;
+	Effect = InEffect;
 	Wind = InWind.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 	const FVector Dir = Along.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 	const FVector Half = Bounds.GetExtent();
@@ -155,7 +156,7 @@ void FForgeAsh::Advance(float Progress)
 	}
 	for (; Next < Pending.Num() && Pending[Next].When <= Progress; ++Next)
 	{
-		AForgeFeel::Fx(Body.Get(), "ceniza", Pending[Next].At, Wind, Size);
+		AForgeFeel::Fx(Body.Get(), TCHAR_TO_UTF8(*Effect), Pending[Next].At, Wind, Size);
 		if (Next % 6 == 0)
 		{
 			AForgeFeel::Fx(Body.Get(), "ceniza_velo", Pending[Next].At, Wind, Size);

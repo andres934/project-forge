@@ -27,7 +27,7 @@ struct FForgeAsh
 	GENERATED_BODY()
 
 	// Along: hacia dónde avanza el frente (de los pies a la cabeza, o del morro a la cola). false si falta M_Ceniza.
-	bool Begin(AActor* Owner, const FVector& Along, const FVector& InWind, int32 Flakes, float Grain);
+	bool Begin(AActor* Owner, const FVector& Along, const FVector& InWind, int32 Flakes, float Grain, const FString& InEffect);
 	// Progress 0 = entero, 1 = ya no queda nada.
 	void Advance(float Progress);
 	// Devuelve los materiales de antes (al reaparecer).
@@ -46,5 +46,6 @@ private:
 	TArray<FFlake> Pending;  // De la primera a la última en soltarse
 	int32 Next = 0;
 	FVector Wind = FVector::ForwardVector;
+	FString Effect;
 	float Size = 1.f;  // Tamaño de las láminas según el del cuerpo
 };

@@ -1,5 +1,5 @@
-// Dibuja la ropa del saqueador sin el motor: de frente, a tres cuartos, de lado y de espaldas, y la cara de cerca.
-// Uso: forge_outfit <salida.ppm> [maniqui.obj]
+// Dibuja la ropa de los saqueadores sin el motor: de frente, a tres cuartos, de lado y de espaldas, y la cara de cerca.
+// Uso: forge_outfit <saqueador|lanzador|duelista|rompemuros|caudillo> <salida.ppm> [maniqui.obj]
 // El .obj es el maniquí de Epic en pose de referencia y ejes de Unreal (nunca va al repositorio); sin él, solo la ropa.
 #include "forge/EnemyOutfit.h"
 
@@ -89,13 +89,14 @@ void draw(Image& img, const View& v, const Triangle& t) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::printf("Uso: forge_outfit <salida.ppm> [maniqui.obj]\n");
+    OutfitKind kind{};
+    if (argc < 3 || !parseOutfitKind(argv[1], kind)) {
+        std::printf("Uso: forge_outfit <saqueador|lanzador|duelista|rompemuros|caudillo> <salida.ppm> [maniqui.obj]\n");
         return 1;
     }
     std::vector<Triangle> scene;
-    if (argc > 2) {
-        std::ifstream in(argv[2]);
+    if (argc > 3) {
+        std::ifstream in(argv[3]);
         std::vector<P> v;
         std::vector<int> f;
         for (std::string line; std::getline(in, line);) {
@@ -115,7 +116,7 @@ int main(int argc, char** argv) {
             Triangle t{};
             for (std::size_t k = 0; k < 3; ++k) { t.p[k] = v[at(f[i + k])]; t.n[k] = unit(n[at(f[i + k])]); t.wear[k] = 0.6; }
             const bool arm = std::abs(t.p[0].x) > 17 && t.p[0].z > 85;
-            t.color = arm ? linear(outfitLook(OutfitPaint::Skin).rgb) : P{0.07, 0.05, 0.035};
+            t.color = linear(arm ? outfitBody(kind).arms : outfitBody(kind).legs);
             scene.push_back(t);
         }
     }
@@ -124,8 +125,8 @@ int main(int argc, char** argv) {
     const P index{-50.5, 23.7, 99.7}, pinky{-48.4, 19.6, 94.0}, wrist{-47.8, 15.7, 104.5};
     const P wx = unit(index - pinky), reach = (index + pinky) * 0.5 - wrist, wy = unit(reach - wx * dot(reach, wx)), wz = cross(wx, wy);
     const P grip = wrist + reach * 0.6 - wx * (std::sqrt(dot(index - pinky, index - pinky)) * 0.9 + 4);
-    for (const OutfitPiece& piece : buildRaiderOutfit()) {
-        const OutfitLook& look = outfitLook(piece.paint);
+    for (const OutfitPiece& piece : buildOutfit(kind)) {
+        const OutfitLook look = outfitLook(kind, piece.paint);
         triangles += piece.triangles.size() / 3;
         for (std::size_t i = 0; i < piece.triangles.size(); i += 3) {
             Triangle t{};
@@ -153,7 +154,7 @@ int main(int argc, char** argv) {
     for (const View& v : views) {
         for (const Triangle& t : scene) draw(img, v, t);
     }
-    std::FILE* f = std::fopen(argv[1], "wb");
+    std::FILE* f = std::fopen(argv[2], "wb");
     if (!f) return 1;
     std::fprintf(f, "P6\n%d %d\n255\n", img.w, img.h);
     std::fwrite(img.rgb.data(), 1, img.rgb.size(), f);

@@ -364,6 +364,7 @@ void AForgeEnemy::Tick(float DeltaSeconds)
 	{
 		ProjectileHideLeft -= DeltaSeconds;
 		Weapon->SetVisibility(ProjectileHideLeft <= 0.f);
+		OutfitVisual.SetWeaponVisible(ProjectileHideLeft <= 0.f);
 	}
 	if (!Brain.alive())
 	{
@@ -665,9 +666,14 @@ void AForgeEnemy::ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacte
 	{
 		Projectile->Launch(this, Hero, MakeAttack(Spec), (Aim - From).GetSafeNormal(), ProjectileSpeed, ProjectileMaxRange,
 			ProjectileHitRadius, WeaponLength, BodyColor * 0.6f);
+		if (OutfitVisual.IsBuilt())
+		{
+			Projectile->Dress(OutfitVisual.GetKind());
+		}
 	}
 	ProjectileHideLeft = 0.8f;
 	Weapon->SetVisibility(false);
+	OutfitVisual.SetWeaponVisible(false);
 }
 
 void AForgeEnemy::UpdateCharge(AForgeCharacter* Hero)
@@ -943,7 +949,7 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 		{
 			// Tumbado de espaldas, «arriba» apunta a la cabeza; las criaturas caen de lado y empiezan por la cola.
 			const bool bCreature = !bHasMannequin;
-			if (Ash.Begin(this, bCreature ? Visual->GetForwardVector() : Visual->GetUpVector(), AshWind, AshFlakes, AshGrain))
+			if (Ash.Begin(this, bCreature ? Visual->GetForwardVector() : Visual->GetUpVector(), AshWind, AshFlakes, AshGrain, AshEffect))
 			{
 				GetMesh()->bPauseAnims = true;  // Quieto: si respirase, los trozos bailarían sobre él
 			}
@@ -1009,6 +1015,7 @@ void AForgeEnemy::Respawn()
 	bChargeHit = false;
 	ProjectileHideLeft = 0.f;
 	Weapon->SetVisibility(!(bQuadruped || bLarva));
+	OutfitVisual.SetWeaponVisible(true);
 	bSwingStarted = false;
 	LastAnimMode = forge::EnemyMode::Idle;
 	if (bHasMannequin)
@@ -1063,15 +1070,28 @@ bool AForgeEnemy::UseMannequin()
 
 void AForgeEnemy::DressUp()
 {
-	if (!bHasMannequin || !Outfit.TrimStartAndEnd().Equals(TEXT("Saqueador"), ESearchCase::IgnoreCase))
+	const bool bWarlord = bElite && IsWarlord() && !WarlordOutfit.IsEmpty();
+	const FString Wanted = (bWarlord ? WarlordOutfit : Outfit).TrimStartAndEnd();
+	if (!bHasMannequin || Wanted.IsEmpty())
 	{
 		return;
 	}
-	static const std::vector<forge::OutfitPiece> Raider = forge::buildRaiderOutfit();  // La misma para toda la banda
-	if (!OutfitVisual.Build(GetMesh(), ArmPivot, Raider, OutfitColors))
+	forge::OutfitKind Kind;
+	if (!forge::parseOutfitKind(TCHAR_TO_UTF8(*Wanted), Kind))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Forge] Ropa desconocida: %s"), *Wanted);
+		return;
+	}
+	if (!OutfitVisual.Build(GetMesh(), ArmPivot, Kind, OutfitColors))
 	{
 		return;
 	}
+	bOwnEliteLook = bWarlord;
+	const forge::OutfitBody BodyLook = forge::outfitBody(Kind);
+	auto Hex = [](const FString& Setting, unsigned Default)
+	{
+		return Setting.IsEmpty() ? FLinearColor(FColor((Default >> 16) & 255, (Default >> 8) & 255, Default & 255)) : FLinearColor(FColor::FromHex(Setting));
+	};
 	Weapon->SetStaticMesh(nullptr);  // El arma ya es la del modelo
 	const TArray<FName> Slots = GetMesh()->GetMaterialSlotNames();
 	for (int32 Slot = 0; Slot < GetMesh()->GetNumMaterials(); ++Slot)
@@ -1080,7 +1100,7 @@ void AForgeEnemy::DressUp()
 		const bool bArms = Slots.IsValidIndex(Slot) && Slots[Slot].ToString().Contains(TEXT("Torso"));
 		UMaterialInstanceDynamic* Limb = UMaterialInstanceDynamic::Create(FForgeOutfitVisual::LoadCloth(), this);
 		Limb->SetScalarParameterValue(TEXT("Detalle"), 0.f);
-		Limb->SetVectorParameterValue(ColorParam, FLinearColor(FColor::FromHex(bArms ? SkinColor : PantsColor)));
+		Limb->SetVectorParameterValue(ColorParam, bArms ? Hex(SkinColor, BodyLook.arms) : Hex(PantsColor, BodyLook.legs));
 		GetMesh()->SetMaterial(Slot, Limb);
 		LimbMaterials.Add(Limb);
 	}
@@ -1321,10 +1341,14 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	else
 	{
 		Visual->SetRelativeRotation(FRotator(-Tilt.X + DeathLean, 0.f, Tilt.Y));
+		if (OutfitVisual.IsBuilt())
+		{
+			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight + DressedDeathLift * DeathLean / 85.f));
+		}
 	}
 	if (EliteMark)
 	{
-		EliteMark->SetVisibility(Brain.alive() && !bDormant);
+		EliteMark->SetVisibility(Brain.alive() && !bDormant && !bOwnEliteLook);
 		EliteMark->AddLocalRotation(FRotator(0.f, 90.f * DeltaSeconds, 0.f));
 	}
 }
