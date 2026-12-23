@@ -44,7 +44,7 @@ ESTILO = {
     "pincelada": 0.22,     # Cuánto se notan las pinceladas en el color del suelo
     "pincelada_roca": 0.30,  # Lo mismo en rocas y acantilados
     "variedad": 1.4,       # Cambios lentos de tono y vetas en la roca; 0 = todas las paredes iguales
-    "triangulos_acantilado": 0.04,  # Parte de los triángulos que conserva un acantilado; 1 = malla original
+    "triangulos_acantilado": 0.02,  # Parte de los triángulos que conserva un acantilado; 1 = malla original
     "trazo_cerca": 0.0,    # Filtro de pincel, radio en píxeles a 15 m o menos (así no se borran ojos ni runas)
     "trazo_lejos": 1.2,    # Lo mismo a partir de 60 m. Con 3, los acantilados salían en bloquecitos y las copas borrosas
     "sol": 3.4,            # Lux (el mapa aprobado usa 3)
@@ -602,7 +602,7 @@ for actor in actors.get_all_level_actors():
                 # invisible y con el material de tierra, porque AForgeFeel saca de ahí el sonido de las pisadas.
                 component.set_material(0, DIRT)
                 component.set_visibility(False)
-                component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+                actor.set_actor_enable_collision(False)  # La del componente no se guarda: se andaba 5 cm por encima
             elif label in GROUND_ACTORS:
                 component.set_material(0, ground)
                 count["suelos"] += 1
@@ -641,8 +641,8 @@ for actor in actors.get_all_level_actors():
         for key, value in (("intensity", ESTILO["sol"]), ("light_color", unreal.Color(r=255, g=232, b=200, a=255)), ("light_source_angle", 1.5)):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.SkyLight):
-        for key, value in (("intensity", ESTILO["cielo"]), ("light_color", unreal.Color(r=255, g=247, b=236, a=255)),
-                           ("lower_hemisphere_is_black", False), ("lower_hemisphere_color", unreal.LinearColor(0.10, 0.12, 0.07, 1))):
+        # Sin luz desde abajo: fuera no se nota y aclaraba los techos de la mazmorra, que está en este mismo mapa.
+        for key, value in (("intensity", ESTILO["cielo"]), ("light_color", unreal.Color(r=255, g=247, b=236, a=255))):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.SkyAtmosphere):
         blue = ESTILO["azul_cielo"]
@@ -675,9 +675,11 @@ if CLOUD:
             clouds.add_mesh_instance(CLOUD, unreal.Transform(unreal.Vector(x * M, y * M, (height + puff * 0.18) * M), unreal.Rotator(0, 0, math.degrees(angle)),
                                                              unreal.Vector(size, size * 1.2, size * 0.55)), False, True)
 
-volume = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
+# Solo en la superficie (de -100 m a 900 m de altura): la mazmorra está a -200 m y con este ajuste se veía lavada.
+volume = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 400 * M))
 volume.set_actor_label(PREFIX + "Imagen")
-volume.set_editor_property("unbound", True)
+volume.set_editor_property("unbound", False)
+volume.set_actor_scale3d(unreal.Vector(3000, 3000, 500))  # La caja de serie mide 2 m
 settings = volume.get_editor_property("settings")
 for key, value in (("color_saturation", unreal.Vector4(1, 1, 1, 0.96)), ("color_contrast", unreal.Vector4(1, 1, 1, 0.94)),
                    ("color_gain_shadows", unreal.Vector4(1.0, 1.0, 1.04, 1.06)), ("color_gain_highlights", unreal.Vector4(1.04, 1.0, 0.94, 1.0)),
