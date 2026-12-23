@@ -399,22 +399,39 @@ int32 AForgeFeel::CountSounds() const
 UAudioComponent* AForgeFeel::Sound(const UObject* Context, const std::string& Id, const FVector& At, float Volume, float Pitch)
 {
 	AForgeFeel* Feel = Get(Context);
-	const forge::SoundCue* Cue = Feel && !Id.empty() ? forge::findSound(Id) : nullptr;
-	if (!Cue || Feel->SoundVolume * Volume <= 0.f)
+	return Feel ? Feel->Play(Id, At, Volume, Pitch) : nullptr;
+}
+
+UAudioComponent* AForgeFeel::Voice(const AActor* Speaker, const forge::SoundPlay& Line)
+{
+	AForgeFeel* Feel = Get(Speaker);
+	return Feel ? Feel->Play(Line.id, Speaker->GetActorLocation(), static_cast<float>(Line.volume) * Feel->VoiceVolume, static_cast<float>(Line.pitch), Speaker->GetRootComponent()) : nullptr;
+}
+
+UAudioComponent* AForgeFeel::Play(const std::string& Id, const FVector& At, float Volume, float Pitch, USceneComponent* Carrier)
+{
+	const forge::SoundCue* Cue = Id.empty() ? nullptr : forge::findSound(Id);
+	if (!Cue || SoundVolume * Volume <= 0.f)
 	{
 		return nullptr;
 	}
 	const FString Name = UTF8_TO_TCHAR(Id.c_str());
-	const TArray<int32>* Variants = Feel->Waves.Find(Name);
+	const TArray<int32>* Variants = Waves.Find(Name);
 	if (!Variants || Variants->Num() == 0)
 	{
 		return nullptr;
 	}
-	const forge::SoundPicker::Pick Pick = Feel->Picker.pick(*Cue);
-	USoundWave* Wave = Feel->LoadedWaves[(*Variants)[FMath::Clamp(Pick.variant - 1, 0, Variants->Num() - 1)]];
-	return UGameplayStatics::SpawnSoundAtLocation(Feel, Wave, At, FRotator::ZeroRotator,
-		static_cast<float>(Cue->volume * Pick.volume) * Volume * Feel->SoundVolume, static_cast<float>(Pick.pitch) * Pitch, 0.f,
-		Feel->Attenuations[Name], Feel->Concurrencies[Name], /*bAutoDestroy=*/true);
+	const forge::SoundPicker::Pick Pick = Picker.pick(*Cue);
+	USoundWave* Wave = LoadedWaves[(*Variants)[FMath::Clamp(Pick.variant - 1, 0, Variants->Num() - 1)]];
+	const float Loud = static_cast<float>(Cue->volume * Pick.volume) * Volume * SoundVolume;
+	const float Tone = static_cast<float>(Pick.pitch) * Pitch;
+	if (Carrier)
+	{
+		return UGameplayStatics::SpawnSoundAttached(Wave, Carrier, NAME_None, At, FRotator::ZeroRotator, EAttachLocation::KeepWorldPosition,
+			/*bStopWhenAttachedToDestroyed=*/false, Loud, Tone, 0.f, Attenuations[Name], Concurrencies[Name], /*bAutoDestroy=*/true);
+	}
+	return UGameplayStatics::SpawnSoundAtLocation(this, Wave, At, FRotator::ZeroRotator, Loud, Tone, 0.f,
+		Attenuations[Name], Concurrencies[Name], /*bAutoDestroy=*/true);
 }
 
 // ---------------------------------------------------------------- Suelo y pasos
@@ -519,7 +536,7 @@ void AForgeFeel::FindPaintedGround()
 	PaintedGround.Insert(Slabs, 0);
 }
 
-void AForgeFeel::Step(const FVector& Above, const AActor* Walker, float Volume, float Size)
+void AForgeFeel::Step(const FVector& Above, const AActor* Walker, float Volume, float Size, forge::FootKind Foot)
 {
 	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Camera || FVector::DistSquared(Camera->GetCameraLocation(), Above) > FMath::Square(2200.0))
@@ -532,6 +549,11 @@ void AForgeFeel::Step(const FVector& Above, const AActor* Walker, float Volume, 
 	{
 		return;
 	}
-	Sound(this, forge::stepSound(Surface), Point, Volume * StepVolume, 1.f / FMath::Pow(FMath::Max(0.3f, Size), 0.3f));
-	Spawn(forge::stepEffect(Surface), Point + FVector(0.0, 0.0, 3.0), FVector::UpVector, Size);
+	const forge::FootSound Own = forge::footSound(Foot, Surface);
+	Sound(this, Own.sound, Point, Volume * StepVolume * static_cast<float>(Own.volume), static_cast<float>(Own.pitch));
+	if (Own.ground > 0.0)
+	{
+		Sound(this, forge::stepSound(Surface), Point, Volume * StepVolume * static_cast<float>(Own.ground), 1.f / FMath::Pow(FMath::Max(0.3f, Size), 0.3f));
+		Spawn(forge::stepEffect(Surface), Point + FVector(0.0, 0.0, 3.0), FVector::UpVector, Size);
+	}
 }

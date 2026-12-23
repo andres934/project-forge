@@ -78,6 +78,10 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Cámara:** empujón hacia donde va el golpe (2,5–18 cm) y cierre breve del campo de visión (hasta 5°), además de la
   sacudida y la micro-pausa que ya estaban aprobadas. Al encajar un golpe fuerte hay 0,05 s de micro-pausa.
 - **Los imparables avisan** con un destello rojo y un sonido que siempre es el mismo.
+- **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
+  lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
+  se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los
+  saqueadores no tienen voz. Cada cuánto hablan, qué volumen y hasta dónde llegan: PROVISIONAL.
 - **La espada no se toca:** sus golpes siguen sin efectos ni sonidos; la defensa y los pasos sí valen para las dos armas.
 - Todo se ajusta en `Config/DefaultGame.ini`, sección `ForgeFeel`. Se generan con `Tools/Arte/make_fx_textures.py` y
   `Tools/Audio/make_sounds.py`, y cada PC los importa con `Tools/Editor/create_combat_fx.py`.

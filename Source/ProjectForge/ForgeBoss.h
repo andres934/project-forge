@@ -152,7 +152,7 @@ private:
 	bool bPassThrough = false;
 	bool bIntro = false;
 	float Gait = 0.f;
-	int32 LastStep = 0;
+	float LastGait = 0.f;
 	bool bBeastWarned = false;
 	bool bBeastWhooshed = false;
 	float Flash = 0.f;

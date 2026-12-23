@@ -106,27 +106,33 @@ struct Builder {
     }
 };
 
+double sprinting(double speed) { return smooth((speed - 0.55) / 0.35); }
+
 // Marcha: en diagonal al acechar y a saltos (delanteras y traseras por parejas) a la carrera.
 void walk(Builder& b, const BossPoseInput& in, double speed) {
-    const double run = smooth((speed - 0.55) / 0.35);
-    const double stride = lerp(34, 95, run) * std::min(1.0, speed * 3);
-    auto foot = [&](double trot, double gallop, double& x, double& lift) {
-        const double phase = in.gait + lerp(trot, gallop, run);
+    const double stride = lerp(34, 95, sprinting(speed)) * std::min(1.0, speed * 3);
+    const auto foot = [&](int leg, double& x, double& lift) {
+        const double phase = bossStepPhase(in.gait, speed, leg);
         x = std::cos(phase) * stride;
         lift = std::max(0.0, -std::sin(phase)) * stride * 0.45;  // En el aire mientras vuelve adelante
     };
     double x = 0, lift = 0;
-    foot(0, 0, x, lift);
+    foot(0, x, lift);
     b.plantArm(false, 55 + x, lift);
-    foot(kPi, 0.5, x, lift);
+    foot(1, x, lift);
     b.plantArm(true, 65 + x, lift);
-    foot(kPi, kPi, x, lift);
+    foot(2, x, lift);
     b.plantLeg(false, -150 + x, lift);
-    foot(0, kPi + 0.5, x, lift);
+    foot(3, x, lift);
     b.plantLeg(true, -150 + x, lift);
 }
 
 } // namespace
+
+double bossStepPhase(double gait, double speed, int leg) {
+    static constexpr double kTrot[4] = {0, kPi, kPi, 0}, kGallop[4] = {0, 0.5, kPi, kPi + 0.5};
+    return gait + lerp(kTrot[leg], kGallop[leg], sprinting(speed));
+}
 
 const std::array<RigJoint, kRigBones>& bossJoints() {
     using B = RigBone;

@@ -17,9 +17,12 @@
 #include "ForgeOutfitVisual.h"
 #include "forge/Defense.h"
 #include "forge/Enemy.h"
+#include "forge/EnemySounds.h"
 
 #include "ForgeEnemy.generated.h"
 
+class AForgeFeel;
+class UAudioComponent;
 class UStaticMeshComponent;
 class USceneComponent;
 class UMaterialInstanceDynamic;
@@ -266,6 +269,9 @@ protected:
 	void GiveLoot();
 	// Efectos y sonidos: silbido, estela del arma, aviso imparable, pisadas y polvo de la embestida (solo aspecto).
 	void UpdateFeel(float DeltaSeconds);
+	void FeelSteps(AForgeFeel& Feel, float DeltaSeconds, float Speed);
+	void Speak(const forge::SoundPlay& Line);
+	std::string HitSoundId() const;  // Lo que oye el jugador cuando este enemigo le alcanza
 	FVector FeetPoint() const;
 	forge::IncomingAttack MakeAttack(const forge::EnemyStrike& Spec) const;
 
@@ -279,6 +285,11 @@ protected:
 	UPROPERTY() FForgeOutfitVisual OutfitVisual;
 	UPROPERTY() FForgeCreatureVisual CreatureVisual;
 	forge::CreatureState CreatureMood;  // Suavizado entre fotogramas
+	forge::CreatureState LastMood;      // El del fotograma anterior: dice qué patas acaban de pisar
+	forge::CreatureKind Species = forge::CreatureKind::Wolf;  // Solo cuenta con CreatureVisual construido
+	forge::CreatureVoice Voice;
+	TWeakObjectPtr<UAudioComponent> Speaking;
+	forge::Footfall Footfalls[2];
 	UPROPERTY() FForgeAsh Ash;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LimbMaterials;  // Con ropa: una por ranura del maniquí
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAttackAnims;

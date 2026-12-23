@@ -488,12 +488,21 @@ std::vector<CreaturePiece> buildLarva() {
 
 double mixed(double a, double b, double t) { return a + (b - a) * t; }
 
+// La ola que recorre la larva; el paso ya lleva dentro lo que avanza, así que cambiar de velocidad no la hace saltar.
+double larvaWave(const CreatureState& s, int segment) { return s.time * 6 + s.gait - segment * 0.9 + s.seed; }
+
+// Al trote las patas van en diagonal; al galope, las de delante juntas y las de detrás juntas.
+double legPhase(const CreatureState& s, int leg) {
+    static constexpr double kTrot[4] = {0, kPi, kPi, 0}, kGallop[4] = {0, 0.35, kPi, kPi + 0.35};
+    return s.gait + (s.gallop ? kGallop[leg] : kTrot[leg]);
+}
+
 CreaturePose larvaPose(const CreatureState& s) {
     CreaturePose pose{};
-    const double alive = 1 - s.fall, wiggle = alive * (4 + 7 * s.run), speed = 6 + 8 * s.run;
+    const double alive = 1 - s.fall, wiggle = alive * (4 + 7 * s.run);
     for (int i = 0; i < 5; ++i) {
         BonePose& b = pose[static_cast<std::size_t>(B::Segment0) + static_cast<std::size_t>(i)];
-        const double wave = s.time * speed - i * 0.9 + s.seed;
+        const double wave = larvaWave(s, i);
         b.y = i == 0 ? 0 : std::sin(wave) * wiggle * (0.5 + 0.15 * i);
         b.yaw = i == 0 ? 0 : std::cos(wave) * wiggle * 0.9;
         b.z = std::abs(std::sin(wave * 0.5)) * 3 * s.run * alive;
@@ -527,13 +536,11 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
     const double alive = 1 - s.fall, run = std::clamp(s.run, 0.0, 1.2) * alive;
     const bool charging = s.strike == 'C' && s.telegraph > 0;
 
-    // Al trote las patas van en diagonal; al galope, las de delante juntas y las de detrás juntas.
-    static constexpr double kTrot[4] = {0, kPi, kPi, 0}, kGallop[4] = {0, 0.35, kPi, kPi + 0.35};
     // El paso se abre entero enseguida: andando despacio da menos pasos, no más cortos. Si no, los pies resbalan.
     const double step = std::max(run, std::min(1.0, run * 2.5));
     const double swing = (s.gallop ? 40 : 28) * (boar ? 0.85 : 1.0) * step;
     for (int i = 0; i < 4; ++i) {
-        const double phase = s.gait + (s.gallop ? kGallop[i] : kTrot[i]);
+        const double phase = legPhase(s, i);
         double upper = std::sin(phase) * swing;
         double lower = -std::max(0.0, std::cos(phase)) * swing * 1.5;  // Se dobla mientras vuelve adelante
         if (charging && i == 0) {
@@ -587,6 +594,11 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
     bone(B::Tail).yaw = std::sin(s.time * (2 + 5 * run) + s.seed) * (8 + 8 * run) * alive;
     bone(B::Tail).pitch = -30 * run * (boar ? 0.4 : 1.0) - (kind == CreatureKind::Wolf ? 22 * s.telegraph * alive : 0);
     return pose;
+}
+
+double creatureStepPhase(CreatureKind kind, const CreatureState& s, int leg) {
+    // Las patas tocan el suelo al llegar delante del todo; los anillos de la larva, al bajar de cada ola.
+    return kind == CreatureKind::Larva ? larvaWave(s, leg) : legPhase(s, leg) - kPi / 2;
 }
 
 RigPoint creatureToWorld(CreatureKind kind, const CreaturePose& pose, CreatureBone bone, const RigPoint& rest) {

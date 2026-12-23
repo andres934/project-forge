@@ -169,7 +169,7 @@ void AForgeCharacter::FeelStance()
 
 // ---------------------------------------------------------------- Golpes recibidos
 
-void AForgeCharacter::FeelDefense(const forge::DefenseOutcome& Out, double Taken, const FVector& Away, AActor* From)
+void AForgeCharacter::FeelDefense(const forge::DefenseOutcome& Out, double Taken, const FVector& Away, AActor* From, const std::string& HitSound)
 {
 	const AForgeFeel* Feel = AForgeFeel::Get(this);
 	if (!Feel || Out.result == forge::DefenseResult::Missed)
@@ -191,6 +191,7 @@ void AForgeCharacter::FeelDefense(const forge::DefenseOutcome& Out, double Taken
 	}
 	if (bHurt)
 	{
+		AForgeFeel::Sound(this, HitSound, At);
 		AForgeFeel::Flash(this, this, 0.6f, FLinearColor(1.f, 0.12f, 0.1f));
 	}
 	switch (Out.result)

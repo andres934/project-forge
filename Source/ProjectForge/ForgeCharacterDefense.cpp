@@ -165,7 +165,7 @@ void AForgeCharacter::StartStagger(float Seconds, const FVector& FromDirection)
 
 // ---------------------------------------------------------------- Golpe enemigo
 
-void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From)
+void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From, const std::string& HitSound)
 {
 	if (!From || IsDead())
 	{
@@ -194,7 +194,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 	const double Taken = Out.hit.taken * (bChanneling && ChannelAbility ? 1.0 - FMath::Clamp(ChannelAbility->channel.damageReduction, 0.0, 1.0) : 1.0);
 	Health = FMath::Max(0.0, Health - Taken);
 
-	FeelDefense(Out, Taken, Away, From);
+	FeelDefense(Out, Taken, Away, From, HitSound);
 	switch (Out.result)
 	{
 	case forge::DefenseResult::Hit:

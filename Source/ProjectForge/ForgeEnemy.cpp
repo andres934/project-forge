@@ -4,6 +4,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -650,7 +651,7 @@ void AForgeEnemy::Strike(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
 		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Facing | To.GetSafeNormal2D(), -1.f, 1.f)));
 		Attack.inReach = To.Size2D() <= AttackReach + 42.f && Angle <= AttackHalfAngle && FMath::Abs(To.Z) < 200.f;
 	}
-	Hero->ReceiveEnemyAttack(Attack, this);
+	Hero->ReceiveEnemyAttack(Attack, this, HitSoundId());
 }
 
 void AForgeEnemy::ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacter* Hero)
@@ -696,7 +697,7 @@ void AForgeEnemy::UpdateCharge(AForgeCharacter* Hero)
 		Attack.damage = Brain.config().charge.damage;
 		Attack.impact = Brain.config().charge.impact;
 		Attack.inReach = true;
-		Hero->ReceiveEnemyAttack(Attack, this);
+		Hero->ReceiveEnemyAttack(Attack, this, HitSoundId());
 	}
 }
 
@@ -725,6 +726,10 @@ void AForgeEnemy::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& Fr
 		}
 		PlayAnim(HitReactAnims[Pick], 1.f, 0.05f);
 	}
+	if (CreatureVisual.IsBuilt())
+	{
+		Speak(R.died ? Voice.die() : Voice.hurt(R.staggered));
+	}
 	if (R.died)
 	{
 		Die();
@@ -738,6 +743,10 @@ void AForgeEnemy::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& Fr
 void AForgeEnemy::ReceiveParry(double BreakImpact, const FVector& FromDirection)
 {
 	Brain.receiveParry(BreakImpact);
+	if (CreatureVisual.IsBuilt())
+	{
+		Speak(Voice.hurt(true));
+	}
 	ArmPitch = 120.f;  // El arma sale despedida hacia atrás
 	const FVector Local = GetActorTransform().InverseTransformVectorNoScale(FromDirection.GetSafeNormal2D());
 	TiltVelocity += FVector2D(Local.X, Local.Y) * 160.f;
@@ -778,7 +787,13 @@ void AForgeEnemy::UpdateFeel(float DeltaSeconds)
 {
 	AForgeFeel* Feel = AForgeFeel::Get(this);
 	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (!Feel || !Hero || FVector::DistSquared(Hero->GetActorLocation(), GetActorLocation()) > FMath::Square(2500.0))
+	const double Away = Hero ? FVector::DistSquared(Hero->GetActorLocation(), GetActorLocation()) : MAX_dbl;
+	if (Feel && CreatureVisual.IsBuilt() && Away < FMath::Square(10000.0))
+	{
+		// La voz llega más lejos que lo demás: un aullido se oye desde la aldea.
+		Speak(Voice.tick(DeltaSeconds, {Brain.mode(), Brain.telegraphing(), Brain.currentKind(), Brain.charging()}));
+	}
+	if (!Feel || !Hero || Away > FMath::Square(2500.0))
 	{
 		bTrailKnown = false;
 		return;  // Lejos: nadie lo ve ni lo oye
@@ -837,18 +852,84 @@ void AForgeEnemy::UpdateFeel(float DeltaSeconds)
 			AForgeFeel::Fx(this, "embestida_enemigo", FeetPoint() + FVector(0.f, 0.f, 6.f), -ChargeDir + FVector(0.f, 0.f, 0.6f));
 		}
 	}
-	// Pisadas por distancia recorrida; las larvas se arrastran sin ruido de pasos.
-	if (bGrounded && Speed > 60.f && !bLarva)
+	FeelSteps(*Feel, DeltaSeconds, bGrounded ? Speed : 0.f);
+}
+
+void AForgeEnemy::FeelSteps(AForgeFeel& Feel, float DeltaSeconds, float Speed)
+{
+	const float Weight = CapsuleRadius / 40.f;
+	const float Volume = FMath::Clamp(0.32f + 0.25f * Weight + Speed / 2500.f, 0.3f, 1.f);
+	const FVector Over = FeetPoint() + FVector(0.f, 0.f, 45.f);
+	if (CreatureVisual.IsBuilt())
 	{
-		StrideWalked += Speed * DeltaSeconds;
-		const float Stride = bQuadruped ? FMath::Max(40.f, CreatureStride * 0.5f) : 75.f + 0.12f * Speed;
-		if (StrideWalked >= Stride)
+		// Una pisada por pata, cuando la animación la apoya y donde la apoya.
+		const unsigned Feet = Speed > 20.f ? forge::creatureFootfalls(Species, LastMood, CreatureMood) : 0u;
+		LastMood = CreatureMood;
+		const auto& Joints = forge::creatureJoints(Species);
+		const int32 First = static_cast<int32>(bLarva ? forge::CreatureBone::Segment0 : forge::CreatureBone::Upper0);
+		for (int32 i = 0; i < 4; ++i)
 		{
-			StrideWalked = 0.f;
-			const float Weight = CapsuleRadius / 40.f;
-			Feel->Step(FeetPoint() + FVector(0.f, 0.f, 45.f), this, FMath::Clamp(0.32f + 0.25f * Weight + Speed / 2500.f, 0.3f, 1.f), 0.8f * Weight);
+			if (Feet & (1u << i))
+			{
+				const forge::RigPoint At = Joints[First + i].at;
+				Feel.Step(Over + GetActorRotation().RotateVector(FVector(At.x, At.y, 0.0)), this, Volume, 0.5f * Weight, forge::footFor(Species));
+			}
+		}
+		return;
+	}
+	if (Speed <= 60.f || bLarva)
+	{
+		StrideWalked = 0.f;
+		Footfalls[0].reset();
+		Footfalls[1].reset();
+		return;
+	}
+	const forge::FootKind Foot = OutfitVisual.IsBuilt() ? forge::footFor(OutfitVisual.GetKind()) : forge::FootKind::Boot;
+	StrideWalked += Speed * DeltaSeconds;
+	float Stride = bQuadruped ? FMath::Max(40.f, CreatureStride * 0.5f) : 75.f + 0.12f * Speed;
+	if (bHasMannequin && GetMesh()->WasRecentlyRendered(0.2f))
+	{
+		// A la vista pisa cuando cada pie baja de verdad; la cuenta por distancia queda por si la animación no lo levanta.
+		Stride *= 1.6f;
+		const TCHAR* const Bones[] = {TEXT("foot_l"), TEXT("foot_r")};
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const FVector At = GetMesh()->GetSocketLocation(FName(Bones[i]));
+			if (Footfalls[i].tick(DeltaSeconds, At.Z - FeetPoint().Z))
+			{
+				StrideWalked = 0.f;
+				Feel.Step(FVector(At.X, At.Y, Over.Z), this, Volume, 0.8f * Weight, Foot);
+			}
 		}
 	}
+	if (StrideWalked >= Stride)
+	{
+		// Fuera de la vista la animación no avanza, pero a quien te rodea por la espalda hay que oírlo.
+		StrideWalked = 0.f;
+		Feel.Step(Over, this, Volume, 0.8f * Weight, Foot);
+	}
+}
+
+std::string AForgeEnemy::HitSoundId() const
+{
+	if (CreatureVisual.IsBuilt())
+	{
+		return forge::hitSound(Species);
+	}
+	return OutfitVisual.IsBuilt() ? forge::hitSound(OutfitVisual.GetKind()) : std::string();
+}
+
+void AForgeEnemy::Speak(const forge::SoundPlay& Line)
+{
+	if (Line.id.empty())
+	{
+		return;
+	}
+	if (UAudioComponent* Before = Speaking.Get())
+	{
+		Before->FadeOut(0.06f, 0.f);  // Una sola garganta
+	}
+	Speaking = AForgeFeel::Voice(this, Line);
 }
 
 // ---------------------------------------------------------------- Muerte y reaparición
@@ -1000,6 +1081,7 @@ void AForgeEnemy::Respawn()
 	bDormant = false;
 	SetActorEnableCollision(true);
 	Brain.reset();
+	Voice.reset();
 	if (forge::AttackDirector* Director = GetDirector(this))
 	{
 		Director->release(EnemyId);
@@ -1423,6 +1505,8 @@ void AForgeEnemy::ApplyBodyShape()
 	{
 		Top = CreatureVisual.GetTop();
 		CreatureMood.seed = EnemyId;
+		Species = Creature;
+		Voice = forge::CreatureVoice(Species, static_cast<std::uint64_t>(EnemyId) + 1);
 	}
 	else if (bQuadruped)
 	{

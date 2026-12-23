@@ -69,6 +69,8 @@ struct CreatureState {
 };
 using CreaturePose = std::array<BonePose, kCreatureBones>;
 FORGECORE_API CreaturePose creaturePose(CreatureKind kind, const CreatureState& state);
+// Fase del paso de una pata (0-3; en la larva, el par de patas de un anillo): se apoya al pasar por un múltiplo de 2π.
+FORGECORE_API double creatureStepPhase(CreatureKind kind, const CreatureState& state, int leg);
 
 // Un punto del modelo en reposo, llevado a la postura (para las láminas y los tests).
 FORGECORE_API RigPoint creatureToWorld(CreatureKind kind, const CreaturePose& pose, CreatureBone bone, const RigPoint& rest);
