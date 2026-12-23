@@ -3,6 +3,9 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
+#include "AnimationRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "ForgeCharacter.h"
 
 // ---------------------------------------------------------------- Instancia (hilo de juego)
@@ -65,6 +68,71 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 	LowerFactor = FMath::FInterpTo(LowerFactor, WantLower, DeltaSeconds, 10.f);
 }
 
+void UForgeAnimInstance::SetGrip(bool bClosed)
+{
+	if (!bClosed || Grip.Num() > 0)
+	{
+		if (!bClosed)
+		{
+			Grip.Reset();
+		}
+		return;
+	}
+	const USkeletalMeshComponent* Component = GetSkelMeshComponent();
+	const USkeletalMesh* Mesh = Component ? Component->GetSkeletalMeshAsset() : nullptr;
+	if (!Mesh)
+	{
+		return;
+	}
+	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+	bool bFound = true;
+	auto Rest = [&](const FString& Bone)
+	{
+		const int32 Index = Ref.FindBoneIndex(FName(*Bone));
+		bFound &= Index != INDEX_NONE;
+		return Index == INDEX_NONE ? FTransform::Identity : FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Index);
+	};
+	// Los mismos ejes que Tools/Editor/forge_pose.py: la palma mira al cuerpo y el giro positivo dobla hacia ella.
+	const FVector Hand = Rest(TEXT("hand_r")).GetLocation();
+	const FVector Fingers = (Rest(TEXT("middle_01_r")).GetLocation() - Hand).GetSafeNormal();
+	const FVector Knuckles = (Rest(TEXT("index_01_r")).GetLocation() - Rest(TEXT("pinky_01_r")).GetLocation()).GetSafeNormal();
+	FVector Palm = FVector::CrossProduct(Fingers, Knuckles).GetSafeNormal();
+	if (Palm.X * (Rest(TEXT("spine_01")).GetLocation().X - Hand.X) < 0.0)
+	{
+		Palm = -Palm;
+	}
+	auto Bend = [&](const FVector& Along)
+	{
+		const FVector Axis = FVector::CrossProduct(Palm, Along).GetSafeNormal();
+		return (FQuat(Axis, 0.5).RotateVector(Along) | Palm) < (Along | Palm) ? -Axis : Axis;
+	};
+	const FVector FingerAxis = Bend(Fingers);
+	const FVector ThumbAxis = Bend((Rest(TEXT("thumb_02_r")).GetLocation() - Rest(TEXT("thumb_01_r")).GetLocation()).GetSafeNormal());
+	// Grados por falange: algo menos que un puño, porque dentro va el mango.
+	static const double FingerCurl[3] = {72.0, 86.0, 48.0}, ThumbCurl[3] = {22.0, 32.0, 38.0};
+	for (const TCHAR* Finger : {TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb")})
+	{
+		const bool bThumb = FCString::Strcmp(Finger, TEXT("thumb")) == 0;
+		for (int32 Joint = 0; Joint < 3; ++Joint)
+		{
+			const FName Bone(*FString::Printf(TEXT("%s_%02d_r"), Finger, Joint + 1));
+			const int32 Index = Ref.FindBoneIndex(Bone);
+			if (Index == INDEX_NONE)
+			{
+				continue;
+			}
+			const FQuat Own = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Index).GetRotation();
+			const FQuat Parent = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Ref.GetParentIndex(Index)).GetRotation();
+			const FQuat Turn(bThumb ? ThumbAxis : FingerAxis, FMath::DegreesToRadians(bThumb ? ThumbCurl[Joint] : FingerCurl[Joint]));
+			Grip.Emplace(Bone, (Parent.Inverse() * Turn * Own).GetNormalized());
+		}
+	}
+	if (!bFound)
+	{
+		Grip.Reset();
+	}
+}
+
 // ---------------------------------------------------------------- Proxy (evaluación)
 
 void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
@@ -80,6 +148,7 @@ void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		LegAnim = Instance->GetLegAnim();
 		LegTime = Instance->GetLegTime();
 		LegWeight = Instance->GetLegWeight();
+		Grip = Instance->GetGrip();
 	}
 }
 
@@ -106,6 +175,15 @@ bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_
 	FCompactPose& Pose = Output.Pose;
 	const FBoneContainer& Bones = Pose.GetBoneContainer();
 	const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
+	for (const TPair<FName, FQuat>& Finger : Grip)
+	{
+		const int32 MeshIndex = Ref.FindBoneIndex(Finger.Key);
+		const FCompactPoseBoneIndex Bone = MeshIndex == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
+		if (Bone.GetInt() != INDEX_NONE)  // Falta de lejos, con menos huesos
+		{
+			Pose[Bone].SetRotation(Finger.Value);
+		}
+	}
 	const int32 SpineMesh = Ref.FindBoneIndex(TEXT("spine_01"));
 	if (SpineMesh == INDEX_NONE)
 	{

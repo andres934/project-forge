@@ -115,6 +115,29 @@ public:
         }
     }
 
+    // Piel cerrada alrededor de un eje, solo por fuera: cuerpos de animal. La barriga queda algo más oscura.
+    void skin(const Surface& surface, int nu, int nv, const std::function<P(double)>& centre) {
+        const int first = static_cast<int>(out_.vertices.size());
+        const auto grid = [&](int i, int j) { return surface(static_cast<double>(i) / nu, static_cast<double>((j + nv) % nv) / nv); };
+        for (int i = 0; i <= nu; ++i) {
+            const P c = centre(static_cast<double>(i) / nu);
+            for (int j = 0; j <= nv; ++j) {
+                const P p = grid(i, j);
+                P n = unit(cross(sub(grid(std::min(i + 1, nu), j), grid(std::max(i - 1, 0), j)), sub(grid(i, j + 1), grid(i, j - 1))), unit(sub(p, c)));
+                if (dot(n, sub(p, c)) < 0) n = mul(n, -1);
+                if (i == 0 || i == nu) n = unit(sub(p, centre(i == 0 ? 0.5 / nu : 1 - 0.5 / nu)), n);  // Puntas
+                push(p, n, 0.45 + 0.15 * n.z);
+            }
+        }
+        for (int i = 0; i < nu; ++i) {
+            for (int j = 0; j < nv; ++j) {
+                const int a = first + i * (nv + 1) + j, d = a + 1, b = a + nv + 1, c = b + 1;
+                face(a, b, c);
+                face(a, c, d);
+            }
+        }
+    }
+
     // Remache: media esfera achatada.
     void rivet(const P& at, const P& normal, double radius) {
         const P z = unit(normal);

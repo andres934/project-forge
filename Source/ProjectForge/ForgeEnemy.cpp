@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "ForgeAnimInstance.h"
 #include "ForgeCharacter.h"
 #include "ForgeEnemyCamp.h"
 #include "ForgeEnemyProjectile.h"
@@ -942,6 +943,7 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	if (bWeaponOnHand)
 	{
 		LayWeaponDown();
+		SetGrip(false);
 	}
 	if (!IsHidden())
 	{
@@ -993,6 +995,7 @@ void AForgeEnemy::Respawn()
 	if (bWeaponOnHand)
 	{
 		ArmPivot->SetRelativeTransform(WeaponGrip);
+		SetGrip(true);
 	}
 	bDormant = false;
 	SetActorEnableCollision(true);
@@ -1038,7 +1041,12 @@ bool AForgeEnemy::UseMannequin()
 		return false;
 	}
 	GetMesh()->SetSkeletalMesh(LoadedMesh);
-	if (UClass* Anim = AnimClassPath.TryLoadClass<UAnimInstance>())
+	UClass* Anim = ForgeAnimClassPath.IsValid() ? ForgeAnimClassPath.TryLoadClass<UAnimInstance>() : nullptr;
+	if (!Anim)
+	{
+		Anim = AnimClassPath.TryLoadClass<UAnimInstance>();
+	}
+	if (Anim)
 	{
 		GetMesh()->SetAnimInstanceClass(Anim);
 	}
@@ -1059,6 +1067,7 @@ bool AForgeEnemy::UseMannequin()
 		WeaponGrip = FTransform(GripRotation, GripLocation);
 		ArmPivot->SetRelativeTransform(WeaponGrip);
 		bWeaponOnHand = true;
+		SetGrip(true);
 	}
 	else
 	{
@@ -1106,9 +1115,18 @@ void AForgeEnemy::DressUp()
 	}
 }
 
+void AForgeEnemy::SetGrip(bool bClosed)
+{
+	if (UForgeAnimInstance* Pose = Cast<UForgeAnimInstance>(GetMesh()->GetAnimInstance()))
+	{
+		Pose->SetGrip(bClosed);
+	}
+}
+
 void AForgeEnemy::SetDressedSignal(const FLinearColor& Color, float Strength)
 {
 	OutfitVisual.SetSignal(Color, Strength);
+	CreatureVisual.SetSignal(Color, Strength);
 	for (UMaterialInstanceDynamic* Limb : LimbMaterials)
 	{
 		Limb->SetVectorParameterValue(TEXT("Aviso"), Color);
@@ -1319,7 +1337,7 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 		WeaponMaterial->SetVectorParameterValue(ColorParam, WeaponColor);
 	}
 
-	if (OutfitVisual.IsBuilt())
+	if (OutfitVisual.IsBuilt() || CreatureVisual.IsBuilt())
 	{
 		const bool bNormalWarning = Brain.alive() && Brain.telegraphing() && !IsCurrentUnblockable() && !Brain.breakMeter().vulnerable();
 		SetDressedSignal(bNormalWarning ? (IsCurrentFast() ? ForgeSignal::Fast : ForgeSignal::Warn) : Color, Signal);
@@ -1336,6 +1354,11 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	{
 		// Las criaturas caen de lado.
 		Visual->SetRelativeRotation(FRotator(-Tilt.X, 0.f, Tilt.Y + DeathLean));
+		if (CreatureVisual.IsBuilt())
+		{
+			// Gira sobre el suelo: sin subirla, medio cuerpo quedaría enterrado.
+			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight + CreatureVisual.GetHalfWidth() * Visual->GetRelativeScale3D().Z * DeathLean / 85.f));
+		}
 		UpdateCreaturePose(DeltaSeconds);
 	}
 	else
@@ -1380,7 +1403,7 @@ void AForgeEnemy::ApplyBodyShape()
 	const FString Shape = BodyShape.TrimStartAndEnd().ToLower();
 	bQuadruped = Shape.StartsWith(TEXT("cuad"));
 	bLarva = Shape.StartsWith(TEXT("larv"));
-	const float Top = bQuadruped ? CreatureLegLength + CreatureSize.Z + CreatureHeadSize * 0.5f
+	float Top = bQuadruped ? CreatureLegLength + CreatureSize.Z + CreatureHeadSize * 0.5f
 					 : (bLarva ? CreatureSize.Z * 1.6f : 185.f * (bHasMannequin ? MeshScale : 1.f));
 
 	if (bQuadruped || bLarva)
@@ -1394,7 +1417,14 @@ void AForgeEnemy::ApplyBodyShape()
 		CreatureRoot->RegisterComponent();
 	}
 
-	if (bQuadruped)
+	forge::CreatureKind Creature;
+	const FString Wanted = CreatureModel.TrimStartAndEnd();
+	if (CreatureRoot && !Wanted.IsEmpty() && forge::parseCreatureKind(TCHAR_TO_UTF8(*Wanted), Creature) && CreatureVisual.Build(CreatureRoot, Creature, OutfitColors))
+	{
+		Top = CreatureVisual.GetTop();
+		CreatureMood.seed = EnemyId;
+	}
+	else if (bQuadruped)
 	{
 		const float L = CreatureLegLength;
 		const FVector T = CreatureSize;
@@ -1517,7 +1547,25 @@ void AForgeEnemy::UpdateCreaturePose(float DeltaSeconds)
 	const char Kind = Brain.currentKind();
 	const float Frac = Brain.telegraphFraction();
 
-	if (bQuadruped)
+	if (CreatureVisual.IsBuilt())
+	{
+		const forge::EnemyMode Mode = Brain.mode();
+		const bool bGraze = bAlive && Mode == forge::EnemyMode::Idle && Speed < 20.f && FMath::Sin(Now * 0.45f + EnemyId) > 0.35f;
+		const bool bStalk = bAlive && !bTelegraph && (Mode == forge::EnemyMode::Alert || Mode == forge::EnemyMode::Chase || Mode == forge::EnemyMode::Circle);
+		CreatureMood.gait = GaitPhase;
+		CreatureMood.run = Run;
+		CreatureMood.time = Now;
+		CreatureMood.gallop = bFast;
+		CreatureMood.graze = FMath::FInterpTo(CreatureMood.graze, bGraze ? 1.0 : 0.0, DeltaSeconds, 3.0);
+		CreatureMood.stalk = FMath::FInterpTo(CreatureMood.stalk, bStalk ? 1.0 : 0.0, DeltaSeconds, 4.0);
+		CreatureMood.charge = FMath::FInterpTo(CreatureMood.charge, bAlive && Brain.charging() ? 1.0 : 0.0, DeltaSeconds, 12.0);
+		CreatureMood.telegraph = bAlive && bTelegraph ? Frac : FMath::FInterpTo(CreatureMood.telegraph, 0.0, DeltaSeconds, 14.0);
+		CreatureMood.strike = bTelegraph ? Kind : CreatureMood.strike;
+		CreatureMood.lunge = HeadLunge;
+		CreatureMood.fall = FMath::Clamp(DeathLean / 85.f, 0.f, 1.f);
+		CreatureVisual.SetPose(CreatureMood);
+	}
+	else if (bQuadruped)
 	{
 		// Paso: al trote las patas van en diagonal; al galope (carga, huida) las de delante juntas y las de detrás juntas.
 		static const float Trot[4] = {0.f, PI, PI, 0.f};       // Delantera izq., delantera der., trasera izq., trasera der.

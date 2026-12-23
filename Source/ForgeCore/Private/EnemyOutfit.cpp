@@ -54,6 +54,11 @@ OutfitLook outfitLook(OutfitKind kind, OutfitPaint paint) {
     for (const Change& c : kChanges) {
         if (c.kind == kind && c.paint == paint) look.rgb = c.rgb;
     }
+    if (kind == K::Javelineer) {
+        // Todo queda a la sombra del ala: la piel no llega a negro y los ojos se ven.
+        if (paint == C::Skin) look.glow = 0.10;
+        if (paint == C::Eye) look.rgb = 0xe6d8ba, look.glow = 0.25;
+    }
     if (kind == K::Duelist && paint == C::Mask) look.roughness = 0.6;  // Porcelana, no oro
     return look;
 }
@@ -285,7 +290,7 @@ void dressScoutHead(Outfit& o) {
     o.on(head, OutfitPaint::Skin).plate([](double u, double v) { return onHead((v - 0.5) * 3.6, 153 + 26 * u, 0.4); }, 14, 20, 0.3, false, inside);
     dressCap(o, OutfitPaint::Shadow, 1.25, 156);
     for (const double side : {1.0, -1.0}) {
-        dressEye(o, OutfitPaint::Wrap, side * 0.37, 169.0, 0.15, 1.7, 0.65);
+        dressEye(o, OutfitPaint::Eye, side * 0.37, 169.0, 0.15, 1.7, 0.65);
         dressEye(o, OutfitPaint::Shadow, side * 0.36, 169.0, 0.055, 1.5, 0.85);
         traceHead(o, OutfitPaint::Shadow, {{side * 0.18, 171.0}, {side * 0.58, 171.8}}, 0.6, 0.6);
     }
@@ -298,8 +303,8 @@ void dressScoutHead(Outfit& o) {
     // Sombrero: ala ancha y vencida, copa hundida, cinta y pluma.
     const P c{0, 2.6, 0};
     o.on(head, OutfitPaint::Sack).plate([=](double u, double v) {
-        const double a = 2 * kPi * v, r = 9.2 + 15.8 * u;
-        const double z = 174.8 + 3.6 * u * u * std::pow(std::abs(std::sin(a)), 2) - 3.4 * u * std::pow(std::max(0.0, std::cos(a)), 2) - 1.4 * u + 0.5 * u * std::sin(3 * a + 1);
+        const double a = 2 * kPi * v, r = 9.2 + (15.8 - 5.0 * std::pow(std::max(0.0, std::cos(a)), 2)) * u;  // Más corta y alzada por delante: deja ver los ojos
+        const double z = 174.8 + 3.6 * u * u * std::pow(std::abs(std::sin(a)), 2) + 2.6 * u * u * std::pow(std::max(0.0, std::cos(a)), 2) - 1.4 * u + 0.5 * u * std::sin(3 * a + 1);
         return P{c.x + r * std::sin(a), c.y + (r + 2.4 - 1.0 * u) * std::cos(a), z};
     }, 7, 36, 0.7, true, [=](double) { return P{c.x, c.y, 140}; });
     o.on(head, OutfitPaint::Sack).plate([=](double u, double v) {

@@ -1,5 +1,7 @@
 #include "forge/BossRig.h"
 
+#include "RigMath.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -448,8 +450,8 @@ BossPose bossPose(const BossPoseInput& in) {
             const double fall = easeIn((in.modeTime - 0.5) / 0.9);
             b.body(26 * rise - 6 * fall, 12 * rise - 40 * fall);
             b.plantAll(60, -145);
-            b.raiseArm(false, 40, 20, 10, fall);
-            b.raiseArm(true, 62, 30, 6, fall);
+            b.raiseArm(false, 30, 14, -44, fall);  // La de arriba cuelga hasta el suelo, no se queda en el aire
+            b.raiseArm(true, 45, 30, -18, fall);
             pose[RigBone::Root].roll = 78 * fall;
             pose[RigBone::Root].z = 40 * fall;
             pose[RigBone::Neck].pitch = 20 * rise - 16 * fall;
@@ -481,14 +483,7 @@ RigPoint rigToBody(const BossPose& pose, RigBone bone, const RigPoint& local) {
     for (RigBone at = bone;; at = bossJoints()[static_cast<std::size_t>(at)].parent) {
         const RigJoint& joint = bossJoints()[static_cast<std::size_t>(at)];
         const BonePose& b = pose[at];
-        const double sp = std::sin(b.pitch / kDeg), cp = std::cos(b.pitch / kDeg);
-        const double sy = std::sin(b.yaw / kDeg), cy = std::cos(b.yaw / kDeg);
-        const double sr = std::sin(b.roll / kDeg), cr = std::cos(b.roll / kDeg);
-        const double x = v.x * b.scale, y = v.y * b.scale, z = v.z * b.scale;
-        // Ejes de FRotationMatrix de Unreal.
-        v.x = x * cp * cy + y * (sr * sp * cy - cr * sy) - z * (cr * sp * cy + sr * sy) + joint.x + b.x;
-        v.y = x * cp * sy + y * (sr * sp * sy + cr * cy) + z * (cy * sr - cr * sp * sy) + joint.y + b.y;
-        v.z = x * sp - y * sr * cp + z * cr * cp + joint.z + b.z;
+        v = toParent(b, {joint.x, joint.y, joint.z}, v);
         if (at == RigBone::Root) return v;
     }
 }

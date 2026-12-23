@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "ForgeModelPart.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -35,58 +36,16 @@ FName BoneName(int32 Bone)
 UProceduralMeshComponent* MakePart(AActor* Owner, USceneComponent* Parent, FName Socket, forge::OutfitKind Kind, int32 Bone, const FTransform& Rest,
 	const TArray<FString>& Colors, UMaterialInterface* Material)
 {
-	TArray<FVector> Vertices, Normals;
-	TArray<FLinearColor> VertexColors;
-	TArray<FVector2D> Surface;  // Rugosidad y resplandor
-	TArray<int32> Triangles;
+	TArray<FForgeModelPiece> Mine;
 	for (const forge::OutfitPiece& Piece : PiecesOf(Kind))
 	{
-		if (static_cast<int32>(Piece.bone) != Bone)
+		if (static_cast<int32>(Piece.bone) == Bone)
 		{
-			continue;
-		}
-		const int32 First = Vertices.Num();
-		const forge::OutfitLook Look = forge::outfitLook(Kind, Piece.paint);
-		FLinearColor Tint(FColor((Look.rgb >> 16) & 255, (Look.rgb >> 8) & 255, Look.rgb & 255));
-		for (const FString& Entry : Colors)
-		{
-			FString Name, Hex;
-			if (Entry.Split(TEXT("|"), &Name, &Hex) && Name.TrimStartAndEnd().Equals(UTF8_TO_TCHAR(Look.name), ESearchCase::IgnoreCase))
-			{
-				Tint = FLinearColor(FColor::FromHex(Hex.TrimStartAndEnd()));
-			}
-		}
-		for (std::size_t i = 0; i < Piece.vertices.size(); ++i)
-		{
-			const forge::ModelPoint& P = Piece.vertices[i];
-			const forge::ModelPoint& N = Piece.normals[i];
-			Vertices.Add(Rest.InverseTransformPosition(FVector(P.x, P.y, P.z)));
-			Normals.Add(Rest.InverseTransformVectorNoScale(FVector(N.x, N.y, N.z)));
-			Tint.A = static_cast<float>(Piece.wear[i]);
-			VertexColors.Add(Tint);
-			Surface.Add(FVector2D(Look.roughness, Look.glow));
-		}
-		// Unreal ve por delante los triángulos en el sentido contrario al del núcleo.
-		for (std::size_t i = 0; i + 2 < Piece.triangles.size(); i += 3)
-		{
-			Triangles.Add(First + Piece.triangles[i]);
-			Triangles.Add(First + Piece.triangles[i + 2]);
-			Triangles.Add(First + Piece.triangles[i + 1]);
+			const forge::OutfitLook Look = forge::outfitLook(Kind, Piece.paint);
+			Mine.Add({&Piece, ForgeModelTint(Look.name, Look.rgb, Colors), static_cast<float>(Look.roughness), static_cast<float>(Look.glow)});
 		}
 	}
-	if (Vertices.Num() == 0)
-	{
-		return nullptr;
-	}
-	UProceduralMeshComponent* Part = NewObject<UProceduralMeshComponent>(Owner);
-	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Part->SetGenerateOverlapEvents(false);
-	Part->SetCanEverAffectNavigation(false);
-	Part->SetupAttachment(Parent, Socket);
-	Part->RegisterComponent();
-	Part->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, Surface, VertexColors, TArray<FProcMeshTangent>(), false, false);
-	Part->SetMaterial(0, Material);
-	return Part;
+	return ForgeMakeModelPart(Owner, Parent, Socket, Mine, Rest, Material);
 }
 } // namespace
 
