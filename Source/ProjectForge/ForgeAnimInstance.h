@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "forge/GroundFeet.h"
 #include "forge/LowReach.h"
 #include "ForgeAnimInstance.generated.h"
 
@@ -34,12 +35,15 @@ private:
 	const UAnimSequence* LegAnim = nullptr;
 	float LegTime = 0.f;
 	float LegWeight = 0.f;
+	forge::GroundSpot Ground[2];       // Suelo bajo el pie izquierdo y el derecho
 	TArray<TPair<FName, FQuat>> Grip;  // Dedos cerrados: hueso y giro local
 	forge::LowReach Low;               // Golpe a un enemigo bajo
 	float LowWeight = 0.f;
 
 	void Evaluate_Base(FPoseContext& Output, FAnimNode_Base* InRootNode);
-	void BendDown(FCompactPose& Pose) const;
+	// Pies en cuesta durante los golpes con pasos. Devuelve lo que ha movido la cadera (0 o negativo).
+	double PlantFeet(FCompactPose& Pose) const;
+	void BendDown(FCompactPose& Pose, double GroundDrop) const;
 };
 
 UCLASS(Transient, Blueprintable, Config = Game)
@@ -59,6 +63,14 @@ public:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendIn = 0.09f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendOut = 0.2f;
 
+	// Pies en cuesta (forge/GroundFeet.h) mientras las piernas las pone el golpe. Hasta dónde se busca el suelo (cm por encima
+	// y por debajo de los pies), lo rápido que se adapta al cambiar (1/s) y lo empinado que puede ser (0,7 = 45°).
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") bool bPlantFeet = true;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootTraceUp = 45.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootTraceDown = 50.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootGroundRate = 25.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootMinNormalZ = 0.7f;
+
 	// Llamado desde el proxy en el hilo de juego: lee del personaje si está cargando y suaviza los pesos.
 	void UpdateChargeOverlay(float DeltaSeconds);
 
@@ -74,6 +86,7 @@ public:
 	const UAnimSequence* GetLegAnim() const { return LegAnim; }
 	float GetLegTime() const { return LegTime; }
 	float GetLegWeight() const { return LegWeight; }
+	const forge::GroundSpot& GetGround(int32 Foot) const { return Ground[Foot]; }
 	const forge::LowReach& GetLow() const { return Low; }
 	float GetLowWeight() const { return LowWeight; }
 
@@ -82,6 +95,9 @@ protected:
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override;
 
 private:
+	void UpdateGround(float DeltaSeconds);
+
+	forge::GroundSpot Ground[2];
 	TArray<TPair<FName, FQuat>> Grip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> OverlayAnim;
 	float OverlayTime = 0.f;

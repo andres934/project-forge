@@ -91,7 +91,9 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Pies en el suelo** (Paola, 23 dic): la inclinación del pie iba con el signo al revés en `forge_pose.py` y en todas las
   animaciones propias se levantaba la punta en vez del talón. Corregido ahí: hay que volver a generar las animaciones con
   `create_fist_anims.py`. El cuerpo baja además los 2 cm que Unreal deja entre la cápsula y el suelo.
-  Un pie a menos de 2,5 cm del suelo ya lo pisa (`SOLE_SNAP`). Pendiente: en cuestas la suela queda horizontal.
+  Un pie a menos de 2,5 cm del suelo ya lo pisa (`SOLE_SNAP`). En cuesta,
+  durante los golpes la suela sigue el suelo medido bajo cada pie, la pierna se adapta y la cadera baja hasta que llega el de
+  abajo (`forge/GroundFeet.h`).
 - **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
   lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
   se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los
