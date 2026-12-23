@@ -46,6 +46,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/LowReach.cpp
     ${FORGE_CORE_DIR}/Private/GroundFeet.cpp
     ${FORGE_CORE_DIR}/Private/Presets.cpp
+    ${FORGE_CORE_DIR}/Private/Recovery.cpp
     ${FORGE_CORE_DIR}/Private/Trade.cpp
     ${FORGE_CORE_DIR}/Private/Villagers.cpp
     ${FORGE_CORE_DIR}/Private/Village.cpp
@@ -98,6 +99,7 @@ add_executable(ForgeCoreTests
     tests/AbilityTests.cpp
     tests/SaveTests.cpp
     tests/InventoryTests.cpp
+    tests/RecoveryTests.cpp
     tests/DoorTests.cpp
     tests/RosterTests.cpp
     tests/GatheringTests.cpp

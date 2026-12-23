@@ -152,6 +152,28 @@ bool AForgeCharacter::UiEquip(int32 Uid)
 	return true;
 }
 
+bool AForgeCharacter::UiUnequip(forge::GearSlot Slot)
+{
+	if (!CanEditAbilities())
+	{
+		ShowMenuMessage(TEXT("En combate no se puede cambiar el equipo"));
+		return false;
+	}
+	const forge::GearItem* Item = Slot < forge::GearSlot::Count ? Gear.find(Equipped[Slot]) : nullptr;
+	forge::Belongings Own = GetBelongings();
+	const forge::MoveResult Result = forge::unequipGear(Own, Slot, InventorySettings);
+	if (Result != forge::MoveResult::Ok)
+	{
+		ShowMenuMessage(Result == forge::MoveResult::NoRoom ? TEXT("Inventario lleno: haz sitio para quitartelo") : TEXT("No llevas nada ahi"));
+		return false;
+	}
+	RefreshEquipment();
+	ShowMenuMessage(FString::Printf(TEXT("%s: guardado en el inventario"), *GearName(*Item)));
+	Metrics.add(SessionTime(), "quitar").tags = {{"objeto", Item->def}};
+	RequestSave(forge::SaveTrigger::Craft);
+	return true;
+}
+
 void AForgeCharacter::CheckFirstWeapon()
 {
 	if (!forge::noteFirstWeapon(SmithState, Gear, Equipped, PlayedSeconds))

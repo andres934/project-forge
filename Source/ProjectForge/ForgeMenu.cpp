@@ -24,6 +24,7 @@
 #include "forge/Gear.h"
 #include "forge/Inventory.h"
 #include "forge/Presets.h"
+#include "forge/Recovery.h"
 #include "forge/Trade.h"
 
 #include <algorithm>
@@ -47,7 +48,7 @@ const FLinearColor Safe(0.45f, 0.9f, 0.55f);
 
 // Medidas: el menú ocupa la izquierda y deja ver al personaje en el centro.
 constexpr float MenuWidth = 470.f;
-constexpr float SlotW = 86.f;   // Ranuras 1–4 más pequeñas que antes (118 × 46)
+constexpr float SlotW = 80.f;   // Ocho accesos y la definitiva caben en 756 de ancho
 constexpr float SlotH = 40.f;
 
 const FSlateBrush* White()
@@ -130,15 +131,31 @@ FString AbilityTooltip(const AForgeCharacter& Hero, const forge::AbilityDef& Def
 	return Out;
 }
 
-// ---------------------------------------------------------------- Arrastrar habilidades
+// Qué recupera un objeto, cuánto tarda y cuánto hay que esperar.
+FString RecoveryTooltip(const AForgeCharacter& Hero, const forge::RecoveryDef& Def)
+{
+	auto Amount = [&Def](double Share, double Max, const TCHAR* What)
+	{
+		return FString::Printf(TEXT("\nRecupera %.0f de %s (%.0f %%)%s"), Max * Share, What, Share * 100.0,
+			Def.overSeconds > 0.0 ? *FString::Printf(TEXT(" en %.0f s"), Def.overSeconds) : TEXT(" al momento"));
+	};
+	FString Out = FString::Printf(TEXT("%s  (llevas %d)"), *Utf8(Def.id), Hero.GetSupplyCount(Def.id));
+	Out += Def.health > 0.0 ? Amount(Def.health, Hero.GetMaxHealth(), TEXT("vida")) : FString();
+	Out += Def.stamina > 0.0 ? Amount(Def.stamina, Hero.GetMaxStamina(), TEXT("estamina")) : FString();
+	Out += FString::Printf(TEXT("\nSe toma en %.1f s; un golpe lo interrumpe sin gastarlo.\nEspera: %.0f s hasta %s"), Def.useSeconds, Def.cooldownSeconds,
+		Def.kind == forge::RecoveryKind::Potion ? TEXT("otra pocion") : TEXT("otro alimento"));
+	return Out;
+}
+
+// ---------------------------------------------------------------- Arrastrar habilidades y objetos
 
 class FForgeAbilityDragOp : public FDragDropOperation
 {
 public:
 	DRAG_DROP_OPERATOR_TYPE(FForgeAbilityDragOp, FDragDropOperation)
 
-	FString AbilityId;
-	int32 FromSlot = -1;  // -1: viene de la lista de K
+	FString AbilityId;    // Id de la habilidad u «objeto:<nombre>» (forge::itemSlotId)
+	int32 FromSlot = -1;  // -1: viene de la lista de K o del inventario
 	TWeakObjectPtr<APlayerController> Owner;
 
 	static TSharedRef<FForgeAbilityDragOp> New(const FString& Id, int32 From, TWeakObjectPtr<APlayerController> InOwner)
@@ -153,17 +170,18 @@ public:
 
 	virtual TSharedPtr<SWidget> GetDefaultDecorator() const override
 	{
-		const forge::AbilityDef* Def = forge::findAbility(TCHAR_TO_UTF8(*AbilityId));
+		const std::string Id = TCHAR_TO_UTF8(*AbilityId);
+		const forge::AbilityDef* Def = forge::findAbility(Id);
 		return SNew(SBorder)
 			.BorderImage(White())
 			.BorderBackgroundColor(FLinearColor(0.15f, 0.12f, 0.05f, 0.92f))
 			.Padding(FMargin(8.f, 4.f))
 			[
-				SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(Gold).Text(Txt(Def ? Utf8(Def->name) : AbilityId))
+				SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(Gold).Text(Txt(Utf8(Def ? Def->name : forge::itemOfSlotId(Id))))
 			];
 	}
 
-	// Soltar una habilidad de la barra fuera de cualquier ranura la quita del acceso rápido.
+	// Soltar algo de la barra fuera de cualquier ranura la quita del acceso rápido.
 	virtual void OnDrop(bool bDropWasHandled, const FPointerEvent& MouseEvent) override
 	{
 		if (!bDropWasHandled && FromSlot >= 0)
@@ -177,7 +195,8 @@ public:
 	}
 };
 
-// Zona que se puede arrastrar (una fila de la lista o una ranura) y, si DropSlot >= 0, que acepta habilidades.
+// Zona que se puede arrastrar (una fila de la lista, una casilla del inventario o una ranura) y, si DropSlot >= 0, que
+// acepta habilidades y objetos. OnPicked es un clic sin arrastrar y OnActivated, el doble clic.
 class SForgeDragZone : public SCompoundWidget
 {
 public:
@@ -187,6 +206,8 @@ public:
 		SLATE_ARGUMENT(int32, DropSlot)
 		SLATE_ARGUMENT(int32, FromSlot)
 		SLATE_ARGUMENT(TWeakObjectPtr<APlayerController>, Owner)
+		SLATE_EVENT(FSimpleDelegate, OnPicked)
+		SLATE_EVENT(FSimpleDelegate, OnActivated)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& Args)
@@ -195,6 +216,8 @@ public:
 		DropSlot = Args._DropSlot;
 		FromSlot = Args._FromSlot;
 		Owner = Args._Owner;
+		OnPicked = Args._OnPicked;
+		OnActivated = Args._OnActivated;
 		ChildSlot[Args._Content.Widget];
 	}
 
@@ -205,7 +228,28 @@ public:
 		{
 			return FReply::Handled().DetectDrag(SharedThis(this), EKeys::LeftMouseButton);
 		}
-		return FReply::Unhandled();
+		return OnPicked.IsBound() && Event.GetEffectingButton() == EKeys::LeftMouseButton ? FReply::Handled() : FReply::Unhandled();
+	}
+
+	// Se elige al soltar, no al pulsar: elegir rehace el menú y cortaría el arrastre.
+	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override
+	{
+		if (Event.GetEffectingButton() != EKeys::LeftMouseButton || !OnPicked.IsBound())
+		{
+			return FReply::Unhandled();
+		}
+		OnPicked.Execute();
+		return FReply::Handled();
+	}
+
+	virtual FReply OnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event) override
+	{
+		if (Event.GetEffectingButton() != EKeys::LeftMouseButton || !OnActivated.IsBound())
+		{
+			return OnMouseButtonDown(Geometry, Event);
+		}
+		OnActivated.Execute();
+		return FReply::Handled();
 	}
 
 	virtual FReply OnDragDetected(const FGeometry& Geometry, const FPointerEvent& Event) override
@@ -240,6 +284,10 @@ public:
 		{
 			Hero->UiAssignSlot(*Def, DropSlot);
 		}
+		else if (const std::string Item = forge::itemOfSlotId(TCHAR_TO_UTF8(*Op->AbilityId)); !Item.empty())
+		{
+			Hero->UiAssignItem(Item, DropSlot);
+		}
 		return FReply::Handled();  // Aunque no se pueda, no cuenta como soltar al vacío
 	}
 
@@ -248,9 +296,11 @@ private:
 	int32 DropSlot = -1;
 	int32 FromSlot = -1;
 	TWeakObjectPtr<APlayerController> Owner;
+	FSimpleDelegate OnPicked;
+	FSimpleDelegate OnActivated;
 };
 
-// ---------------------------------------------------------------- Barra de habilidades 1–4 y R
+// ---------------------------------------------------------------- Accesos directos 1–8 y R
 
 class SForgeAbilityBar : public SCompoundWidget
 {
@@ -263,11 +313,11 @@ public:
 	{
 		Owner = Args._Owner;
 		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
-		for (int32 i = 0; i < 4; ++i)
+		for (int32 i = 0; i < forge::kMaxSlots; ++i)
 		{
-			Row->AddSlot().AutoWidth().Padding(3.f, 0.f)[MakeSlot(i)];
+			Row->AddSlot().AutoWidth().Padding(2.f, 0.f)[MakeSlot(i)];
 		}
-		Row->AddSlot().AutoWidth().Padding(3.f, 0.f)[MakeUltimate()];
+		Row->AddSlot().AutoWidth().Padding(2.f, 0.f)[MakeUltimate()];
 
 		ChildSlot
 		[
@@ -301,9 +351,19 @@ private:
 			const AForgeCharacter* Hero = HeroOf(Owner);
 			return Hero ? Hero->GetAbilityBook().slot(Hero->GetActiveFamily(), Index) : nullptr;
 		};
-		auto CooldownFraction = [this, DefAt]() -> float
+		// Lo de recuperación puesto en este acceso (nullptr si hay una habilidad o nada).
+		auto ItemAt = [this, Index]() -> const forge::RecoveryDef*
 		{
 			const AForgeCharacter* Hero = HeroOf(Owner);
+			return Hero ? forge::findRecovery(Hero->GetAbilityBook().slotItem(Index), Hero->GetRecoveryConfig()) : nullptr;
+		};
+		auto CooldownFraction = [this, DefAt, ItemAt]() -> float
+		{
+			const AForgeCharacter* Hero = HeroOf(Owner);
+			if (const forge::RecoveryDef* Item = ItemAt())
+			{
+				return Item->cooldownSeconds > 0.0 ? static_cast<float>(FMath::Clamp(Hero->GetRecovery().cooldown(Item->kind) / Item->cooldownSeconds, 0.0, 1.0)) : 0.f;
+			}
 			const forge::AbilityDef* Def = DefAt();
 			if (!Hero || !Def)
 			{
@@ -319,7 +379,11 @@ private:
 			.Owner(Owner)
 			.DropSlot(Index)
 			.FromSlot(Index)
-			.AbilityId_Lambda([DefAt]() { const forge::AbilityDef* Def = DefAt(); return Def ? Utf8(Def->id) : FString(); })
+			.AbilityId_Lambda([this, Index]()
+			{
+				const AForgeCharacter* Hero = HeroOf(Owner);
+				return Hero ? Utf8(Hero->GetAbilityBook().slotId(Hero->GetActiveFamily(), Index)) : FString();
+			})
 			[
 				SNew(SBox).WidthOverride(SlotW).HeightOverride(SlotH)
 				[
@@ -338,18 +402,34 @@ private:
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
-							SNew(STextBlock).Font(Font(8, true)).Text_Lambda([DefAt, Index]()
+							SNew(STextBlock).Font(Font(8, true)).OverflowPolicy(ETextOverflowPolicy::Ellipsis).Text_Lambda([DefAt, ItemAt, Index]()
 							{
+								if (const forge::RecoveryDef* Item = ItemAt())
+								{
+									return Txt(FString::Printf(TEXT("%d  %s"), Index + 1, *Utf8(Item->shortName)));
+								}
 								const forge::AbilityDef* Def = DefAt();
 								return Txt(FString::Printf(TEXT("%d  %s"), Index + 1, Def ? *Utf8(Def->name) : TEXT("(vacia)")));
 							})
-							.ColorAndOpacity_Lambda([DefAt, CooldownFraction]() { return FSlateColor(!DefAt() ? TextDim : (CooldownFraction() > 0.f ? FLinearColor(0.6f, 0.6f, 0.6f) : TextMain)); })
+							.ColorAndOpacity_Lambda([this, DefAt, ItemAt, CooldownFraction]()
+							{
+								const AForgeCharacter* Hero = HeroOf(Owner);
+								const forge::RecoveryDef* Item = ItemAt();
+								const bool bUsable = Item ? Hero->GetSupplyCount(Item->id) > 0 : DefAt() != nullptr;
+								return FSlateColor(!bUsable ? TextDim : CooldownFraction() > 0.f ? FLinearColor(0.6f, 0.6f, 0.6f) : Item ? Safe : TextMain);
+							})
 						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
-							SNew(STextBlock).Font(Font(8)).Text_Lambda([this, DefAt]()
+							SNew(STextBlock).Font(Font(8)).Text_Lambda([this, DefAt, ItemAt]()
 							{
 								const AForgeCharacter* Hero = HeroOf(Owner);
+								if (const forge::RecoveryDef* Item = ItemAt())
+								{
+									const double Wait = Hero->GetRecovery().cooldown(Item->kind);
+									const int32 Count = Hero->GetSupplyCount(Item->id);
+									return Txt(Wait > 0.0 ? FString::Printf(TEXT("x%d  %.0f s"), Count, FMath::CeilToDouble(Wait)) : FString::Printf(TEXT("x%d"), Count));
+								}
 								const forge::AbilityDef* Def = DefAt();
 								if (!Hero || !Def)
 								{
@@ -364,10 +444,15 @@ private:
 					]
 				]
 			];
-		Zone->SetToolTipText(TAttribute<FText>::CreateLambda([this, DefAt]()
+		Zone->SetToolTipText(TAttribute<FText>::CreateLambda([this, DefAt, ItemAt]()
 		{
 			const AForgeCharacter* Hero = HeroOf(Owner);
 			const forge::AbilityDef* Def = DefAt();
+			if (const forge::RecoveryDef* Item = ItemAt())
+			{
+				return Hero->IsMenuOpen() ? Txt(RecoveryTooltip(*Hero, *Item) + TEXT("\n\nVale con las dos armas. Arrastralo a otro acceso para cambiarlo de sitio o fuera para quitarlo."))
+										  : FText::GetEmpty();
+			}
 			return Hero && Def && Hero->IsMenuOpen() ? Txt(AbilityTooltip(*Hero, *Def) + TEXT("\n\nArrastra a otra ranura para cambiarla de sitio o fuera para quitarla."))
 													 : FText::GetEmpty();
 		}));
@@ -534,6 +619,8 @@ public:
 		{
 			SelectedFamily = Hero->GetActiveFamily();
 			SellConfirmUid = 0;
+			SelectedKey.Reset();
+			DiscardConfirm = 0;
 		}
 		// Se rehace el contenido solo cuando cambia lo que enseña (las cifras que cambian a cada momento van con
 		// lambdas), para que la descripción emergente y el arrastre no parpadeen.
@@ -682,7 +769,9 @@ private:
 		switch (Hero.GetMenuTab())
 		{
 		case EForgeMenuTab::Inventory:
-			S += Hero.GetToolSummary() + BelongingsSignature(Hero) + FString::FromInt(Hero.GetTrade().coins);
+			S += Hero.GetToolSummary() + BelongingsSignature(Hero) + PresetSignature(Hero) + SelectedKey;
+			S += FString::Printf(TEXT("|%d,%d,%d,%d,%d,%d,%d"), Hero.GetTrade().coins, static_cast<int32>(Filter), static_cast<int32>(Sort), DiscardConfirm,
+				Hero.CanEditAbilities() ? 1 : 0, Hero.GetProgression().level(forge::Skill::Attack), Hero.GetProgression().level(forge::Skill::Defence));
 			break;
 		case EForgeMenuTab::Merchant:
 			S += BelongingsSignature(Hero) + PresetSignature(Hero) + FString::Printf(TEXT("|%d|%d|%d|"), Hero.GetTrade().coins, SellConfirmUid, static_cast<int32>(Hero.GetCraftLog().plans.size()));
@@ -729,7 +818,7 @@ private:
 			}
 			for (int32 f = 0; f < 2; ++f)
 			{
-				for (int32 i = 0; i < 4; ++i)
+				for (int32 i = 0; i < forge::kMaxSlots; ++i)
 				{
 					S += Utf8(Book.slotId(FamilyAt(f), i)) + TEXT(",");
 				}
@@ -743,68 +832,215 @@ private:
 
 	// ---- Inventario (GDD 3.2: 40 espacios, pilas de hasta 999) ----
 
+	static FString EntryKey(const forge::InventoryEntry& Entry)
+	{
+		return FString::Printf(TEXT("%d:%d:%d:%s"), static_cast<int32>(Entry.kind), static_cast<int32>(Entry.state), Entry.uid, *Utf8(Entry.id));
+	}
+
+	static bool IsPlan(const forge::InventoryEntry& Entry)
+	{
+		return forge::passesFilter(Entry, forge::InventoryFilter::Plans);
+	}
+
+	// Lo principal que se hace con una casilla: ponérselo, tomarlo o aprenderlo. Los materiales no tienen.
+	static void ActivateEntry(AForgeCharacter& Hero, const forge::InventoryEntry& Entry)
+	{
+		if (Entry.kind == forge::EntryKind::Gear)
+		{
+			Hero.UiEquip(Entry.uid);
+		}
+		else if (Entry.kind == forge::EntryKind::Supply)
+		{
+			Hero.UiUseSupply(Entry.id);
+		}
+	}
+
+	TSharedRef<SWidget> MakeToggle(const FString& Label, bool bOn, TFunction<void()> Action)
+	{
+		return SNew(SButton)
+			.IsFocusable(false)
+			.ButtonColorAndOpacity(bOn ? Gold : FLinearColor(0.25f, 0.27f, 0.28f))
+			.OnClicked_Lambda([Action]()
+			{
+				Action();
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Font(Font(9)).Text(Txt(Label))
+			];
+	}
+
+	TSharedRef<SWidget> MakeInventoryTools(const std::vector<forge::InventoryEntry>& Entries)
+	{
+		TSharedRef<SWrapBox> Row = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(3.f, 3.f));
+		for (int32 i = 0; i < static_cast<int32>(forge::InventoryFilter::Count); ++i)
+		{
+			const forge::InventoryFilter Kind = static_cast<forge::InventoryFilter>(i);
+			const int32 Count = static_cast<int32>(std::count_if(Entries.begin(), Entries.end(), [Kind](const forge::InventoryEntry& E) { return forge::passesFilter(E, Kind); }));
+			Row->AddSlot()[MakeToggle(FString::Printf(TEXT("%s (%d)"), UTF8_TO_TCHAR(forge::inventoryFilterName(Kind)), Count), Filter == Kind, [this, Kind]() { Filter = Kind; })];
+		}
+		Row->AddSlot()
+		[
+			MakeToggle(FString::Printf(TEXT("Orden: %s"), UTF8_TO_TCHAR(forge::inventorySortName(Sort))), false, [this]()
+			{
+				Sort = static_cast<forge::InventorySort>((static_cast<int32>(Sort) + 1) % static_cast<int32>(forge::InventorySort::Count));
+			})
+		];
+		return Row;
+	}
+
+	// Ficha de la casilla elegida: qué es y qué se puede hacer con ella.
+	TSharedRef<SWidget> MakeEntryPanel(const AForgeCharacter& Hero, const forge::InventoryEntry& Entry)
+	{
+		const forge::Belongings Own = Hero.GetBelongings();
+		TSharedRef<SWrapBox> Buttons = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.f, 4.f));
+		FString Title = Utf8(forge::entryName(Entry));
+		FString Detail;
+		FLinearColor Color = TextMain;
+		bool bInPreset = false;
+		if (const forge::GearItem* Item = Entry.kind == forge::EntryKind::Gear ? Own.gear.find(Entry.uid) : nullptr)
+		{
+			const forge::GearDef* Def = forge::findGear(Item->def);
+			const forge::EquipCheck Check = forge::checkEquip(*Item, Hero.GetProgression());
+			const bool bPart = Def && (Def->slot == forge::GearSlot::Blade || Def->slot == forge::GearSlot::Grip);
+			Color = AForgeCharacter::RarityColor(Item->rarity);
+			Detail = GearDetail(*Item);
+			if (!Item->revealed)
+			{
+				Detail += FString::Printf(TEXT("\n%d propiedades ocultas"), static_cast<int32>(Item->properties.size()));
+			}
+			else
+			{
+				for (const forge::GearProperty& P : Item->properties)
+				{
+					Detail += TEXT("\n") + PropertyLine(P);
+				}
+			}
+			const FString Change = Hero.DescribeSwap(Entry.uid);
+			Detail += Change.IsEmpty() ? FString(TEXT("\nSin cambios en las cifras con lo que llevas")) : TEXT("\nSi te lo pones:") + Change;
+			bInPreset = forge::inPreset(Hero.GetPresets(), Entry.uid);
+			Detail += bInPreset ? TEXT("\nLo usa un conjunto guardado: no se puede tirar") : TEXT("");
+			const FString Label = !Check.ok() ? FString::Printf(TEXT("Necesitas %s %d"), UTF8_TO_TCHAR(forge::skillName(Check.skill)), Check.level)
+				: FString(bPart ? TEXT("Combinar") : TEXT("Equipar"));
+			Buttons->AddSlot()[MakeAction(Label, [Entry](AForgeCharacter& H) { ActivateEntry(H, Entry); }, Check.ok() && Hero.CanEditAbilities(),
+				Hero.CanEditAbilities() ? FString() : FString(TEXT("En combate no se puede cambiar el equipo")))];
+		}
+		else if (Entry.kind == forge::EntryKind::Supply)
+		{
+			Title += FString::Printf(TEXT(" x%d"), Entry.count);
+			if (const forge::RecoveryDef* Def = forge::findRecovery(Entry.id, Hero.GetRecoveryConfig()))
+			{
+				Detail = RecoveryTooltip(Hero, *Def);
+				const std::string Id = Entry.id;
+				Buttons->AddSlot()[MakeAction(TEXT("Tomar"), [Entry](AForgeCharacter& H) { ActivateEntry(H, Entry); })];
+				Buttons->AddSlot()[MakeAction(TEXT("Poner en acceso directo"), [Id](AForgeCharacter& H) { H.UiAssignItem(Id, -1); }, true,
+					TEXT("En el primer acceso libre; tambien puedes arrastrarlo al que quieras"))];
+			}
+			else
+			{
+				Detail = TEXT("Al aprenderlo se gasta");
+				Buttons->AddSlot()[MakeAction(TEXT("Aprender"), [Entry](AForgeCharacter& H) { ActivateEntry(H, Entry); })];
+			}
+		}
+		else
+		{
+			Title += FString::Printf(TEXT(" x%d"), Entry.count);
+			Detail = Entry.state == forge::StackState::Dungeon ? TEXT("Botin de la mazmorra: se asegura al salir con el boton")
+				: TEXT("Sin asegurar: si mueres se queda en tu bolsa. Llevalo al pueblo.");
+		}
+		// Tirar no tiene vuelta atrás: pide un segundo clic.
+		std::vector<int32> Lots{1};
+		if (Entry.count > 1)
+		{
+			Lots.push_back(Entry.count);
+		}
+		for (const int32 Units : Lots)
+		{
+			const bool bAsk = DiscardConfirm != Units;
+			const FString Label = !bAsk ? FString(TEXT("Seguro?")) : Entry.count == 1 ? FString(TEXT("Tirar")) : Units == 1 ? FString(TEXT("Tirar 1")) : FString::Printf(TEXT("Tirar todo (%d)"), Units);
+			Buttons->AddSlot()[MakeAction(Label, [this, Entry, Units, bAsk](AForgeCharacter& H)
+			{
+				DiscardConfirm = bAsk ? Units : 0;
+				if (!bAsk)
+				{
+					H.UiDiscard(Entry, Units);
+				}
+			}, !bInPreset, TEXT("Desaparece para siempre"))];
+		}
+		return SNew(SBorder)
+			.BorderImage(White())
+			.BorderBackgroundColor(CardColor)
+			.Padding(FMargin(8.f, 6.f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(Color).Text(Txt(Title))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 6.f)[MakeNote(Detail, TextMain)]
+				+ SVerticalBox::Slot().AutoHeight()[Buttons]
+			];
+	}
+
 	TSharedRef<SWidget> BuildInventory(const AForgeCharacter& Hero)
 	{
 		const forge::InventoryConfig& Config = Hero.GetInventoryConfig();
 		const forge::Belongings Own = Hero.GetBelongings();
 		const std::vector<forge::InventoryEntry> Entries = forge::inventoryEntries(Own, Config);
+		const std::vector<forge::InventoryEntry> Shown = forge::arrangeEntries(Entries, Own.gear, Filter, Sort);
 		constexpr int32 Columns = 5;
 		TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.f)).MinDesiredSlotWidth(80.f).MinDesiredSlotHeight(66.f);
 		const int32 Used = static_cast<int32>(Entries.size());
-		const int32 Cells = FMath::Max(Config.slots, Used);
+		const int32 ShownCount = static_cast<int32>(Shown.size());
+		// Sin filtro se ven también los espacios libres.
+		const int32 Cells = Filter == forge::InventoryFilter::All ? FMath::Max(Config.slots, Used) : ShownCount;
 		int32 AtRisk = 0;
+		for (const forge::InventoryEntry& Entry : Entries)
+		{
+			AtRisk += Entry.state != forge::StackState::Kept ? Entry.count : 0;
+		}
+		const forge::InventoryEntry* Selected = nullptr;
 		for (int32 i = 0; i < Cells; ++i)
 		{
-			const forge::InventoryEntry* Entry = i < Used ? &Entries[static_cast<std::size_t>(i)] : nullptr;
+			const forge::InventoryEntry* Entry = i < ShownCount ? &Shown[static_cast<std::size_t>(i)] : nullptr;
 			FLinearColor Edge = FLinearColor(0.2f, 0.2f, 0.2f, 0.6f);
 			FLinearColor NameColor = TextMain;
-			FString Name, Count, Tip;
+			FString Name, Count, Tip, DragId;
 			if (Entry)
 			{
-				const bool bRisk = Entry->state != forge::StackState::Kept;
-				AtRisk += bRisk ? Entry->count : 0;
-				Edge = bRisk ? Risk : Safe;
-				Name = Utf8(Entry->id);
-				Count = FString::FromInt(Entry->count);
+				Edge = Entry->state != forge::StackState::Kept ? Risk : Safe;
+				Name = Utf8(forge::entryName(*Entry));
+				Tip = Name;
 				if (const forge::GearItem* Item = Entry->kind == forge::EntryKind::Gear ? Own.gear.find(Entry->uid) : nullptr)
 				{
-					const forge::GearDef* Def = forge::findGear(Item->def);
-					Name = Utf8(Def ? Def->name : Item->def);
 					NameColor = AForgeCharacter::RarityColor(Item->rarity);
-					Count.Reset();
-					Tip = Name + TEXT("\n") + GearDetail(*Item) + TEXT("\nPara ponertelo: pestana Equipo. Vende lo que sobre al comerciante.");
-				}
-				else if (Entry->kind == forge::EntryKind::Supply)
-				{
-					const forge::SupplyDef* Def = forge::findSupply(Entry->id);
-					Tip = FString::Printf(TEXT("%s x%d\n%s"), *Name, Entry->count, Def && Def->kind == forge::SupplyKind::Plan
-						? TEXT("Clic para aprender la receta. El plano se gasta.") : TEXT("Clic o Z para beberla. Un golpe la interrumpe sin gastarla."));
+					Tip += TEXT("\n") + GearDetail(*Item) + TEXT("\nClic: ver que cambia. Doble clic: ponertelo.");
 				}
 				else
 				{
-					Tip = FString::Printf(TEXT("%s x%d\n%s"), *Name, Entry->count, Entry->state == forge::StackState::Dungeon
-						? TEXT("Botin de la mazmorra: se asegura al salir con el boton") : TEXT("Sin asegurar: si mueres se queda en tu bolsa. Llevalo al pueblo."));
+					Count = FString::FromInt(Entry->count);
+					Tip += FString::Printf(TEXT(" x%d"), Entry->count);
+					if (Entry->kind == forge::EntryKind::Supply && IsPlan(*Entry))
+					{
+						Tip += TEXT("\nDoble clic: aprender la receta. El plano se gasta.");
+					}
+					else if (Entry->kind == forge::EntryKind::Supply)
+					{
+						DragId = Utf8(forge::itemSlotId(Entry->id));
+						Tip += TEXT("\nDoble clic: tomarlo. Arrastralo a un acceso directo (1-8) para usarlo con su tecla.");
+					}
 				}
 				if (Entry->overflow)
 				{
 					Tip += TEXT("\nNo cabe: no podras recoger nada nuevo hasta hacer sitio.");
 				}
+				if (!Selected && !SelectedKey.IsEmpty() && EntryKey(*Entry) == SelectedKey)
+				{
+					Selected = Entry;
+					Edge = Gold;
+				}
 			}
-			const std::string Id = Entry && Entry->kind == forge::EntryKind::Supply ? Entry->id : std::string();
 			TSharedRef<SWidget> Cell = SNew(SBorder)
 				.BorderImage(White())
 				.BorderBackgroundColor(Edge)
-				.Padding(1.5f)
-				.OnMouseButtonDown_Lambda([this, Id](const FGeometry&, const FPointerEvent& Event)
-				{
-					AForgeCharacter* H = HeroOf(Owner);
-					if (H && !Id.empty() && Event.GetEffectingButton() == EKeys::LeftMouseButton)
-					{
-						H->UiUseSupply(Id);
-						return FReply::Handled();
-					}
-					return FReply::Unhandled();
-				})
+				.Padding(Entry && Entry == Selected ? 3.f : 1.5f)
 				[
 					SNew(SBorder)
 					.BorderImage(White())
@@ -823,8 +1059,28 @@ private:
 						]
 					]
 				];
-			if (!Tip.IsEmpty())
+			if (Entry)
 			{
+				const FString Key = EntryKey(*Entry);
+				const forge::InventoryEntry Copy = *Entry;
+				Cell = SNew(SForgeDragZone)
+					.Owner(Owner)
+					.AbilityId(DragId)
+					.OnPicked_Lambda([this, Key]()
+					{
+						DiscardConfirm = SelectedKey == Key ? DiscardConfirm : 0;
+						SelectedKey = Key;
+					})
+					.OnActivated_Lambda([this, Copy]()
+					{
+						if (AForgeCharacter* H = HeroOf(Owner))
+						{
+							ActivateEntry(*H, Copy);
+						}
+					})
+					[
+						Cell
+					];
 				Cell->SetToolTipText(Txt(Tip));
 			}
 			Grid->AddSlot(i % Columns, i / Columns)[Cell];
@@ -849,11 +1105,16 @@ private:
 			[
 				SNew(STextBlock).Font(Font(9)).AutoWrapText(true).ColorAndOpacity(TextMain).Text(Txt(TEXT("Herramientas:  ") + Hero.GetToolSummary()))
 			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)[MakeInventoryTools(Entries)]
 			+ SVerticalBox::Slot().FillHeight(1.f)
 			[
 				SNew(SScrollBox)
 				+ SScrollBox::Slot()[Grid]
 				+ SScrollBox::Slot().Padding(0.f, 8.f, 0.f, 0.f)[MakeNote(TEXT("En el almacen: ") + (Stored.IsEmpty() ? FString(TEXT("nada")) : Stored), TextMain)]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
+			[
+				Selected ? MakeEntryPanel(Hero, *Selected) : MakeNote(TEXT("Clic en un objeto para ver que puedes hacer con el; doble clic para ponertelo o tomarlo."))
 			];
 	}
 
@@ -1139,18 +1400,18 @@ private:
 				[
 					SNew(SButton)
 					.IsFocusable(false)
-					.IsEnabled(!bWorn)
-					.OnClicked_Lambda([this, Uid]()
+					.ToolTipText(Txt(bWorn ? TEXT("Vuelve al inventario y la ranura queda vacia") : TEXT("")))
+					.OnClicked_Lambda([this, Uid, bWorn, Slot = Def.slot]()
 					{
 						if (AForgeCharacter* H = HeroOf(Owner))
 						{
-							H->UiEquip(Uid);
+							bWorn ? H->UiUnequip(Slot) : H->UiEquip(Uid);
 						}
 						return FReply::Handled();
 					})
 					[
 						SNew(STextBlock).Font(Font(9)).ColorAndOpacity(bLevel || bWorn ? TextMain : Risk)
-						.Text(Txt(bWorn ? FString(TEXT("Puesto")) : !bLevel ? FString::Printf(TEXT("Nivel %d"), Def.level) : FString(bPart ? TEXT("Combinar") : TEXT("Equipar"))))
+						.Text(Txt(bWorn ? FString(TEXT("Quitar")) : !bLevel ? FString::Printf(TEXT("Nivel %d"), Def.level) : FString(bPart ? TEXT("Combinar") : TEXT("Equipar"))))
 					]
 				]
 			];
@@ -1702,7 +1963,7 @@ private:
 				FString Tip = AbilityTooltip(*H, *D) + FString::Printf(TEXT("\nNivel de afinidad requerido: %d"), D->unlockLevel);
 				if (bDraggable)
 				{
-					Tip += TEXT("\n\nArrastrala a una ranura de la barra 1-4.");
+					Tip += TEXT("\n\nArrastrala a una ranura de la barra 1-8.");
 				}
 				else if (bUnlocked && forge::isSlottable(*D) && D->family != H->GetActiveFamily())
 				{
@@ -1770,7 +2031,7 @@ private:
 				SNew(STextBlock).Font(Font(8)).AutoWrapText(true)
 				.ColorAndOpacity(Hero.CanEditAbilities() ? TextDim : Risk)
 				.Text(Txt(Hero.CanEditAbilities()
-					? TEXT("Arrastra una activa a la barra 1-4. De ranura a ranura se intercambian; fuera de la barra se quita. Pasa el raton por encima para ver que hace.")
+					? TEXT("Arrastra una activa a la barra 1-8. De ranura a ranura se intercambian; fuera de la barra se quita. Pasa el raton por encima para ver que hace.")
 					: TEXT("En combate: puedes subir rangos, pero las ranuras solo se cambian fuera de combate.")))
 			]
 			+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[List]];
@@ -1782,6 +2043,10 @@ private:
 	EForgeMenuTab LastTab = EForgeMenuTab::None;
 	forge::WeaponFamily SelectedFamily = forge::WeaponFamily::Gauntlets;
 	int32 SellConfirmUid = 0;  // Pieza que espera el segundo clic para venderse
+	forge::InventoryFilter Filter = forge::InventoryFilter::All;
+	forge::InventorySort Sort = forge::InventorySort::Kind;
+	FString SelectedKey;       // Casilla elegida del inventario (EntryKey)
+	int32 DiscardConfirm = 0;  // Unidades que esperan el segundo clic para tirarse
 	std::string Supplement;  // Elegido en la estación; vacío = ninguno
 };
 } // namespace

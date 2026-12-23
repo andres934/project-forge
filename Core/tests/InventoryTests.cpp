@@ -167,5 +167,5 @@ TEST_CASE("Ranuras: mover una habilidad a otra ranura ocupada las intercambia") 
     CHECK(book.swapSlots(WeaponFamily::Gauntlets, 2, 3));
     CHECK(book.slotId(WeaponFamily::Gauntlets, 2).empty());
     CHECK(book.slotId(WeaponFamily::Gauntlets, 3) == "embestida");
-    CHECK(!book.swapSlots(WeaponFamily::Gauntlets, 0, 7));  // Fuera de las 4 ranuras
+    CHECK(!book.swapSlots(WeaponFamily::Gauntlets, 0, 8));  // Fuera de las 4 ranuras
 }

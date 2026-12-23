@@ -12,7 +12,10 @@ Preset makePreset(const Loadout& loadout, WeaponFamily family, const AbilityBook
     p.family = family;
     p.loadout = loadout;
     for (std::size_t f = 0; f < 2; ++f) {
-        for (int i = 0; i < abilities.config().slots; ++i) p.abilities[f][static_cast<std::size_t>(i)] = abilities.slotId(kFamilies[f], i);
+        for (int i = 0; i < kMaxSlots; ++i) {
+            const std::string& id = abilities.slotId(kFamilies[f], i);
+            if (itemOfSlotId(id).empty()) p.abilities[f][static_cast<std::size_t>(i)] = id;
+        }
     }
     return p;
 }
@@ -49,10 +52,18 @@ bool applyPreset(const Preset& preset, const GearBag& gear, const Progression& p
     for (std::size_t f = 0; f < 2; ++f) {
         const WeaponFamily weapon = kFamilies[f];
         const int level = p.level(affinityOf(weapon));
-        for (int i = 0; i < abilities.config().slots; ++i) abilities.unequip(weapon, i);
-        for (int i = 0; i < abilities.config().slots; ++i) {
+        abilities.clearAbilities(weapon);
+        // Cada habilidad a su sitio; si ahora lo ocupa un objeto, después, al primero que quede libre.
+        std::vector<const AbilityDef*> displaced;
+        for (int i = 0; i < kMaxSlots; ++i) {
             const AbilityDef* def = findAbility(preset.abilities[f][static_cast<std::size_t>(i)]);
-            if (def) abilities.equip(weapon, i, *def, level);
+            if (!def) continue;
+            if (abilities.slotItem(i).empty()) abilities.equip(weapon, i, *def, level);
+            else displaced.push_back(def);
+        }
+        for (const AbilityDef* def : displaced) {
+            const int free = abilities.freeSlot(weapon);
+            if (free >= 0) abilities.equip(weapon, free, *def, level);
         }
     }
     return true;

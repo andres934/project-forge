@@ -3,6 +3,7 @@
 #include "forge/Crafting.h"
 
 #include <algorithm>
+#include <array>
 
 namespace forge {
 
@@ -15,7 +16,8 @@ std::string planItem(const std::string& recipeId) {
 
 const std::vector<SupplyDef>& supplyCatalog() {
     static const std::vector<SupplyDef> catalog = [] {
-        std::vector<SupplyDef> c = {{kMinorPotion, SupplyKind::Potion, ""}};
+        std::vector<SupplyDef> c;
+        for (const RecoveryDef& r : RecoveryConfig{}.items) c.push_back({r.id, SupplyKind::Recovery, ""});
         for (const RecipeDef& r : recipeCatalog()) {
             if (r.needsPlan) c.push_back({planItem(r.id), SupplyKind::Plan, r.id});
         }
@@ -103,6 +105,74 @@ int supplyRoom(const Belongings& b, const std::string& id, const InventoryConfig
 
 bool gearRoom(const Belongings& b, const InventoryConfig& cfg) { return usedSlots(b, cfg) < cfg.slots; }
 
+// ---------------------------------------------------------------- Ordenar y filtrar
+
+const char* inventoryFilterName(InventoryFilter f) {
+    switch (f) {
+        case InventoryFilter::All: return "Todo";
+        case InventoryFilter::Materials: return "Materiales";
+        case InventoryFilter::Gear: return "Equipo";
+        case InventoryFilter::Recovery: return "Curacion";
+        case InventoryFilter::Plans: return "Planos";
+        case InventoryFilter::Count: break;
+    }
+    return "?";
+}
+
+const char* inventorySortName(InventorySort s) {
+    switch (s) {
+        case InventorySort::Kind: return "tipo";
+        case InventorySort::Name: return "nombre";
+        case InventorySort::Rarity: return "rareza";
+        case InventorySort::Amount: return "cantidad";
+        case InventorySort::Count: break;
+    }
+    return "?";
+}
+
+bool passesFilter(const InventoryEntry& e, InventoryFilter f) {
+    const SupplyDef* supply = e.kind == EntryKind::Supply ? findSupply(e.id) : nullptr;
+    switch (f) {
+        case InventoryFilter::Materials: return e.kind == EntryKind::Material;
+        case InventoryFilter::Gear: return e.kind == EntryKind::Gear;
+        case InventoryFilter::Recovery: return supply && supply->kind == SupplyKind::Recovery;
+        case InventoryFilter::Plans: return supply && supply->kind == SupplyKind::Plan;
+        case InventoryFilter::All:
+        case InventoryFilter::Count: break;
+    }
+    return true;
+}
+
+std::string entryName(const InventoryEntry& e) {
+    const GearDef* d = e.kind == EntryKind::Gear ? findGear(e.id) : nullptr;
+    return d ? d->name : e.id;
+}
+
+std::vector<InventoryEntry> arrangeEntries(std::vector<InventoryEntry> entries, const GearBag& bag, InventoryFilter filter, InventorySort sort) {
+    std::erase_if(entries, [&](const InventoryEntry& e) { return !passesFilter(e, filter); });
+    // Clave de orden: cuanto menor, antes. Lo que no es equipo va detrás al ordenar por rareza.
+    auto key = [&](const InventoryEntry& e) -> std::array<double, 2> {
+        const GearItem* item = e.kind == EntryKind::Gear ? bag.find(e.uid) : nullptr;
+        switch (sort) {
+            case InventorySort::Kind: {
+                const GearDef* d = item ? findGear(item->def) : nullptr;
+                const double group = e.kind == EntryKind::Material ? 0 : e.kind == EntryKind::Supply ? 1 : 2;
+                return {group, d ? static_cast<double>(d->slot) : 0.0};
+            }
+            case InventorySort::Rarity: return item ? std::array<double, 2>{-1.0 - static_cast<double>(item->rarity), -item->quality} : std::array<double, 2>{0, 0};
+            case InventorySort::Amount: return {-static_cast<double>(e.count), 0};
+            case InventorySort::Name:
+            case InventorySort::Count: break;
+        }
+        return {0, 0};
+    };
+    std::stable_sort(entries.begin(), entries.end(), [&](const InventoryEntry& a, const InventoryEntry& b) {
+        const std::array<double, 2> ka = key(a), kb = key(b);
+        return ka != kb ? ka < kb : entryName(a) < entryName(b);
+    });
+    return entries;
+}
+
 // ---------------------------------------------------------------- Almacén
 
 MoveResult storeGear(Belongings& b, int uid) {
@@ -134,6 +204,29 @@ MoveResult takeSupply(Belongings& b, const std::string& id, int count, const Inv
     removeFrom(b.supplies.stored, id, count);
     addMaterials(b.supplies.carried, id, count);
     return MoveResult::Ok;
+}
+
+MoveResult unequipGear(Belongings& b, GearSlot slot, const InventoryConfig& cfg) {
+    if (slot >= GearSlot::Count || !b.gear.find(b.loadout[slot])) return MoveResult::NotFound;
+    if (!gearRoom(b, cfg)) return MoveResult::NoRoom;
+    b.loadout[slot] = 0;
+    return MoveResult::Ok;
+}
+
+MoveResult discardGear(Belongings& b, int uid, const PresetList& presets) {
+    const GearItem* item = b.gear.find(uid);
+    if (!item || item->stored) return MoveResult::NotFound;
+    if (b.loadout.wears(uid)) return MoveResult::Worn;
+    if (inPreset(presets, uid)) return MoveResult::InPreset;
+    b.gear.remove(uid);
+    return MoveResult::Ok;
+}
+
+MoveResult discardStack(Belongings& b, const InventoryEntry& entry, int count) {
+    if (entry.kind == EntryKind::Gear || entry.state == StackState::Stored) return MoveResult::NotFound;
+    const bool done = entry.kind == EntryKind::Supply ? removeFrom(b.supplies.carried, entry.id, count)
+                                                      : b.materials.discard(entry.id, count, entry.state == StackState::Dungeon);
+    return done ? MoveResult::Ok : MoveResult::NotFound;
 }
 
 int addGear(Belongings& b, GearItem item, const InventoryConfig& cfg) {

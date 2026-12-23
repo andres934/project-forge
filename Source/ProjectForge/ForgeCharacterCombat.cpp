@@ -123,7 +123,7 @@ bool AForgeCharacter::GetChargePose(UAnimSequence*& OutAnim, float& OutTime) con
 {
 	OutAnim = nullptr;
 	OutTime = 0.f;
-	// Beber una poción (hito 11): la mano izquierda lleva el frasco a la boca mientras se sigue andando.
+	// Beber una poción o comer (hito 11): la mano izquierda se lleva a la boca mientras se sigue andando.
 	if (DrinkLeft > 0.f)
 	{
 		OutAnim = NamedAnim(TEXT("beber"));

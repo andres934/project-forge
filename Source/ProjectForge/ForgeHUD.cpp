@@ -136,16 +136,21 @@ void AForgeHUD::DrawHUD()
 		DrawText(Hero->GetCurrentAttackName(), FLinearColor::White, Canvas->ClipX * 0.5f - 50.f, Canvas->ClipY * 0.7f, GEngine->GetSmallFont());
 	}
 
-	// Poción (hito 11): bebiendo, en espera o cuántas quedan.
+	// Poción y alimentos (hito 11): tomándolo, en espera o cuántas pociones quedan.
 	if (Hero->GetDrinkFraction() > 0.f)
 	{
-		DrawBar(Canvas->ClipX * 0.5f - 100.f, Canvas->ClipY * 0.65f, 200.f, Hero->GetDrinkFraction(), FLinearColor(0.3f, 0.85f, 0.4f), TEXT("Bebiendo"));
+		DrawBar(Canvas->ClipX * 0.5f - 100.f, Canvas->ClipY * 0.65f, 200.f, Hero->GetDrinkFraction(), FLinearColor(0.3f, 0.85f, 0.4f), Hero->GetDrinkName());
 	}
 	{
-		const int32 Potions = Hero->GetPotionCount();
-		const float Wait = Hero->GetPotionCooldown();
+		const int32 Potions = Hero->GetSupplyCount(forge::kMinorPotion);
+		const float Wait = static_cast<float>(Hero->GetRecovery().cooldown(forge::RecoveryKind::Potion));
 		DrawText(Wait > 0.f ? FString::Printf(TEXT("Z: pocion x%d (%.0f s)"), Potions, FMath::CeilToFloat(Wait)) : FString::Printf(TEXT("Z: pocion x%d"), Potions),
 			Potions > 0 && Wait <= 0.f ? FLinearColor(0.5f, 1.f, 0.6f) : FLinearColor(0.6f, 0.6f, 0.6f), X, Canvas->ClipY - 216.f, GEngine->GetSmallFont());
+		if (Hero->GetRecovery().recovering())
+		{
+			DrawText(FString::Printf(TEXT("%s: recuperando (%.0f s)"), *Hero->GetDrinkName(), FMath::CeilToDouble(Hero->GetRecovery().effectLeft())),
+				FLinearColor(0.5f, 1.f, 0.6f), X + 150.f, Canvas->ClipY - 216.f, GEngine->GetSmallFont());
+		}
 	}
 
 	DrawAbilityBar(Hero);
@@ -892,6 +897,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeFabricar lingote_bronce 3 (va a su estacion) | ForgeHerrero | ForgePrimerArma guanteletes"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVecino vigia | ForgeComerciante | ForgeAlmacen | ForgeMonedas 200 | ForgeReponer | ForgePocion"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeComprar pocion 2 | ForgeVender hueso 1 | ForgeBotin espada 1 | ForgeConjunto 1 guardar"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeAcceso 5 pan | ForgeUsar 5 | ForgeQuitar cabeza | ForgeTirar hueso 3"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVerHitboxes 1/0 (dibuja el arma al golpear)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgePartida | ForgeRanura Personaje1 | ForgeBuild tanque 10"), FLinearColor(0.7f, 0.9f, 1.f));
@@ -901,7 +907,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 
 void AForgeHUD::DrawAbilityBar(const AForgeCharacter* Hero)
 {
-	// La barra 1–4 y R es de Slate (ForgeMenu.cpp, se arrastran habilidades); aquí quedan los avisos grandes.
+	// La barra 1–8 y R es de Slate (ForgeMenu.cpp, se arrastran habilidades y objetos); aquí quedan los avisos grandes.
 	if (Hero->GetStanceLeft() > 0.f)
 	{
 		DrawCentered(FString::Printf(TEXT("POSTURA (%.1f s)"), Hero->GetStanceLeft()), FLinearColor(0.3f, 1.f, 1.f), Canvas->ClipY * 0.78f, 1.2f);

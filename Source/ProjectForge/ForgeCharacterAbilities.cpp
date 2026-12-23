@@ -1,5 +1,5 @@
 // Armas y habilidades del personaje (hito 6, GDD 1.2.4, 1.6 y 1.6.1): guanteletes y espada modular con sus golpes
-// y afinidad, cambio de arma deliberado (X), 4 ranuras de activas (1–4), definitiva con ímpetu (R), menú de
+// y afinidad, cambio de arma deliberado (X), 8 accesos directos (1–8: habilidades y objetos de recuperación), definitiva con ímpetu (R), menú de
 // habilidades (K) con rangos y reasignación fuera de combate, posturas de parry y ondas a distancia.
 // Las reglas viven en el núcleo (forge::AbilityBook, forge::Weapon…); aquí solo entrada, estados y efectos.
 #include "ForgeCharacter.h"
@@ -275,11 +275,16 @@ bool AForgeCharacter::CanCastNow() const
 
 void AForgeCharacter::SlotPressed(int32 Slot)
 {
+	if (const std::string Item = Abilities.slotItem(Slot); !Item.empty())
+	{
+		UseRecovery(Item);
+		return;
+	}
 	InterruptGather();
 	const forge::AbilityDef* Def = Abilities.slot(ActiveFamily, Slot);
 	if (!Def)
 	{
-		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Ranura vacia (K: habilidades)"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
+		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Acceso vacio (K: habilidades, Tab: objetos)"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
 		return;
 	}
 	LastPressedSlot = Slot;
@@ -492,6 +497,51 @@ bool AForgeCharacter::UiClearSlot(int32 Slot)
 		return false;
 	}
 	Abilities.unequip(ActiveFamily, Slot);
+	return true;
+}
+
+bool AForgeCharacter::UiAssignItem(const std::string& ItemId, int32 Slot)
+{
+	if (!forge::isRecovery(ItemId))
+	{
+		ShowMenuMessage(TEXT("Solo van pociones y alimentos de recuperacion"));
+		return false;
+	}
+	if (!CheckSlotEdit())
+	{
+		return false;
+	}
+	if (Slot < 0)
+	{
+		for (int32 i = 0; i < Abilities.config().slots; ++i)
+		{
+			if (Abilities.slotItem(i) == ItemId)
+			{
+				ShowMenuMessage(FString::Printf(TEXT("Ya esta en el acceso %d"), i + 1));
+				return false;
+			}
+		}
+		// Mejor uno de los que no llenan solas las habilidades, y vacío con las dos armas.
+		for (int32 i = Abilities.config().autoSlots; i < Abilities.config().slots && Slot < 0; ++i)
+		{
+			if (Abilities.slotId(forge::WeaponFamily::Gauntlets, i).empty() && Abilities.slotId(forge::WeaponFamily::Sword, i).empty())
+			{
+				Slot = i;
+			}
+		}
+		Slot = Slot >= 0 ? Slot : Abilities.freeSlot(ActiveFamily);
+		if (Slot < 0)
+		{
+			ShowMenuMessage(TEXT("No quedan accesos libres: arrastralo encima de uno"));
+			return false;
+		}
+	}
+	if (!Abilities.equipItem(Slot, ItemId))
+	{
+		return false;
+	}
+	ShowMenuMessage(FString::Printf(TEXT("%s en el acceso %d"), *Utf8(ItemId), Slot + 1));
+	Metrics.add(SessionTime(), "ranura").tags = {{"objeto", ItemId}, {"ranura", std::to_string(Slot + 1)}};
 	return true;
 }
 
@@ -846,7 +896,7 @@ void AForgeCharacter::ForgeHabilidad(int32 Ranura, const FString& Id)
 	{
 		if (GEngine)
 		{
-			GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Orange, TEXT("No se puede: id, ranura 1-4 o nivel de afinidad"));
+			GEngine->AddOnScreenDebugMessage(-1, 6.f, FColor::Orange, TEXT("No se puede: id, ranura 1-8 o nivel de afinidad"));
 		}
 	}
 }

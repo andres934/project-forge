@@ -1,5 +1,7 @@
 #include "forge/Abilities.h"
 
+#include "forge/Recovery.h"
+
 #include <algorithm>
 
 namespace forge {
@@ -312,32 +314,86 @@ void AbilityBook::resetPoints(WeaponFamily family) {
     }
 }
 
+std::string itemSlotId(const std::string& itemId) { return kItemSlotPrefix + itemId; }
+
+std::string itemOfSlotId(const std::string& slotId) {
+    const std::string prefix = kItemSlotPrefix;
+    return slotId.compare(0, prefix.size(), prefix) == 0 ? slotId.substr(prefix.size()) : std::string();
+}
+
+int AbilityBook::slotCount() const { return std::clamp(config_.slots, 0, kMaxSlots); }
+
 bool AbilityBook::equip(WeaponFamily family, int slotIndex, const AbilityDef& def, int affinityLevel) {
-    if (slotIndex < 0 || slotIndex >= config_.slots || slotIndex >= 8) return false;
+    if (slotIndex < 0 || slotIndex >= slotCount()) return false;
     if (def.family != family || !isSlottable(def) || !unlocked(def, affinityLevel)) return false;
     auto& row = slots_[familyIndex(family)];
     for (std::string& s : row) {
         if (s == def.id) s.clear();
     }
+    unequip(family, slotIndex);  // Un objeto se quita de las dos filas
     row[static_cast<std::size_t>(slotIndex)] = def.id;
     return true;
 }
 
 void AbilityBook::unequip(WeaponFamily family, int slotIndex) {
-    if (slotIndex < 0 || slotIndex >= 8) return;
-    slots_[familyIndex(family)][static_cast<std::size_t>(slotIndex)].clear();
+    if (slotIndex < 0 || slotIndex >= kMaxSlots) return;
+    const std::size_t i = static_cast<std::size_t>(slotIndex);
+    if (!slotItem(slotIndex).empty()) {
+        for (auto& row : slots_) row[i].clear();
+        return;
+    }
+    slots_[familyIndex(family)][i].clear();
 }
 
 bool AbilityBook::swapSlots(WeaponFamily family, int a, int b) {
-    const int count = std::min(config_.slots, 8);
-    if (a < 0 || b < 0 || a >= count || b >= count) return false;
-    auto& row = slots_[familyIndex(family)];
-    std::swap(row[static_cast<std::size_t>(a)], row[static_cast<std::size_t>(b)]);
+    if (a < 0 || b < 0 || a >= slotCount() || b >= slotCount()) return false;
+    const std::size_t from = static_cast<std::size_t>(a), to = static_cast<std::size_t>(b);
+    // Si interviene un objeto, las dos armas cambian a la vez para que siga en el mismo sitio con ambas.
+    const bool both = !slotItem(a).empty() || !slotItem(b).empty();
+    for (std::size_t f = 0; f < slots_.size(); ++f) {
+        if (both || f == static_cast<std::size_t>(familyIndex(family))) std::swap(slots_[f][from], slots_[f][to]);
+    }
     return true;
 }
 
+bool AbilityBook::equipItem(int slotIndex, const std::string& itemId) {
+    if (slotIndex < 0 || slotIndex >= slotCount() || !isRecovery(itemId)) return false;
+    for (int i = 0; i < slotCount(); ++i) {
+        if (slotItem(i) == itemId) return swapSlots(WeaponFamily::Gauntlets, i, slotIndex);
+    }
+    const std::size_t target = static_cast<std::size_t>(slotIndex);
+    const bool replacesItem = !slotItem(slotIndex).empty();
+    for (auto& row : slots_) {
+        const std::string previous = replacesItem ? std::string() : row[target];
+        row[target] = itemSlotId(itemId);
+        if (previous.empty()) continue;
+        const auto end = row.begin() + slotCount();
+        const auto free = std::find(row.begin(), end, std::string());
+        if (free != end) *free = previous;
+    }
+    return true;
+}
+
+std::string AbilityBook::slotItem(int slotIndex) const {
+    return slotIndex >= 0 && slotIndex < kMaxSlots ? itemOfSlotId(slots_[0][static_cast<std::size_t>(slotIndex)]) : std::string();
+}
+
+void AbilityBook::clearAbilities(WeaponFamily family) {
+    for (std::string& s : slots_[familyIndex(family)]) {
+        if (itemOfSlotId(s).empty()) s.clear();
+    }
+}
+
+int AbilityBook::freeSlot(WeaponFamily family) const {
+    const auto& row = slots_[familyIndex(family)];
+    for (int i = 0; i < slotCount(); ++i) {
+        if (row[static_cast<std::size_t>(i)].empty()) return i;
+    }
+    return -1;
+}
+
 const AbilityDef* AbilityBook::slot(WeaponFamily family, int slotIndex) const {
-    if (slotIndex < 0 || slotIndex >= config_.slots || slotIndex >= 8) return nullptr;
+    if (slotIndex < 0 || slotIndex >= slotCount()) return nullptr;
     const std::string& id = slots_[familyIndex(family)][static_cast<std::size_t>(slotIndex)];
     return id.empty() ? nullptr : findAbility(id);
 }
@@ -357,9 +413,20 @@ std::vector<std::string> AbilityBook::restore(const std::map<std::string, int>& 
         if (findAbility(id)) bought_[id] = ranks;
         else dropped.push_back(id);
     }
+    for (auto& row : slots_) row.fill(std::string());
+    // Primero los objetos, que van en las dos filas (y una sola vez cada uno).
+    for (std::size_t i = 0; i < slots_[0].size(); ++i) {
+        const std::string item = itemOfSlotId(!itemOfSlotId(slots[0][i]).empty() ? slots[0][i] : slots[1][i]);
+        if (item.empty()) continue;
+        bool repeated = false;
+        for (std::size_t j = 0; j < i; ++j) repeated = repeated || slotItem(static_cast<int>(j)) == item;
+        if (!isRecovery(item)) dropped.push_back(itemSlotId(item));
+        else if (!repeated) slots_[0][i] = slots_[1][i] = itemSlotId(item);
+    }
     for (std::size_t f = 0; f < slots_.size(); ++f) {
         for (std::size_t i = 0; i < slots_[f].size(); ++i) {
             const std::string& id = slots[f][i];
+            if (!itemOfSlotId(id).empty() || !slots_[f][i].empty()) continue;
             const AbilityDef* d = id.empty() ? nullptr : findAbility(id);
             if (!id.empty() && (!d || familyIndex(d->family) != f || !isSlottable(*d))) {
                 dropped.push_back(id);
@@ -380,7 +447,7 @@ int AbilityBook::autoEquip(WeaponFamily family, int affinityLevel, int fromLevel
         bool already = false;
         for (const std::string& s : row) already = already || s == d->id;
         if (already) continue;
-        for (int i = 0; i < config_.slots && i < 8; ++i) {
+        for (int i = 0; i < std::min(slotCount(), config_.autoSlots); ++i) {
             if (row[static_cast<std::size_t>(i)].empty()) {
                 row[static_cast<std::size_t>(i)] = d->id;
                 ++added;

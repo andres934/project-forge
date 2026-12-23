@@ -43,6 +43,11 @@ void Stamina::tick(double dt, bool blocking) {
     }
 }
 
+void Stamina::restore(double amount) {
+    current_ = std::min(max_, current_ + std::max(0.0, amount));
+    if (current_ >= max_) exhausted_ = false;
+}
+
 void Stamina::setLimits(double max, double regenPerSecond) {
     const double ratio = fraction();
     max_ = max;

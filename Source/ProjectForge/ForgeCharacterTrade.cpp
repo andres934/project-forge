@@ -1,6 +1,6 @@
 // Inventario, almacén, comercio, conjuntos y pociones del personaje (hito 11, GDD bloques 3 y 9): E en el puesto del
-// comerciante o en el almacén abre su pantalla, Z bebe una poción y X pasa al siguiente conjunto guardado.
-// Las reglas viven en forge/Inventory.h, forge/Trade.h y forge/Presets.h; aquí solo entrada, avisos y métricas.
+// comerciante o en el almacén abre su pantalla, Z bebe una poción (los accesos 1–8 toman la poción o el alimento que tengan) y X pasa al siguiente conjunto guardado.
+// Las reglas viven en forge/Inventory.h, forge/Recovery.h, forge/Trade.h y forge/Presets.h; aquí solo entrada, avisos y métricas.
 #include "ForgeCharacter.h"
 
 #include "Engine/World.h"
@@ -41,9 +41,29 @@ void AForgeCharacter::SetupTrade()
 	InventorySettings.maxStack = FMath::Max(1, InventoryMaxStack);
 	TradeSettings.sellRate = SellRate;
 	TradeSettings.restockSeconds = RestockHours * 3600.0;
-	PotionSettings.healShare = PotionHealShare;
-	PotionSettings.drinkSeconds = PotionDrinkSeconds;
-	PotionSettings.cooldownSeconds = PotionCooldownSeconds;
+	for (const FString& Entry : RecoveryItems)
+	{
+		// «objeto|vida|estamina|reparto|uso|espera»: vida y estamina, parte del máximo; el resto, segundos.
+		TArray<FString> Fields;
+		Entry.ParseIntoArray(Fields, TEXT("|"));
+		bool bFound = false;
+		for (forge::RecoveryDef& Def : RecoverySettings.items)
+		{
+			if (Fields.Num() == 6 && Def.id == FromF(Fields[0].TrimStartAndEnd()))
+			{
+				Def.health = FMath::Clamp(FCString::Atod(*Fields[1]), 0.0, 1.0);
+				Def.stamina = FMath::Clamp(FCString::Atod(*Fields[2]), 0.0, 1.0);
+				Def.overSeconds = FMath::Max(0.0, FCString::Atod(*Fields[3]));
+				Def.useSeconds = FMath::Max(0.05, FCString::Atod(*Fields[4]));
+				Def.cooldownSeconds = FMath::Max(0.0, FCString::Atod(*Fields[5]));
+				bFound = true;
+			}
+		}
+		if (!bFound)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[Forge] RecoveryItems: no se entiende «%s»"), *Entry);
+		}
+	}
 	for (const FString& Entry : MerchantPrices)
 	{
 		// «objeto|precio|existencias» (existencias -1 = siempre hay).
@@ -82,9 +102,9 @@ forge::Belongings AForgeCharacter::GetBelongings() const
 	return {Self->Expedition, Self->Gear, Self->Equipped, Self->SupplyStock};
 }
 
-int32 AForgeCharacter::GetPotionCount() const
+int32 AForgeCharacter::GetSupplyCount(const std::string& Id) const
 {
-	return forge::countOf(SupplyStock.carried, forge::kMinorPotion);
+	return forge::countOf(SupplyStock.carried, Id);
 }
 
 void AForgeCharacter::ResetTrade()
@@ -95,7 +115,8 @@ void AForgeCharacter::ResetTrade()
 	PendingPreset = -1;
 	LastPreset = -1;
 	DrinkLeft = 0.f;
-	PotionCooldownLeft = 0.f;
+	Recovery = forge::RecoveryState();
+	UsingItem.clear();
 	ActiveCounter.Reset();
 }
 
@@ -212,6 +233,7 @@ bool AForgeCharacter::FinishMove(forge::MoveResult Result)
 		return true;
 	case forge::MoveResult::Worn: ShowMenuMessage(TEXT("Lo llevas puesto")); break;
 	case forge::MoveResult::NoRoom: ShowMenuMessage(TEXT("Inventario lleno")); break;
+	case forge::MoveResult::InPreset: ShowMenuMessage(TEXT("Forma parte de un conjunto guardado")); break;
 	case forge::MoveResult::NotFound: ShowMenuMessage(TEXT("Ya no esta ahi")); break;
 	}
 	return false;
@@ -257,6 +279,24 @@ bool AForgeCharacter::UiStoreLooseGear()
 	return FinishMove(forge::MoveResult::Ok);
 }
 
+// ---------------------------------------------------------------- Tirar
+
+bool AForgeCharacter::UiDiscard(const forge::InventoryEntry& Entry, int32 Count)
+{
+	const FString Name = Utf8(forge::entryName(Entry));
+	forge::Belongings Own = GetBelongings();
+	const bool bGear = Entry.kind == forge::EntryKind::Gear;
+	if (!FinishMove(bGear ? forge::discardGear(Own, Entry.uid, Presets) : forge::discardStack(Own, Entry, Count)))
+	{
+		return false;
+	}
+	ShowMenuMessage(bGear ? FString::Printf(TEXT("Tirado: %s"), *Name) : FString::Printf(TEXT("Tirado: %d %s"), Count, *Name));
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), "tirar");
+	Event.tags.push_back({"objeto", Entry.id});
+	Event.values.push_back({"unidades", static_cast<double>(bGear ? 1 : Count)});
+	return true;
+}
+
 // ---------------------------------------------------------------- Suministros
 
 bool AForgeCharacter::UiUseSupply(const std::string& Id)
@@ -266,9 +306,9 @@ bool AForgeCharacter::UiUseSupply(const std::string& Id)
 	{
 		return false;
 	}
-	if (Def->kind == forge::SupplyKind::Potion)
+	if (Def->kind == forge::SupplyKind::Recovery)
 	{
-		QuickItemPressed();
+		UseRecovery(Id);
 		return true;
 	}
 	forge::Belongings Own = GetBelongings();
@@ -286,24 +326,31 @@ bool AForgeCharacter::UiUseSupply(const std::string& Id)
 
 void AForgeCharacter::QuickItemPressed()
 {
+	UseRecovery(forge::kMinorPotion);
+}
+
+void AForgeCharacter::UseRecovery(const std::string& Id)
+{
 	const FVector At = GetActorLocation() + FVector(0.f, 0.f, 120.f);
-	if (IsDead() || HandsBusy())
+	const forge::RecoveryDef* Def = forge::findRecovery(Id, RecoverySettings);
+	if (!Def || IsDead() || HandsBusy())
 	{
 		return;
 	}
-	if (GetPotionCount() <= 0)
+	const FString Name = Utf8(Def->shortName);
+	if (GetSupplyCount(Id) <= 0)
 	{
-		ShowFloatingText(At, TEXT("No llevas pociones: las vende el comerciante"), DeniedColor, 1.2f);
+		ShowFloatingText(At, FString::Printf(TEXT("%s: no te queda, lo vende el comerciante"), *Name), DeniedColor, 1.2f);
 		return;
 	}
-	if (PotionCooldownLeft > 0.f)
+	if (!Recovery.ready(Def->kind))
 	{
-		ShowFloatingText(At, FString::Printf(TEXT("Pocion: %.0f s"), FMath::CeilToFloat(PotionCooldownLeft)), DeniedColor, 1.1f);
+		ShowFloatingText(At, FString::Printf(TEXT("%s: %.0f s"), *Name, FMath::CeilToDouble(Recovery.cooldown(Def->kind))), DeniedColor, 1.1f);
 		return;
 	}
-	if (Health >= GetMaxHealth())
+	if (!forge::wouldRecover(*Def, Health / GetMaxHealth(), StaminaModel.fraction()))
 	{
-		ShowFloatingText(At, TEXT("Vida completa"), DeniedColor, 1.1f);
+		ShowFloatingText(At, Def->health > 0.0 ? TEXT("Vida completa") : TEXT("Estamina completa"), DeniedColor, 1.1f);
 		return;
 	}
 	InterruptGather();
@@ -313,7 +360,8 @@ void AForgeCharacter::QuickItemPressed()
 	}
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;
-	DrinkLeft = FMath::Max(0.05f, static_cast<float>(PotionSettings.drinkSeconds));
+	UsingItem = Id;
+	DrinkLeft = FMath::Max(0.05f, static_cast<float>(Def->useSeconds));
 	UpdateSpeed();
 }
 
@@ -324,7 +372,15 @@ bool AForgeCharacter::CanDrinkNow() const
 
 float AForgeCharacter::GetDrinkFraction() const
 {
-	return DrinkLeft > 0.f ? FMath::Clamp(1.f - DrinkLeft / FMath::Max(0.05f, static_cast<float>(PotionSettings.drinkSeconds)), 0.f, 1.f) : 0.f;
+	const forge::RecoveryDef* Def = DrinkLeft > 0.f ? forge::findRecovery(UsingItem, RecoverySettings) : nullptr;
+	// Nunca 0 mientras toma algo: 0 es «no está tomando nada».
+	return Def ? FMath::Clamp(1.f - DrinkLeft / FMath::Max(0.05f, static_cast<float>(Def->useSeconds)), 0.001f, 1.f) : 0.f;
+}
+
+FString AForgeCharacter::GetDrinkName() const
+{
+	const forge::RecoveryDef* Def = forge::findRecovery(UsingItem, RecoverySettings);
+	return Def ? Utf8(Def->shortName) : FString();
 }
 
 void AForgeCharacter::InterruptHands()
@@ -332,8 +388,8 @@ void AForgeCharacter::InterruptHands()
 	const FVector At = GetActorLocation() + FVector(0.f, 0.f, 150.f);
 	if (DrinkLeft > 0.f)
 	{
-		DrinkLeft = 0.f;  // No se gasta la poción
-		ShowFloatingText(At, TEXT("Pocion interrumpida"), DeniedColor, 1.2f);
+		DrinkLeft = 0.f;  // No se gasta
+		ShowFloatingText(At, FString::Printf(TEXT("%s: interrumpido"), *GetDrinkName()), DeniedColor, 1.2f);
 	}
 	if (SwapLeft > 0.f)
 	{
@@ -513,14 +569,26 @@ void AForgeCharacter::UpdateTrade(float DeltaSeconds)
 	{
 		SetMenuTab(EForgeMenuTab::None);
 	}
-	PotionCooldownLeft = FMath::Max(0.f, PotionCooldownLeft - DeltaSeconds);
+	auto Recover = [this](const forge::RecoveryGain& Gain)
+	{
+		Health = FMath::Min(GetMaxHealth(), Health + GetMaxHealth() * Gain.health);
+		if (Gain.stamina > 0.0)
+		{
+			StaminaModel.restore(GetMaxStamina() * Gain.stamina);
+		}
+	};
+	const forge::RecoveryGain Gradual = Recovery.tick(DeltaSeconds);
+	if (!IsDead())
+	{
+		Recover(Gradual);
+	}
 	if (DrinkLeft <= 0.f)
 	{
 		return;
 	}
 	if (!CanDrinkNow())
 	{
-		DrinkLeft = 0.f;  // Esquivar, bloquear, escalar… deja la poción sin gastar
+		DrinkLeft = 0.f;  // Esquivar, bloquear, escalar… lo deja sin gastar
 		return;
 	}
 	DrinkLeft -= DeltaSeconds;
@@ -529,16 +597,30 @@ void AForgeCharacter::UpdateTrade(float DeltaSeconds)
 		return;
 	}
 	DrinkLeft = 0.f;
+	const forge::RecoveryDef* Def = forge::findRecovery(UsingItem, RecoverySettings);
 	forge::Belongings Own = GetBelongings();
-	if (!forge::spendSupply(Own, forge::kMinorPotion))
+	if (!Def || !forge::spendSupply(Own, UsingItem))
 	{
 		return;
 	}
 	const double Before = Health;
-	Health = FMath::Min(GetMaxHealth(), Health + GetMaxHealth() * PotionSettings.healShare);
-	PotionCooldownLeft = static_cast<float>(PotionSettings.cooldownSeconds);
-	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("+%.0f vida"), Health - Before), HealColor, 1.8f);
-	forge::MetricEvent& Event = Metrics.add(SessionTime(), "pocion");
+	Recover(Recovery.consume(*Def));
+	FString Text = FString::Printf(TEXT("+%.0f vida"), Health - Before);
+	if (Def->overSeconds > 0.0)
+	{
+		Text = Def->health > 0.0 ? FString::Printf(TEXT("+%.0f vida en %.0f s"), GetMaxHealth() * Def->health, Def->overSeconds) : FString();
+		if (Def->stamina > 0.0)
+		{
+			Text += FString::Printf(TEXT("%s+%.0f estamina en %.0f s"), Text.IsEmpty() ? TEXT("") : TEXT("  "), GetMaxStamina() * Def->stamina, Def->overSeconds);
+		}
+	}
+	else if (Def->stamina > 0.0)
+	{
+		Text += FString::Printf(TEXT("  +%.0f estamina"), GetMaxStamina() * Def->stamina);
+	}
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), Text, HealColor, 1.8f);
+	forge::MetricEvent& Event = Metrics.add(SessionTime(), Def->kind == forge::RecoveryKind::Potion ? "pocion" : "alimento");
+	Event.tags.push_back({"objeto", Def->id});
 	Event.values.push_back({"curado", Health - Before});
 	Event.values.push_back({"en_combate", SinceCombat < AttributeSettings.outOfCombatDelay ? 1.0 : 0.0});
 }
@@ -635,7 +717,7 @@ void AForgeCharacter::ForgeComprar(const FString& Id, int32 Cantidad)
 			return;
 		}
 	}
-	ShowMenuMessage(TEXT("ForgeComprar pocion 2 | carbon 5 | lingote 1 | pico | hacha | corte | vegetal | aleacion"));
+	ShowMenuMessage(TEXT("ForgeComprar pocion 2 | pan 3 | cecina 3 | carbon 5 | lingote 1 | pico | hacha | corte | vegetal | aleacion"));
 }
 
 void AForgeCharacter::ForgeVender(const FString& Id, int32 Cantidad)
@@ -683,6 +765,53 @@ void AForgeCharacter::ForgeConjunto(int32 Numero, const FString& Accion)
 void AForgeCharacter::ForgePocion()
 {
 	QuickItemPressed();
+}
+
+void AForgeCharacter::ForgeAcceso(int32 Ranura, const FString& Objeto)
+{
+	const FString Wanted = Objeto.TrimStartAndEnd();
+	if (Wanted.IsEmpty())
+	{
+		UiClearSlot(Ranura - 1);
+		return;
+	}
+	for (const forge::RecoveryDef& Def : RecoverySettings.items)
+	{
+		if (Utf8(Def.id).Contains(Wanted))
+		{
+			UiAssignItem(Def.id, Ranura - 1);
+			return;
+		}
+	}
+	ShowMenuMessage(TEXT("ForgeAcceso 5 pocion | 6 pan | 7 cecina"));
+}
+
+void AForgeCharacter::ForgeQuitar(const FString& Ranura)
+{
+	for (std::size_t s = 0; s < forge::kGearSlotCount; ++s)
+	{
+		const forge::GearSlot Slot = static_cast<forge::GearSlot>(s);
+		if (Ranura.TrimStartAndEnd().Equals(UTF8_TO_TCHAR(forge::gearSlotKey(Slot)), ESearchCase::IgnoreCase))
+		{
+			UiUnequip(Slot);
+			return;
+		}
+	}
+	ShowMenuMessage(TEXT("ForgeQuitar guanteletes | hoja | empunadura | cabeza | torso | piernas"));
+}
+
+void AForgeCharacter::ForgeTirar(const FString& Id, int32 Cantidad)
+{
+	const FString Wanted = Id.TrimStartAndEnd();
+	for (const forge::InventoryEntry& Entry : forge::inventoryEntries(GetBelongings(), InventorySettings))
+	{
+		if (!Wanted.IsEmpty() && Utf8(Entry.id).Contains(Wanted))
+		{
+			UiDiscard(Entry, FMath::Clamp(Cantidad, 1, Entry.count));
+			return;
+		}
+	}
+	ShowMenuMessage(TEXT("No llevas eso"));
 }
 
 void AForgeCharacter::ForgeBotin(const FString& Pieza, int32 Elite)

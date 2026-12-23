@@ -26,6 +26,9 @@ public:
 
     FORGECORE_API void tick(double dt, bool blocking = false);
 
+    // Recuperación de un alimento. Llenarla así también saca del agotamiento, pero no cuenta como ciclo para la XP.
+    FORGECORE_API void restore(double amount);
+
     FORGECORE_API void setLimits(double max, double regenPerSecond);
 
     double current() const { return current_; }
