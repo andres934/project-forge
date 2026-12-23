@@ -13,7 +13,7 @@ ROOTS = ["/Game/Fab", "/Game/Megascans", "/Game/Megaplant_Library", "/Game/Megap
 
 # Mallas estáticas por papel en el mapa. Las listas permiten variar (se elige una al azar con semilla fija).
 MESHES = {
-    # Las casas se montan con el pack Modular Medieval House (zone_buildings.py), no con una malla entera.
+    # Los edificios del pueblo tienen geometría propia (zone_buildings.py).
     "pine": [           # Pino T1 del bosquecillo (Norway Spruce de Megaplants, malla esquelética)
         "Tree_Norway_Spruce_01_A", "Tree_Norway_Spruce_01_B", "Tree_Norway_Spruce_01_C", "Tree_Norway_Spruce_01_D",
     ],

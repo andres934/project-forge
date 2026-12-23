@@ -16,7 +16,7 @@ import unreal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import place_villagers  # noqa: E402  Los cinco vecinos del pueblo
 import zone_assets  # noqa: E402  Modelos de terceros opcionales (hito 6+, provisional)
-import zone_buildings  # noqa: E402  Casas con el pack Modular Medieval House
+import zone_buildings  # noqa: E402  Edificios del pueblo, con geometría propia
 
 MAP_PATH = "/Game/Maps/ZonaPruebas"
 PREFIX = "Zona_"
@@ -598,40 +598,14 @@ def counter(counter_id, x, y):
 
 # ---- Pueblo (0, 0) ----
 label("Pueblo", 0, 0, 9)
-if zone_buildings.available():
-    # Un tipo de edificio distinto para cada uno, pequeños y con el frente hacia la plaza (PROVISIONAL).
-    HOUSES = [("cabana_yeso", -18, 18, 0), ("casa_entramado", 18, 18, 0),
-              ("casa_piedra", -18, -18, 180), ("casita_huerto", 18, -18, 180)]
-    for i, (kind, hx, hy, yaw) in enumerate(HOUSES):
-        zone_buildings.build(actors, PREFIX, kind, f"Casa_{i + 1}", hx, hy, yaw)
-    zone_buildings.build(actors, PREFIX, "forja", "Forja", -10, 7, 0)
-    shape("cube", "Forja_Yunque", -9, 3.2, (1, 0.5, 0.8))
-    shape("cube", "Forja_Horno", -11.6, 7.0, (1.3, 1.1, 1.1))
-    station("horno", -11.6, 7.0, 105, (0, 0, 112), (80, 100, 12))
-    station("yunque", -9, 3.2, 72)
-    zone_buildings.build(actors, PREFIX, "carpinteria", "Carpinteria", 10, 7, 0)
-    station("banco", 10, 7.3, 85)
-    zone_buildings.build(actors, PREFIX, "comerciante", "Comerciante", 0, -10, 180)
-    zone_buildings.build(actors, PREFIX, "almacen", "Almacen", 5, -5, 180)
-    counter("comerciante", 0, -9.2)
-    counter("almacen", 4.1, -4.2)
-else:
-    for i, (hx, hy) in enumerate([(-18, 18), (18, 18), (-18, -18), (18, -18)]):
-        shape("cube", f"Casa_{i + 1}", hx, hy, (8, 6, 5))
-        shape("cone", f"Tejado_{i + 1}", hx, hy, (9, 7, 2.5), base_z=5)
-    shape("cube", "Forja", -10, 6, (5, 4, 3))
-    shape("cylinder", "Forja_Chimenea", -11.5, 7.2, (1, 1, 3), base_z=3)
-    shape("cube", "Forja_Yunque", -6.5, 4, (1, 0.5, 0.8))
-    shape("cube", "Forja_Horno", -10, 3.3, (1.3, 1.1, 1.1))
-    shape("cube", "Banco_Carpintero", 10, 6, (3, 1.5, 1))
-    station("horno", -10, 3.3, 105, (0, 0, 112), (80, 100, 12))
-    station("yunque", -6.5, 4, 72)
-    station("banco", 10, 6, 122)
-    shape("cube", "Comerciante", 0, -10, (4, 2, 2.5))
-    shape("cube", "Almacen", 4, -4, (1, 0.7, 0.7))
-    counter("comerciante", 0, -9.2)
-    counter("almacen", 4, -4)
-place_villagers.place(actors, gray=not zone_buildings.available())
+# Edificios con geometría propia, pequeños y con el frente hacia la plaza (medidas PROVISIONALES).
+zone_buildings.build_village(actors, PREFIX)
+station("horno", -11.6, 7.0, 105, (0, 0, 112), (80, 100, 12))
+station("yunque", -9, 3.2, 72)
+station("banco", 10, 7.3, 85)
+counter("comerciante", 0, -9.2)
+counter("almacen", 4.1, -4.2)
+place_villagers.place(actors)
 label("Forja", -10, 6, 7)
 label("Carpinteria", 10, 6, 5)
 label("Comerciante", 0, -10, 5)

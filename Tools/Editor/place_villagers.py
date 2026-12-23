@@ -19,11 +19,9 @@ VILLAGERS = [
     ("carpintero", 10, 8.15, -90),    # Al otro lado del banco
     ("vigia", 14, 2.4, 180),          # Junto al camino del este, el de la grieta
 ]
-# Lo que cambia en la zona gris, sin el pack de casas.
-GRAY = {"herrero": (-6.5, 6.5, -45), "comerciante": (2.6, -9.4, 90), "carpintero": (10, 7.4, -90)}
 
 
-def place(actors, gray=False):
+def place(actors):
     smith_class = unreal.load_class(None, "/Script/ProjectForge.ForgeSmith")
     villager_class = unreal.load_class(None, "/Script/ProjectForge.ForgeVillager")
     if not smith_class or not villager_class:
@@ -33,8 +31,6 @@ def place(actors, gray=False):
         if isinstance(actor, unreal.ForgeVillager) or actor.get_actor_label() in OLD_BODIES:
             actors.destroy_actor(actor)
     for villager_id, x, y, yaw in VILLAGERS:
-        if gray:
-            x, y, yaw = GRAY.get(villager_id, (x, y, yaw))
         actor = actors.spawn_actor_from_class(smith_class if villager_id == "herrero" else villager_class,
                                               unreal.Vector(x * M, y * M, 0), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
         if not actor:
