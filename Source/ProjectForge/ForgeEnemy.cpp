@@ -520,6 +520,18 @@ void AForgeEnemy::Steer(const forge::EnemyCommand& Command, const AForgeCharacte
 	case forge::EnemyMove::Charge:
 		Want = ChargeDir;
 		Speed = ChargeSpeed;
+		if (bChargeHit && Hero && LongBody.active())
+		{
+			// Ya ha chocado: se frena en el morro en vez de seguir hasta meter la cabeza en el jugador. Si se ha apartado, pasa.
+			const float Scale = bElite ? EliteScale : 1.f;
+			const FVector To = Hero->GetActorLocation() - Me;
+			const float Ahead = static_cast<float>(To | ChargeDir), Side = static_cast<float>(FMath::Abs(To | FVector(-ChargeDir.Y, ChargeDir.X, 0.f)));
+			if (Ahead > 0.f && Ahead < static_cast<float>(LongBody.nose) * Scale + ChargeStopGap && Side < static_cast<float>(LongBody.half) * Scale + ChargeStopGap)
+			{
+				Want = FVector::ZeroVector;
+				Move->Velocity = FVector(0.f, 0.f, Move->Velocity.Z);
+			}
+		}
 		break;
 	case forge::EnemyMove::Hold:
 		// Durante el aviso da un paso hacia el jugador si se ha alejado, hasta que fija la dirección del golpe.
@@ -1524,7 +1536,7 @@ void AForgeEnemy::ApplyBodyShape()
 		CreatureRoot->RegisterComponent();
 	}
 
-	forge::CreatureKind Creature;
+	forge::CreatureKind Creature = forge::CreatureKind::Wolf;
 	const FString Wanted = CreatureModel.TrimStartAndEnd();
 	if (CreatureRoot && !Wanted.IsEmpty() && forge::parseCreatureKind(TCHAR_TO_UTF8(*Wanted), Creature) && CreatureVisual.Build(CreatureRoot, Creature, OutfitColors))
 	{

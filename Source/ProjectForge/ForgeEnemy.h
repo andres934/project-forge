@@ -241,6 +241,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString CreatureModel;
 	// cm que el puño entra en el cuerpo de un animal: cuánto más cerca de su morro se planta el jugador
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float LongBodyContact = 6.f;
+	// Embestida de un animal que ya ha chocado: cm que quedan entre su morro y el centro del jugador al frenarse
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float ChargeStopGap = 40.f;
 
 protected:
 	virtual void BuildBrain();

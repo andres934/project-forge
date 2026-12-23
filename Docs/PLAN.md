@@ -86,9 +86,12 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
   que contra un lobo te inclinas poco y contra una larva, del todo. A los animales largos se les golpea en la cabeza desde
   fuera de su cuerpo (`LongBody`): te plantas más lejos por el morro que por el costado, das un paso atrás si te lo han
   metido encima y su zona de golpe va de la grupa al morro.
+  El jabalí que te alcanza al embestir se frena en el morro (`ChargeStopGap`) en vez de acabar con la cabeza dentro de ti; si
+  te apartas, pasa de largo. Comprobado en el juego el 23 dic.
 - **Pies en el suelo** (Paola, 23 dic): la inclinación del pie iba con el signo al revés en `forge_pose.py` y en todas las
   animaciones propias se levantaba la punta en vez del talón. Corregido ahí: hay que volver a generar las animaciones con
   `create_fist_anims.py`. El cuerpo baja además los 2 cm que Unreal deja entre la cápsula y el suelo.
+  Un pie a menos de 2,5 cm del suelo ya lo pisa (`SOLE_SNAP`). Pendiente: en cuestas la suela queda horizontal.
 - **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
   lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
   se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los
