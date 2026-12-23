@@ -10,7 +10,7 @@ Qué cambia, y con qué cifras se ajusta (todas en ESTILO):
 - Árboles: instancias de sus materiales, con menos relieve y un verde de la misma paleta.
 - Luz: sol más bajo y cálido, relleno azulado del cielo y bruma que separa los planos.
 - Imagen: filtro de pincel (Kuwahara) muy suave de cerca y más marcado a lo lejos.
-Las casas solo reciben la luz y el filtro: sus materiales de terceros llevan las texturas fijas.
+- Casas: yeso, piedra y madera con el mismo material que la roca; tejados con un rojo menos vivo.
 
 Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_painterly_zone.py"
@@ -32,21 +32,31 @@ ESTILO = {
     "relieve": 0.45,       # 1 = relieve original de la roca, 0 = liso
     "paleta": 0.8,         # 1 = solo la paleta, 0 = el color original de la textura
     "pincelada": 0.22,     # Cuánto se notan las pinceladas en el color
-    "trazo_cerca": 1.0,    # Filtro de pincel, radio en píxeles a 5 m o menos
-    "trazo_lejos": 3.0,    # Lo mismo a partir de 60 m
+    "trazo_cerca": 0.0,    # Filtro de pincel, radio en píxeles a 5 m o menos
+    "trazo_lejos": 1.2,    # Lo mismo a partir de 60 m. Con 3, los acantilados salían en bloquecitos y las copas borrosas
     "sol": 3.4,            # Lux (el mapa aprobado usa 3)
-    "cielo": 1.5,
+    "cielo": 1.35,
 }
 # Paletas: sombra, medio y luz (lineales). Pocas y emparentadas: es lo que da unidad a la imagen.
-CLIFF = ((0.070, 0.055, 0.068), (0.205, 0.150, 0.120), (0.400, 0.310, 0.225))
-STONE = ((0.075, 0.080, 0.100), (0.215, 0.210, 0.200), (0.430, 0.400, 0.335))
-SLAB = ((0.085, 0.070, 0.060), (0.210, 0.175, 0.135), (0.360, 0.310, 0.235))
+CLIFF = ((0.062, 0.050, 0.058), (0.180, 0.130, 0.098), (0.340, 0.255, 0.175))       # Cantera: ocre tostado
+COAST = ((0.058, 0.060, 0.074), (0.155, 0.142, 0.128), (0.300, 0.265, 0.210))       # Costa: gris cálido
+STONE = ((0.064, 0.068, 0.084), (0.170, 0.165, 0.155), (0.310, 0.290, 0.245))
+SLAB = ((0.075, 0.058, 0.043), (0.150, 0.115, 0.082), (0.240, 0.190, 0.135))        # Losas: casi el tono de la tierra
+PLASTER = ((0.190, 0.155, 0.120), (0.360, 0.305, 0.235), (0.500, 0.435, 0.340))
+WOOD = ((0.045, 0.030, 0.024), (0.120, 0.078, 0.050), (0.215, 0.150, 0.098))
 GRASS = ((0.050, 0.092, 0.034), (0.098, 0.160, 0.047), (0.180, 0.225, 0.072))
 EARTH = ((0.105, 0.070, 0.048), (0.185, 0.128, 0.082), (0.275, 0.205, 0.132))
 ROCKS = {  # Trozo del nombre de la malla: paleta
-    "vefkehbva": CLIFF, "veqnci0db": CLIFF, "uchoab3fa": CLIFF, "uchwaffda": CLIFF,
+    "vefkehbva": COAST, "veqnci0db": COAST, "uchoab3fa": CLIFF, "uchwaffda": CLIFF,
     "wfcpbds": STONE, "tbiwO": STONE, "pkjsG": STONE, "vixtbbtdw": STONE, "vbhsfesga": SLAB,
 }
+# Casas: sus materiales llevan las texturas fijas, así que se pintan con el de la roca y esas mismas texturas.
+HOUSES = {  # Material: (textura sin sufijo, paleta)
+    "M_Wall_Plaster": ("T_Plaster", PLASTER), "M_Wall_Stone": ("T_StoneWall", STONE), "MI_Stone_Trim": ("T_Stone", STONE),
+    "M_Wood": ("T_Wood", WOOD), "M_Wood_Trim": ("T_Wood_Trim", WOOD), "MI_Wood_Trim": ("T_Wood_Trim", WOOD),
+    "M_Wall_Frame": ("T_Wood_Frame", WOOD),
+}
+HOUSE_TEXTURES = "/Game/Medieval/Textures/Building_Textures"
 # Claros de tierra (x, y, radio en m) y caminos (x0, y0, x1, y1, medio ancho), los mismos que en create_test_zone.py.
 EARTH_SPOTS = [(0, 0, 49), (40, 88, 8.6), (45, 0, 12.6), (-102, -8, 7.6)]
 EARTH_PATHS = [(8, 12, 35, 78, 1.5)]
@@ -218,6 +228,7 @@ def grass_material():
                 shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     where, uv = b.position(), b.node(unreal.MaterialExpressionTextureCoordinate)
     color = b.custom(FLOAT3, ground_code() + """
+color = lerp(hierba, suelo, tierra * 0.25);  // Una mata sobre la tierra sigue siendo verde
 float alto = saturate(1.0 - UV.y);
 float tono = 0.92 + 0.22 * k.h2(floor(p * 2.0)).x;
 return lerp(color * 0.94, color * float3(1.62, 1.48, 1.22) * tono, alto * alto);""", P=where, UV=uv)
@@ -259,11 +270,15 @@ float3 a = abs(N), q = P / 100.0;
 float2 s = a.z > max(a.x, a.y) ? q.xy : (a.x > a.y ? q.yz : q.xz);
 s = float2(dot(s, float2(0.94, 0.34)), dot(s, float2(-0.34, 0.94)));
 float trazo = k.mancha(s * float2(0.30, 0.95)) * 0.6 + k.mancha(s * float2(1.1, 3.2) + 13.0) * 0.4;
-float t = 0.46 + (propio - 1.0) * 0.55 + (trazo - 0.5) * Pincelada * 2.4 + N.z * 0.16;
+float t = 0.46 + (propio - 1.0) * 0.55 + (trazo - 0.5) * Pincelada * 2.4 + N.z * 0.10;
+// Vetas horizontales anchas y cambio lento de tono: dos paredes con la misma roca no salen iguales.
+float lento = k.n(q.xy * 0.030 + q.z * 0.020);
+t += ((k.n(float2(q.z * 0.42 + lento * 3.0, lento * 5.0)) - 0.5) * 0.30 + (lento - 0.5) * 0.24) * Variedad;
 float3 pintado = k.tonos(t, C0.rgb, C1.rgb, C2.rgb);
+pintado *= lerp(1.0, lerp(float3(0.88, 0.97, 1.10), float3(1.12, 1.01, 0.86), k.n(q.xy * 0.022 + 40.0)), Variedad);
 return lerp(Suave.rgb, pintado, Paleta);""", P=b.position(), N=b.node(unreal.MaterialExpressionVertexNormalWS),
                      Suave=(soft, "RGB"), Media=(average, "RGB"), Pincelada=b.scalar("Pincelada", ESTILO["pincelada"]),
-                     Paleta=b.scalar("Paleta", ESTILO["paleta"]), **tones)
+                     Paleta=b.scalar("Paleta", ESTILO["paleta"]), Variedad=b.scalar("Variedad", 1.0), **tones)
     b.out(color, MP.MP_BASE_COLOR)
     b.out(b.custom(FLOAT3, "return normalize(float3(B.xy * F, max(B.z, 0.2)));", B=(bump, "RGB"),
                    F=b.scalar("FuerzaRelieve", ESTILO["relieve"])), MP.MP_NORMAL)
@@ -334,20 +349,43 @@ rock_parent = None
 rock_done, tree_done = {}, {}
 
 
-def rock_instance(material, palette):
+def rock_instance(material, palette, textures=None, **scalars):
+    """textures: (color, relieve) si el material original no las expone como parámetros."""
     global rock_parent
     key = material.get_path_name()
     if key not in rock_done:
-        color, bump = texture_of(material, "BaseColorTexture"), texture_of(material, "NormalTexture")
+        color, bump = textures or (texture_of(material, "BaseColorTexture"), texture_of(material, "NormalTexture"))
         rock_parent = rock_parent or rock_material(color, bump)
         made = instance_of(rock_parent, "MI_Pictorica_" + material.get_name())
         mel.set_material_instance_texture_parameter_value(made, "Color", color)
         mel.set_material_instance_texture_parameter_value(made, "Relieve", bump)
         for name, tone in zip(("Sombra", "Medio", "Luz"), palette):
             mel.set_material_instance_vector_parameter_value(made, name, unreal.LinearColor(*tone, 1.0))
+        for name, value in scalars.items():
+            mel.set_material_instance_scalar_parameter_value(made, name, value)
         assets.save_loaded_asset(made)
         rock_done[key] = made
     return rock_done[key]
+
+
+def house_material(material):
+    """Versión pintada de un material de las casas, o None si no se toca (ventanas, metal, suelos)."""
+    name = material.get_name() if material else ""
+    if name == "MI_Roof":
+        if name not in tree_done:
+            made = instance_of(material, "MI_Pictorica_Roof")
+            mel.set_material_instance_vector_parameter_value(made, "Color", unreal.LinearColor(0.60, 0.42, 0.36, 1.0))
+            assets.save_loaded_asset(made)
+            tree_done[name] = made
+        return tree_done[name]
+    if name not in HOUSES:
+        return None
+    prefix, palette = HOUSES[name]
+    textures = [unreal.load_asset(f"{HOUSE_TEXTURES}/{prefix}{suffix}") for suffix in ("_BS", "_N")]
+    if not all(textures) or any(t.get_editor_property("virtual_texture_streaming") for t in textures):
+        unreal.log_warning(f"[Estilo] {name}: sus texturas faltan o son virtuales; se queda como está")
+        return None
+    return rock_instance(material, palette, textures, Suavizado=1.5, Variedad=0.0, Pincelada=0.12)
 
 
 # Verdes emparentados con los del césped; en estos materiales 0,5 es «sin tinte».
@@ -462,8 +500,9 @@ def plant_grass(old_spots):
 
 # ---- Aplicarlo al mapa ----
 ground = ground_material()
-old_grass, count = [], {"rocas": 0, "arboles": 0, "suelos": 0}
-GROUND_ACTORS = ("Suelo", "Zona_Suelo_Exterior", "Zona_Suelo_Pueblo", "Zona_Campamento_Saqueadores", "Zona_Arena", "Zona_Cantera_Suelo")
+old_grass, count = [], {"rocas": 0, "arboles": 0, "suelos": 0, "casas": 0}
+GROUND_ACTORS = ("Suelo", "Zona_Suelo_Exterior")
+FLAT_DISCS = ("Zona_Suelo_Pueblo", "Zona_Campamento_Saqueadores", "Zona_Arena", "Zona_Cantera_Suelo")
 for actor in actors.get_all_level_actors():
     label = actor.get_actor_label()
     for component in actor.get_components_by_class(unreal.MeshComponent):
@@ -471,7 +510,11 @@ for actor in actors.get_all_level_actors():
             mesh = component.get_editor_property("static_mesh")
             name = mesh.get_name() if mesh else ""
             palette = next((p for key, p in ROCKS.items() if key in name), None)
-            if label in GROUND_ACTORS:
+            if label in FLAT_DISCS:
+                # La tierra ya la pinta el suelo general: sin la plataforma desaparece la línea de su canto.
+                component.set_visibility(False)
+                component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            elif label in GROUND_ACTORS:
                 component.set_material(0, ground)
                 count["suelos"] += 1
             elif palette:
@@ -485,6 +528,12 @@ for actor in actors.get_all_level_actors():
                         old_grass.append((place.x / M, place.y / M))
                 component.set_visibility(False)
                 component.set_hidden_in_game(True)
+            else:
+                for slot, material in enumerate(component.get_materials()):
+                    painted = house_material(material)
+                    if painted:
+                        component.set_material(slot, painted)
+                        count["casas"] += 1
         elif isinstance(component, unreal.SkeletalMeshComponent):
             mesh = component.get_skeletal_mesh_asset()
             if mesh and mesh.get_name().startswith("Tree_"):
@@ -501,14 +550,36 @@ for actor in actors.get_all_level_actors():
         for key, value in (("intensity", ESTILO["sol"]), ("light_color", unreal.Color(r=255, g=232, b=200, a=255)), ("light_source_angle", 1.5)):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.SkyLight):
-        for key, value in (("intensity", ESTILO["cielo"]), ("light_color", unreal.Color(r=214, g=228, b=255, a=255)),
+        for key, value in (("intensity", ESTILO["cielo"]), ("light_color", unreal.Color(r=232, g=239, b=255, a=255)),
                            ("lower_hemisphere_is_black", False), ("lower_hemisphere_color", unreal.LinearColor(0.10, 0.12, 0.07, 1))):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.ExponentialHeightFog):
         fog = actor.get_component_by_class(unreal.ExponentialHeightFogComponent)
-        for key, value in (("fog_density", 0.016), ("start_distance", 3500.0), ("fog_max_opacity", 0.8),
+        for key, value in (("fog_density", 0.010), ("start_distance", 3500.0), ("fog_max_opacity", 0.8),
                            ("fog_inscattering_luminance", unreal.LinearColor(0.055, 0.085, 0.13, 1))):
             fog.set_editor_property(key, value)
+
+# Nubes bajas sobre los acantilados, con la misma bola que las aprobadas: las de siempre quedan casi encima de la cabeza
+# y el horizonte salía liso.
+CLOUD = unreal.load_asset("/Game/Local/Zona/SM_Nube")
+if CLOUD:
+    clouds = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeInstanceGroup"), unreal.Vector(0, 0, 0))
+    clouds.set_actor_label(PREFIX + "Nubes")
+    clouds.set_cast_shadows(False)
+    rng = random.Random(31)
+    ball = CLOUD.get_bounds().box_extent.x * 2 / M
+    for i in range(14):
+        angle = 2 * math.pi * i / 14 + rng.uniform(-0.15, 0.15)
+        reach, length = rng.uniform(650, 950), rng.uniform(120, 210)
+        height = reach * rng.uniform(0.28, 0.44)
+        for part in range(9):
+            along = rng.uniform(-0.5, 0.5)
+            puff = length * (0.42 - 0.45 * abs(along)) * rng.uniform(0.8, 1.2)
+            x = math.cos(angle) * reach - math.sin(angle) * along * length
+            y = math.sin(angle) * reach + math.cos(angle) * along * length
+            size = puff / ball
+            clouds.add_mesh_instance(CLOUD, unreal.Transform(unreal.Vector(x * M, y * M, (height + puff * 0.18) * M), unreal.Rotator(0, 0, math.degrees(angle)),
+                                                             unreal.Vector(size, size * 1.2, size * 0.55)), False, True)
 
 volume = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
 volume.set_actor_label(PREFIX + "Imagen")
