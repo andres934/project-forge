@@ -62,8 +62,8 @@ en el PC de Paola queda como cambio local.
 
 Estilo visual «estilizado pictórico» (APROBADO por Paola el 23 dic, GDD V2): punto intermedio, ni foto ni anime. Lo pone
 `Tools/Editor/create_painterly_zone.py` sobre ZonaPruebas, después de `create_test_zone.py` y en lugar de
-`set_zone_light.py`. Cada PC genera sus materiales en `Content/Local`. PROVISIONAL (Claude): paletas, cifras de `ESTILO` y
-hierba en toda la zona.
+`set_zone_light.py`. Cada PC genera sus materiales en `Content/Local`. El mapa con el
+estilo está aprobado por Paola para main (23 dic). PROVISIONAL (Claude): paletas, cifras de `ESTILO` y hierba en toda la zona.
 
 ## Pendientes de la recolección (hito 9)
 
@@ -224,6 +224,7 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 
 ## Pendientes para el hito 15 (arte y animación)
 
+- Estilo pictórico: roca gris facetada muy de cerca, acantilados en sombra muy oscuros, piezas grises sin pintar (arco de la grieta, yunque, horno, herrero, comerciante), maniquí blanco del jugador y, sin probar, el sonido de las islas de césped del pueblo.
 - Animaciones de espada propias: hoy el combo usa las de puños y solo 2 de sus 4 golpes conectan (el tajo horizontal
   y la estocada mueven la mano izquierda, y la espada va en la derecha).
 - Bestia de la anomalía: malla, sonidos, música y partículas definitivos (hoy, formas básicas con animación por código).
