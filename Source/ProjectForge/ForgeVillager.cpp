@@ -182,6 +182,13 @@ forge::VillagerNews AForgeVillager::GatherNews(const AForgeCharacter& Hero, TArr
 
 void AForgeVillager::Talk(const AForgeCharacter& Hero)
 {
+	// Solo habla uno a la vez: dos frases juntas se taparían en pantalla.
+	for (TActorIterator<AForgeVillager> It(GetWorld()); It; ++It)
+	{
+		It->LineLeft = 0.f;
+		It->Line.Reset();
+		It->bLooksAtPoint = false;
+	}
 	TArray<FVector> Zones;
 	const forge::VillagerLine Said = forge::villagerLine(GetRole(), GatherNews(Hero, Zones), Talks++);
 	Line = Utf8(Said.text);
