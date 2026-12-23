@@ -81,7 +81,7 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Golpes a enemigos bajos** (Paola, 23 dic; `forge/LowReach.h`): contra larvas, lobos y jabalíes el cuerpo se agacha, se
   inclina y el puño baja hasta ellos; el hitbox va con el puño y no cambia de tamaño. Vale para el combo, el golpe cargado, el
   contraataque y la Ráfaga con su remate. La cadera avanza y nunca baja de 56 cm, y el puño llega tan lejos como en el golpe
-  normal. Pendiente: contra lobo y jabalí de frente, su cabeza se mete en tu cuerpo (la distancia se mide a su centro). Alturas, grados y tiempos: PROVISIONAL.
+  normal. Alturas, grados y tiempos: PROVISIONAL.
   Cada uno pide su postura (Paola, 23 dic, tras ver capturas): el brazo baja primero y el cuerpo solo pone lo que falte, así
   que contra un lobo te inclinas poco y contra una larva, del todo. A los animales largos se les golpea en la cabeza desde
   fuera de su cuerpo (`LongBody`): te plantas más lejos por el morro que por el costado, das un paso atrás si te lo han
