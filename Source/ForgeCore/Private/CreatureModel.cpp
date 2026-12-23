@@ -597,8 +597,10 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
 }
 
 double creatureStepPhase(CreatureKind kind, const CreatureState& s, int leg) {
-    // Las patas tocan el suelo al llegar delante del todo; los anillos de la larva, al bajar de cada ola.
-    return kind == CreatureKind::Larva ? larvaWave(s, leg) : legPhase(s, leg) - kPi / 2;
+    // La pata llega delante del todo en π/2 y aún está en alto: toca el suelo un poco después, al empezar a ir hacia atrás.
+    // Medido en el juego (lobo, jabalí y ciervo). Los anillos de la larva, al bajar de cada ola.
+    constexpr double kReachToGround = 0.9;
+    return kind == CreatureKind::Larva ? larvaWave(s, leg) : legPhase(s, leg) - kPi / 2 - kReachToGround;
 }
 
 RigPoint creatureToWorld(CreatureKind kind, const CreaturePose& pose, CreatureBone bone, const RigPoint& rest) {

@@ -95,14 +95,15 @@ TEST_CASE("Pasos: suenan cuando la pata llega abajo, no parado, ni muerto, ni al
         CreatureState next = s;
         next.gait = std::fmod(s.gait + 0.05, 2 * kPi);
         if (creatureFootfalls(CreatureKind::Wolf, s, next) & 1u) {
-            // La delantera izquierda está adelantada del todo.
-            CHECK(creaturePose(CreatureKind::Wolf, next)[static_cast<std::size_t>(CreatureBone::Upper0)].pitch > 27);
+            // La delantera izquierda sigue adelantada, pero ya baja: ni en lo más alto del paso ni debajo del cuerpo.
+            const double pitch = creaturePose(CreatureKind::Wolf, next)[static_cast<std::size_t>(CreatureBone::Upper0)].pitch;
+            CHECK(pitch > 14 && pitch < 19);
         }
         s = next;
     }
     CreatureState before = s, still = s, dead = s, switched = s;
-    before.gait = 1.4;
-    still.gait = dead.gait = 1.7;
+    before.gait = 2.3;
+    still.gait = dead.gait = 2.6;
     still.run = 0;
     dead.fall = 0.5;
     CHECK(creatureFootfalls(CreatureKind::Wolf, before, still) == 0 && creatureFootfalls(CreatureKind::Wolf, before, dead) == 0);

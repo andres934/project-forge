@@ -159,7 +159,7 @@ const std::vector<SoundCue>& soundCatalog() {
         {"enemigo_suelo", 2, 0.95, 0.05, 900, 5000, 2},
         {"aviso_imparable", 1, 0.65, 0.00, 900, 3500, 2},
         {"jefe_rugido", 2, 1.00, 0.03, 1800, 9000, 1},
-        {"jefe_paso", 3, 0.70, 0.06, 900, 5000, 6},
+        {"jefe_paso", 3, 0.70, 0.06, 900, 5000, 12},  // Al galope son unas 18 pisadas por segundo
         {"jefe_caida", 1, 1.00, 0.03, 1500, 8000, 1},
         {"jefe_furia", 2, 0.95, 0.03, 1500, 7000, 1},
         // Voces de los animales
