@@ -11,6 +11,7 @@ import os
 
 import unreal
 
+import craft_tools
 import village_plan as plan
 import village_props as props
 import zone_buildings as zb
@@ -23,7 +24,7 @@ TAG = "Vida_"
 SOUNDS = "/Game/Local/Combate/Sonidos"
 WAVS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Audio", "wav")
 # Rótulos flotantes que sustituyen los carteles. Los de fuera del pueblo se quedan.
-OLD_LABELS = ("Rotulo_Pueblo", "Rotulo_Forja", "Rotulo_Carpinteria", "Rotulo_Comerciante", "Rotulo_Almacen")
+OLD_LABELS = ("Rotulo_Pueblo", "Rotulo_Forja", "Rotulo_Carpinteria", "Rotulo_Comerciante", "Rotulo_Almacen", "Rotulo_Punto_seguro")
 WIND_REACH = 6000.0       # cm: más lejos, las telas dejan de moverse (y de costar)
 # Farolas con luz de verdad: corta, sin sombras y apagada de lejos. Las demás solo tienen el cristal encendido.
 LIT = {"Farol_1", "Farol_3", "Farol_4", "Farol_5", "Farol_6"}
@@ -228,12 +229,14 @@ def clear_grass(actors):
 
 
 def build_life(actors, prefix, only=None):
-    """only: etiquetas a rehacer (todas si no se dice). Las especiales son Plaza, Calles, Limites, Banderines, Humo, Animales, Sonidos y Suelo."""
+    """only: etiquetas a rehacer (todas si no se dice). Las especiales son Herramientas, Plaza, Calles, Limites, Banderines, Humo, Animales, Sonidos y Suelo."""
     problems = plan.check()
     if problems:
         raise RuntimeError("El plano no cabe: " + "; ".join(problems))
     paint, wind = zb.village_material(), wind_material()
     done = {}
+    if not only or "Herramientas" in only:
+        craft_tools.bake(zb, paint)
 
     def wants(label):
         return not only or label in only

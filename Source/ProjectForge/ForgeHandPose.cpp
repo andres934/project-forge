@@ -3,9 +3,11 @@
 #include "AnimationRuntime.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
 
-bool ForgeComputeHandGripPose(const USkeletalMesh* Mesh, FQuat& OutRotation, FVector& OutLocation)
+bool ForgeComputeHandGripPose(const USkeletalMesh* Mesh, FQuat& OutRotation, FVector& OutLocation, bool bLeft)
 {
 	OutRotation = FQuat::Identity;
 	OutLocation = FVector::ZeroVector;
@@ -14,10 +16,10 @@ bool ForgeComputeHandGripPose(const USkeletalMesh* Mesh, FQuat& OutRotation, FVe
 		return false;
 	}
 	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
-	const int32 HandIdx = Ref.FindBoneIndex(TEXT("hand_r"));
-	const int32 IndexIdx = Ref.FindBoneIndex(TEXT("index_01_r"));
-	const int32 PinkyIdx = Ref.FindBoneIndex(TEXT("pinky_01_r"));
-	const int32 MiddleIdx = Ref.FindBoneIndex(TEXT("middle_01_r"));
+	const int32 HandIdx = Ref.FindBoneIndex(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
+	const int32 IndexIdx = Ref.FindBoneIndex(bLeft ? TEXT("index_01_l") : TEXT("index_01_r"));
+	const int32 PinkyIdx = Ref.FindBoneIndex(bLeft ? TEXT("pinky_01_l") : TEXT("pinky_01_r"));
+	const int32 MiddleIdx = Ref.FindBoneIndex(bLeft ? TEXT("middle_01_l") : TEXT("middle_01_r"));
 	if (HandIdx == INDEX_NONE || IndexIdx == INDEX_NONE || PinkyIdx == INDEX_NONE || MiddleIdx == INDEX_NONE)
 	{
 		return false;
@@ -38,15 +40,50 @@ bool ForgeComputeHandGripPose(const USkeletalMesh* Mesh, FQuat& OutRotation, FVe
 	return true;
 }
 
+UStaticMesh* ForgeFindCraftToolMesh(EForgeCraftTool Tool)
+{
+	const TCHAR* Name = Tool == EForgeCraftTool::Hammer ? TEXT("SM_Util_Martillo") : Tool == EForgeCraftTool::Saw ? TEXT("SM_Util_Sierra")
+						: Tool == EForgeCraftTool::Tongs ? TEXT("SM_Util_Tenazas") : nullptr;
+	if (!Name)
+	{
+		return nullptr;
+	}
+	const FString Package = FString(TEXT("/Game/Local/Pueblo/")) + Name;
+	return FPackageName::DoesPackageExist(Package) ? LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
+}
+
+void ForgeResetToolParts(UStaticMeshComponent& Handle, UStaticMeshComponent& Head)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	for (UStaticMeshComponent* Part : {&Handle, &Head})
+	{
+		if (Part->GetStaticMesh() != Cube)
+		{
+			Part->SetStaticMesh(Cube);
+			Part->SetMaterial(0, Paint);
+		}
+	}
+}
+
 void ForgeShapeCraftTool(UStaticMeshComponent& Handle, UStaticMeshComponent& Head, EForgeCraftTool Tool)
 {
+	if (UStaticMesh* Own = ForgeFindCraftToolMesh(Tool))
+	{
+		Handle.EmptyOverrideMaterials();
+		Handle.SetStaticMesh(Own);
+		Handle.SetRelativeTransform(FTransform::Identity);
+		Head.SetStaticMesh(nullptr);
+		return;
+	}
+	ForgeResetToolParts(Handle, Head);
 	if (Tool == EForgeCraftTool::Saw)
 	{
-		// Sierra: mango corto en la mano y hoja larga hacia delante.
-		Handle.SetRelativeScale3D(FVector(0.13f, 0.06f, 0.03f));
-		Handle.SetRelativeLocation(FVector::ZeroVector);
-		Head.SetRelativeScale3D(FVector(0.11f, 0.58f, 0.006f));
-		Head.SetRelativeLocation(FVector(0.f, 32.f, 0.f));
+		// Sierra: mango corto dentro del puño y hoja larga hacia delante.
+		Handle.SetRelativeScale3D(FVector(0.13f, 0.035f, 0.03f));
+		Handle.SetRelativeLocation(FVector(10.3f, 0.f, -2.f));
+		Head.SetRelativeScale3D(FVector(0.11f, 0.56f, 0.006f));
+		Head.SetRelativeLocation(FVector(6.5f, 29.5f, -2.f));
 	}
 	else
 	{

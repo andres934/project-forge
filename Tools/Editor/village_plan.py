@@ -96,9 +96,9 @@ LIFE = [
     ("Poste_Oeste", "poste", -24.6, -2.1, 0, 0.2, 0.2, {"to": ["CANTERA", "PINAR", "COBRE"]}),
     ("Poste_Este", "poste", 24.6, 2.3, 0, 0.2, 0.2, {"to": ["GRIETA", "ENTRENAMIENTO", "DUELISTAS", "HIERRO"]}),
     ("Cartel_Forja", "cartel", -6.6, 6.0, 0, 0.2, 0.2, {"words": "FORJA"}),
-    ("Cartel_Carpinteria", "cartel", 6.6, 6.2, 180, 0.2, 0.2, {"words": "CARPINTERIA"}),
+    ("Cartel_Carpinteria", "cartel", 6.6, 6.2, 180, 0.2, 0.2, {"words": "CARPINTERÍA"}),
     ("Cartel_Comercio", "cartel", 2.9, -8.4, 0, 0.2, 0.2, {"words": "COMERCIO"}),
-    ("Cartel_Almacen", "cartel", 7.2, -4.6, 0, 0.2, 0.2, {"words": "ALMACEN"}),
+    ("Cartel_Almacen", "cartel", 7.2, -4.6, 0, 0.2, 0.2, {"words": "ALMACÉN"}),
 ]
 BUNTING = [[(-4.4, 15.05, 4.4, False), (-1.75, 8.6, 3.5, True), (2.3, 8.4, 3.5, True), (4.4, 15.05, 4.4, False)]]
 SLIM = {"farol", "poste", "cartel", "poste_puerta"}   # Postes: pueden ir a 0,2 m de la calle

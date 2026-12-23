@@ -29,25 +29,28 @@ LETTERS = {
     "S": ["4,5 3,6 1,6 0,5 0,4 1,3.2 3,2.8 4,2 4,1 3,0 1,0 0,1"], "T": ["2,0 2,6", "0,6 4,6"], "U": ["0,6 0,1 1,0 3,0 4,1 4,6"],
     "V": ["0,6 2,0 4,6"], "Z": ["0,6 4,6 0,0 4,0"], " ": [],
 }
+for _plain, _accented, _middle in (("A", "Á", 2.0), ("E", "É", 2.0), ("I", "Í", 2.0), ("O", "Ó", 2.0), ("U", "Ú", 2.0)):
+    LETTERS[_accented] = LETTERS[_plain] + [f"{_middle - 0.1},7.1 {_middle + 0.9},8.1"]
+NARROW = "IÍ"
 
 
 def text_width(words, high):
     k = high / 6
-    return sum((1.6 if c == "I" else 2.6 if c == " " else 5.6) * k for c in words) - 1.6 * k
+    return sum((1.6 if c in NARROW else 2.6 if c == " " else 5.6) * k for c in words) - 1.6 * k
 
 
 def text(side, u, z, high, words, color, base=0.0, deep=0.012, bold=0.16):
     """Rótulo centrado en u, con la base de las letras en z. En Side la u crece hacia la izquierda de quien mira."""
     k, x = high / 6, -text_width(words, high) / 2
     for letter in words:
-        shift = -2.0 if letter == "I" else 0.0
+        shift = -2.0 if letter in NARROW else 0.0
         for stroke in LETTERS[letter]:
             pts = [tuple(map(float, p.split(","))) for p in stroke.split()]
             for (a, b), (c, d) in zip(pts, pts[1:]):
                 n = math.hypot(c - a, d - b)
                 ea, eb = (c - a) / n * bold * 2.2, (d - b) / n * bold * 2.2
                 side.strut(u - x - (a - ea + shift) * k, z + (b - eb) * k, u - x - (c + ea + shift) * k, z + (d + eb) * k, bold * high, base - 0.01, base + deep, color, 0.003)
-        x += (1.6 if letter == "I" else 2.6 if letter == " " else 5.6) * k
+        x += (1.6 if letter in NARROW else 2.6 if letter == " " else 5.6) * k
 
 
 def cut(side, pts, d0, d1, color, kind=MADERA):
@@ -825,6 +828,50 @@ def basket(m, x, y, r, high, fill):
         m.beam((x + s * (r + 0.02), y - 0.045, high + 0.07), (x + s * (r + 0.02), y + 0.045, high + 0.07), 0.018, 0.018, VIGA, TELA, bevel=0.0)
 
 
+def hay_load(m, floor):
+    """Heno dentro de la caja del carro: llena hasta el borde y solo sobresale por arriba. floor(x): altura del fondo."""
+    x0, x1, half, rim = -1.10, 0.98, 0.525, 0.44    # rim: hasta dónde llega pegado a los tableros, sobre el fondo
+    m.beam((-1.18, -0.56, floor(-1.18) + 0.28), (-1.18, 0.56, floor(-1.18) + 0.28), 0.04, 0.34, TABLA)      # Trasera
+    waves = [(m.rng.uniform(2, 7), m.rng.uniform(3, 9), m.rng.uniform(0, 6.28)) for _ in range(6)]
+
+    def top(x, y):
+        u, v = (2 * x - x0 - x1) / (x1 - x0), y / half
+        dome = (max(0.0, 1 - abs(u) ** 3.0) * max(0.0, 1 - abs(v) ** 2.6)) ** 0.62
+        return floor(x) + rim + dome * (0.50 + 0.022 * sum(math.sin(a * x + b * y + c) for a, b, c in waves))
+
+    def normal(x, y):
+        e = 0.02
+        lean = [max(-2.5, min(2.5, s)) for s in ((top(x + e, y) - top(x - e, y)) / (2 * e), (top(x, y + e) - top(x, y - e)) / (2 * e))]
+        return unit((-lean[0], -lean[1], 1.0))
+
+    nx, ny = 30, 18
+    # Más filas junto al borde, que es donde se redondea.
+    xs = [(x0 + x1) / 2 - (x1 - x0) / 2 * math.cos(math.pi * i / nx) for i in range(nx + 1)]
+    ys = [-half * math.cos(math.pi * j / ny) for j in range(ny + 1)]
+    for i in range(nx):
+        for j in range(ny):
+            spots = [(xs[i], ys[j]), (xs[i + 1], ys[j]), (xs[i + 1], ys[j + 1]), (xs[i], ys[j + 1])]
+            m.face([(x, y, top(x, y)) for x, y in spots], (0, 0, 1), PAJA, TELA, (1, 0, 0), smooth=[normal(x, y) for x, y in spots], uvs=spots)
+    for y, s in ((-half, -1), (half, 1)):    # Lo que se ve entre los tableros
+        m.face([(x0, y, floor(x0) + 0.09), (x1, y, floor(x1) + 0.09), (x1, y, floor(x1) + rim), (x0, y, floor(x0) + rim)], (0, s, 0), PAJA, TELA, (1, 0, 0))
+    for x, s in ((x0, -1), (x1, 1)):
+        m.face([(x, -half, floor(x) + 0.09), (x, half, floor(x) + 0.09), (x, half, floor(x) + rim), (x, -half, floor(x) + rim)], (s, 0, 0), PAJA, TELA, (0, 1, 0))
+    placed = 0
+    while placed < 900:      # Pajas peinadas sobre el montón
+        x, y = m.rng.uniform(x0 + 0.03, x1 - 0.03), m.rng.uniform(-half + 0.03, half - 0.03)
+        n, turn, long = normal(x, y), m.rng.uniform(0, 6.28), m.rng.uniform(0.10, 0.26)
+        if abs(y) > half * 0.6:  # Junto a los tableros, a lo largo
+            turn = m.rng.choice((0.0, math.pi)) + m.rng.uniform(-0.5, 0.5)
+        d = (math.cos(turn), math.sin(turn), 0.0)
+        d = unit(add(d, n, -dot(d, n) + m.rng.uniform(0.0, 0.12)))
+        p = (x, y, top(x, y) + 0.004)
+        q = add(p, d, long)
+        if q[2] < floor(q[0]) + 0.54 and not (x0 < q[0] < x1 and -half < q[1] < half):
+            continue         # Atravesaría un tablero
+        m.beam(p, q, 0.010, 0.008, PAJA, TELA, up=n, bevel=0.0, spread=0.45)
+        placed += 1
+
+
 def carro(m, w, cargo="sacos"):
     """Carro de dos ruedas apoyado en sus varas, con carga."""
     for y in (-0.72, 0.72):
@@ -850,14 +897,7 @@ def carro(m, w, cargo="sacos"):
     m.beam((2.0, -0.44, z(2.0) - 0.12), (2.05, -0.44, 0.0), 0.06, 0.06, VIGA, up=(1, 0, 0))
     top = 0.88
     if cargo == "heno":
-        ball(m, -0.08, 0, top + 0.18, 0.62, PAJA, TELA, 26, 0.07, squash=(0.92, 1.75), tall=0.98)
-        ball(m, -0.45, 0.02, top + 0.38, 0.45, PAJA, TELA, 22, 0.08, squash=(0.9, 1.2), tall=0.9)
-        for _ in range(420):  # Pajas peinadas sobre el montón
-            a, up = m.rng.uniform(0, 6.28), m.rng.uniform(0.05, 1.5)
-            n = (math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up))
-            p = (-0.08 + n[0] * 1.08, n[1] * 0.57, top + 0.18 + n[2] * 0.615)
-            d = unit((m.rng.uniform(-1, 1), n[1] * 0.8 + m.rng.uniform(-0.5, 0.5), -0.75 * math.cos(up) + m.rng.uniform(-0.12, 0.22)))
-            m.beam(p, add(p, d, m.rng.uniform(0.14, 0.30)), 0.013, 0.010, PAJA, TELA, up=n, bevel=0.0, spread=0.45)
+        hay_load(m, z)
     elif cargo == "sacos":
         for x, y in ((-0.82, -0.26), (-0.82, 0.27), (-0.30, -0.26), (-0.32, 0.26)):
             sack(m, x, y, z(x) + 0.09, 0.25, 0.55)
@@ -1040,19 +1080,67 @@ def tajo(m, w):
 
 
 def cantero(m, w):
-    """Rincón de cantero: sillares a medio labrar, maza, cuñas y una rueda de molino apoyada."""
-    for x, y, z, a in ((0, 0, 0, 5), (0.78, 0.08, 0, -8), (0.36, 0.02, 0.36, 12)):
-        with m.at(x, y, z, a):
-            m.box(-0.34, 0.34, -0.22, 0.22, 0, 0.35, SILLAR, PIEDRA, 0.03, 0.02, spread=0.2)
-    with m.at(-1.05, 0.05, 0, -14):
-        m.box(-0.32, 0.32, -0.26, 0.26, 0, 0.42, SILLAR_OSCURO, PIEDRA, 0.05, 0.035)
-        m.beam((-0.18, 0.02, 0.47), (0.20, -0.06, 0.47), 0.04, 0.04, TABLA_CLARA)
-        m.box(0.16, 0.30, -0.13, 0.03, 0.42, 0.53, ACERO, METAL, 0.015)
-    m.lathe((0.15, 0.72, 0.62), [(0.62, 0), (0.64, 0.03), (0.64, 0.15), (0.62, 0.18)], SILLAR, PIEDRA, 28, (0.0, 1.0, 0.20))
-    m.lathe((0.15, 0.71, 0.62), [(0.11, 0), (0.11, 0.012)], CARBON, YESO, 12, (0.0, -1.0, -0.20))
-    for _ in range(22):
-        pebble(m, m.rng.uniform(-1.4, 1.3), m.rng.uniform(-0.75, 0.5), m.rng.uniform(0.025, 0.07), SILLAR)
-    m.solid(-1.4, 1.15, -0.3, 0.9, 0, 0.75)
+    """Rincón de cantero: banco con un sillar a medio labrar, maza y cinceles, sillares apilados por tamaños, muela y lascas."""
+    rng = m.rng
+    # Banco: dos pies de piedra y un tablero grueso.
+    with m.at(-0.72, -0.18, 0, 4):
+        for x in (-0.42, 0.42):
+            m.box(x - 0.12, x + 0.12, -0.27, 0.27, -0.03, 0.42, SILLAR_OSCURO, PIEDRA, 0.03, 0.015)
+        for y in (-0.165, 0.165):
+            m.box(-0.64, 0.64, y - 0.16, y + 0.16, 0.42, 0.52, TABLA, MADERA, 0.018, 0.005)
+        # El sillar: la mitad derecha ya lisa y a escuadra; la izquierda, en bruto y más alta.
+        m.box(-0.06, 0.32, -0.19, 0.19, 0.52, 0.82, SILLAR, PIEDRA, 0.008, 0.0, spread=0.03)
+        m.box(-0.36, -0.05, -0.205, 0.205, 0.52, 0.835, SILLAR, PIEDRA, 0.045, 0.022, spread=0.03)
+        for i in range(34):  # Piedra a medio saltar: trozos con aristas
+            x, y, z = rng.uniform(-0.33, -0.09), rng.uniform(-0.17, 0.17), 0.832
+            if i % 2:
+                y, z = rng.choice((-0.203, 0.203)), rng.uniform(0.58, 0.80)
+            a, b = rng.uniform(0, 6.28), rng.uniform(-0.35, 0.35)
+            d = unit((math.cos(a), math.sin(a) * 0.4 if i % 2 else math.sin(a), b))
+            flat = unit(cross(d, (0.1, 1.0, 0.1) if i % 2 else (0.1, 0.1, 1.0)))
+            r = rng.uniform(0.025, 0.055)
+            m.block((x, y, z), (r, r * 0.8, r * 0.35), (d, flat, unit(cross(flat, d))), SILLAR, PIEDRA, 0.0, r * 0.22, spread=0.10)
+        for k in range(5):  # Surcos del cincel en el borde de lo labrado
+            m.box(-0.045 + k * 0.022, -0.036 + k * 0.022, -0.17, 0.17, 0.818, 0.8215, SILLAR_OSCURO, PIEDRA, 0.0, spread=0.05)
+        # Cincel de pie, apoyado en el escalón, y la maza al lado.
+        m.rod((-0.035, -0.02, 0.822), (0.075, -0.045, 0.985), 0.011, ACERO, METAL, 8)
+        m.lathe((0.075, -0.045, 0.98), [(0.015, 0), (0.017, 0.008), (0.012, 0.014)], ACERO, METAL, 8, (0.55, -0.12, 0.82))
+        m.lathe((0.17, 0.05, 0.822), [(0.055, 0), (0.072, 0.02), (0.066, 0.12), (0.045, 0.135)], TABLA_CLARA, MADERA, 14)      # Cabeza de la maza, de pie
+        m.rod((0.17, 0.05, 0.95), (0.175, 0.055, 1.12), 0.015, VIGA, MADERA, 8)
+        for i, (long, thick) in enumerate(((0.21, 0.010), (0.17, 0.013), (0.24, 0.009))):   # Cinceles en fila sobre el tablero
+            m.rod((0.42 + i * 0.055, -0.20, 0.52 + thick), (0.43 + i * 0.055, -0.20 + long, 0.52 + thick), thick, ACERO if i % 2 else HIERRO, METAL, 8)
+        m.beam((-0.55, -0.24, 0.528), (-0.55, 0.14, 0.528), 0.035, 0.012, HIERRO, METAL, bevel=0.0)          # Escuadra
+        m.beam((-0.565, -0.24, 0.528), (-0.40, -0.24, 0.528), 0.035, 0.012, HIERRO, METAL, bevel=0.0)
+        m.solid(-0.64, 0.64, -0.33, 0.33, 0, 0.84)
+    # Sillares apilados sobre rastreles: los grandes abajo.
+    for x in (0.34, 1.14):
+        m.box(x - 0.045, x + 0.045, -0.42, 0.42, 0, 0.07, VIGA, MADERA, 0.01)
+    z = 0.07
+    for high, deep, cuts in ((0.32, 0.38, (0.16, 0.74, 1.32)), (0.25, 0.33, (0.20, 0.60, 0.98, 1.27)), (0.19, 0.27, (0.24, 0.55, 0.84))):
+        for row in (-1, 1):
+            for a, b in zip(cuts, cuts[1:]):
+                if high < 0.2 and row > 0:
+                    continue
+                shift = rng.uniform(-0.012, 0.012)
+                m.box(a + 0.008, b - 0.008, row * deep / 2 - deep / 2 + 0.006 + shift, row * deep / 2 + deep / 2 - 0.006 + shift, z, z + high - 0.004, SILLAR, PIEDRA, 0.014, 0.005, spread=0.16)
+        z += high
+    m.solid(0.16, 1.32, -0.38, 0.38, 0, 0.64)
+    # Muela terminada, apoyada en la pila por detrás.
+    m.lathe((0.72, 0.53, 0.47), [(0.48, 0), (0.50, 0.02), (0.50, 0.12), (0.48, 0.14)], SILLAR, PIEDRA, 28, (0.0, 1.0, 0.24))
+    m.lathe((0.72, 0.666, 0.503), [(0.085, 0), (0.085, 0.006)], CARBON, YESO, 12, (0.0, 1.0, 0.24))
+    m.solid(0.22, 1.22, 0.5, 0.85, 0, 0.9)
+    # Dos piezas sueltas por labrar, de menor a mayor.
+    for x, y, s, a in ((-1.22, 0.55, 0.15, 12), (-0.78, 0.60, 0.20, -7)):
+        with m.at(x, y, 0, a):
+            m.box(-s, s, -s * 0.75, s * 0.75, -0.02, s * 1.35, SILLAR_OSCURO, PIEDRA, 0.04, 0.02, spread=0.18)
+    # Lascas: finas y con pico, más juntas al pie del banco.
+    for i in range(70):
+        near = i % 3
+        x, y = (-0.72 + rng.gauss(0, 0.34), -0.50 + rng.gauss(0, 0.17)) if near else (rng.uniform(-1.4, 1.35), rng.uniform(-0.9, -0.42))
+        r, turn = rng.uniform(0.018, 0.055), rng.uniform(0, 6.28)
+        d = (math.cos(turn), math.sin(turn), rng.uniform(-0.12, 0.12))
+        flat = unit(cross(unit(d), (0, 0, 1)))
+        m.block((x, y, 0.010), (r, r * rng.uniform(0.45, 0.8), rng.uniform(0.004, 0.011)), (unit(d), flat, unit(cross(flat, unit(d)))), SILLAR, PIEDRA, 0.0, r * 0.28, spread=0.22)
 
 
 def huerta(m, w):

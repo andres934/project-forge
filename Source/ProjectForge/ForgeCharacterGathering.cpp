@@ -367,6 +367,7 @@ void AForgeCharacter::ShowTool(const forge::ToolDef* Tool)
 	{
 		return;
 	}
+	ForgeResetToolParts(*ToolHandleMesh, *ToolHeadMesh);
 	// Mango a lo largo de X (la mano izquierda va 26 cm por debajo de la derecha) y filo hacia +Y (los nudillos).
 	ToolHandleMesh->SetRelativeScale3D(FVector(0.84f, 0.035f, 0.035f));
 	ToolHandleMesh->SetRelativeLocation(FVector(14.f, 0.f, 0.f));

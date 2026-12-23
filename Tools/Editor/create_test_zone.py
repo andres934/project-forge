@@ -932,8 +932,7 @@ for i in range(24):
     dist = cloud_rng.uniform(120, 650)
     cloud(math.cos(ang) * dist, math.sin(ang) * dist, cloud_rng.uniform(250, 400), cloud_rng.uniform(50, 110))
 
-# Punto de inicio en la entrada del pueblo: también es el punto seguro donde se reaparece (hito 5).
-label("Punto seguro", 0, -25, 4)
+# Punto de inicio en la entrada del pueblo: también es el punto seguro donde se reaparece (hito 5). Lo señala el poste del sur.
 for actor in actors.get_all_level_actors():
     if isinstance(actor, unreal.PlayerStart):
         actor.set_actor_location(unreal.Vector(0, -25 * M, 120), False, False)

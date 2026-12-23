@@ -820,6 +820,22 @@ def carpinteria(m):
     m.solid(2.52, 3.28, -0.85, 1.15, 0, 0.62)
     sign(m, roof, -1.35, icon_saw)
     lantern(m, 0.0, -0.35, 2.55)
+    # Dos tablones a medio serrar sobre calzos, uno a mano de cada lado del banco. Los cortes van donde craft_anims.py pone la
+    # sierra (a 16 cm a la derecha de quien trabaja), y su hondura es la de los dientes (SAW_CUT = 1,007 m).
+    for y0 in (0.01, 0.41):
+        for x in (-0.42, 0.42):
+            m.box(x - 0.03, x + 0.03, y0 + 0.01, y0 + 0.17, 0.945, 0.98, VIGA, MADERA, 0.004)
+        color = m.tone(TESTA, 0.05)
+        for a, b in ((-0.60, -0.164), (-0.156, 0.156), (0.164, 0.60)):
+            m.box(a, b, y0, y0 + 0.18, 0.98, 1.027, color, MADERA, 0.004, spread=0.0)
+        for x in (-0.16, 0.16):
+            m.box(x - 0.006, x + 0.006, y0 + 0.002, y0 + 0.178, 0.982, 1.004, VIGA, MADERA, 0.0)
+        for x in (-0.16, 0.16):  # Serrín a los lados del corte
+            for _ in range(14):
+                u, v, r = x + m.rng.uniform(-0.05, 0.05), y0 + m.rng.uniform(-0.05, 0.23), m.rng.uniform(0.004, 0.009)
+                on = y0 < v < y0 + 0.18
+                if not on or abs(u - x) > 0.012:
+                    m.box(u - r, u + r, v - r, v + r, 1.026 if on else 0.949, 1.030 if on else 0.954, TESTA, MADERA, 0.0)
 
 
 def comerciante(m):

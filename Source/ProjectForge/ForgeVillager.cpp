@@ -74,6 +74,11 @@ AForgeVillager::AForgeVillager()
 		}
 	}
 
+	LeftTool = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Tenazas"));
+	LeftTool->SetupAttachment(Body);
+	LeftTool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LeftTool->SetVisibility(false);
+
 	// No se atraviesa andando. Todo lo demás (cámara, miradas, suelo de los pies) pasa de largo.
 	Bulk = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Bulto"));
 	Bulk->SetupAttachment(RootComponent);
@@ -167,12 +172,20 @@ void AForgeVillager::FindWork()
 	ToolPivot->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
 	ToolPivot->SetRelativeTransform(FTransform(Rotation, Location));
 	ForgeShapeCraftTool(*ToolHandle, *ToolHead, Work->tool == forge::WorkTool::Saw ? EForgeCraftTool::Saw : EForgeCraftTool::Hammer);
+	if (Work->tool == forge::WorkTool::Hammer)
+	{
+		ForgeComputeHandGripPose(Body->GetSkeletalMeshAsset(), Rotation, Location, true);
+		LeftTool->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_l"));
+		LeftTool->SetRelativeTransform(FTransform(Rotation, Location));
+		LeftTool->SetStaticMesh(ForgeFindCraftToolMesh(EForgeCraftTool::Tongs));
+	}
 }
 
 void AForgeVillager::ShowTool(bool bShow)
 {
 	ToolHandle->SetVisibility(bShow);
 	ToolHead->SetVisibility(bShow);
+	LeftTool->SetVisibility(bShow);
 }
 
 void AForgeVillager::TickWork(float DeltaSeconds, bool bDisturbed)

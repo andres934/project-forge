@@ -79,6 +79,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ToolPivot;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHandle;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHead;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> LeftTool;  // Tenazas del herrero, con la pieza
 	UPROPERTY(Transient) TObjectPtr<UForgeVillagerAnim> Anim;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> IdleAnim;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkAnim;

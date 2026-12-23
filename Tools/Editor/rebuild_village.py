@@ -2,7 +2,7 @@
 pintura del suelo (zone_ground.py).
 
 No toca vecinos, estaciones, mostradores ni el resto del mapa; del césped, solo quita las matas que pisa lo nuevo, y de los
-rótulos flotantes, los cinco del pueblo. Se puede repetir. Con el editor cerrado:
+rótulos flotantes, los cinco del pueblo y el del punto seguro. Se puede repetir. Con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/rebuild_village.py"
 """
 import os
