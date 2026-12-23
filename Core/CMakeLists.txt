@@ -48,6 +48,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Presets.cpp
     ${FORGE_CORE_DIR}/Private/Trade.cpp
     ${FORGE_CORE_DIR}/Private/Villagers.cpp
+    ${FORGE_CORE_DIR}/Private/Village.cpp
 )
 target_include_directories(ForgeCore PUBLIC ${FORGE_CORE_DIR}/Public)
 if(MSVC)
@@ -104,6 +105,7 @@ add_executable(ForgeCoreTests
     tests/CraftingTests.cpp
     tests/TradeTests.cpp
     tests/VillagerTests.cpp
+    tests/VillageTests.cpp
     tests/GauntletModelTests.cpp
     tests/EnemyOutfitTests.cpp
     tests/CreatureTests.cpp

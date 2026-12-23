@@ -204,6 +204,14 @@ const std::vector<SoundCue>& soundCatalog() {
         {"patitas", 6, 0.22, 0.12, 400, 1400, 10},
         {"salto", 2, 0.35, 0.06, 600, 1500, 1},
         {"aterrizaje", 3, 0.60, 0.06, 700, 2500, 2},
+        // Pueblo (los volúmenes se bajan juntos con AmbienceVolume de ForgeSoundSpot)
+        {"yunque_golpe", 4, 0.42, 0.04, 500, 3200, 2},
+        {"sierra", 4, 0.30, 0.05, 400, 2200, 2},
+        {"fuego", 3, 0.20, 0.04, 250, 1200, 3},
+        {"gallina", 5, 0.24, 0.08, 300, 1700, 2},
+        {"taberna_murmullo", 3, 0.16, 0.03, 400, 1700, 3},
+        {"taberna_crujido", 3, 0.20, 0.08, 300, 1300, 1},
+        {"campana", 1, 0.50, 0.00, 2500, 16000, 1},
     };
     return cues;
 }

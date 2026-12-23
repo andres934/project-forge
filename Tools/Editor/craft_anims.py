@@ -6,9 +6,34 @@ caer en el impacto del núcleo (contact / length = 0.6). Fundir y serrar duran l
 La mano derecha lleva la herramienta: handle es la dirección del mango (hacia la cabeza) y edge la de los nudillos,
 que es hacia donde pega el martillo o apunta la sierra (ver ShowCraftTool en ForgeCharacterGathering.cpp).
 """
-from forge_pose import V, cross, dot, mul, norm, sub
+import math
+
+from forge_pose import V, add, cross, dot, mul, norm, sub
 
 CONTACT = 0.6
+# Agarre del maniquí: la muñeca en el espacio de la herramienta (cm; ver ForgeComputeHandGripPose: X sale del puño por el
+# índice, Y son los nudillos y Z el dorso de la derecha), y lo que se desvían los nudillos de Y hacia X.
+WRIST, SKEW = (9.64, -5.12, 0.51), math.radians(12.69)
+# Medidas del taller, en cm desde quien trabaja: tapa del yunque, pieza, y altura del corte y sitio de la sierra en el tablón.
+# Van con craft_tools.py (las herramientas) y con el tablón de zone_buildings.carpinteria().
+ANVIL_TOP, PIECE_HIGH, HIT_FWD, HIT_RIGHT = 80.0, 2.2, 66.0, 3.0
+SAW_CUT, SAW_RIGHT = 100.7, 16.0
+HAMMER_FACE = (31.0, 7.0, -2.0)    # Centro de la cara que golpea, en el espacio de la herramienta
+SAW_TEETH = (1.0, 8.0, -2.0)       # Diente más cercano al puño
+TONGS_TIP = (36.0, 0.0, 2.0)       # Boca de las tenazas (mano izquierda)
+TONGS = (V(0.62, 0.52, -0.42), V(0.70, -0.70, -0.10))   # Hacia la boca, y hacia los nudillos
+TONGS_AT = V(60, -10, ANVIL_TOP + PIECE_HIGH / 2)       # Dónde queda la boca
+
+
+def grip(side, along, knuckles, point, at):
+    """Mano que lleva una herramienta de modo que su punto «at» (cm, espacio de la herramienta) caiga justo en «point»."""
+    x = norm(along)
+    y = norm(sub(knuckles, mul(x, dot(knuckles, x))))
+    z = cross(x, y)
+    back = 1.0 if side == "r" else -1.0
+    off = [w - a for w, a in zip((WRIST[0], WRIST[1], WRIST[2] * back), at)]
+    hand = add(add(add(point, mul(x, off[0])), mul(y, off[1])), mul(z, off[2]))
+    return {"hand_" + side: hand, "palm_" + side: mul(z, -back), "knuckle_" + side: add(mul(y, math.cos(SKEW)), mul(x, math.sin(SKEW)))}
 
 
 def tool(hand, handle, edge):
@@ -53,18 +78,22 @@ def forge():
     # Martillazo sobre el yunque (80 cm de alto): la izquierda sujeta la pieza, la derecha sube junto a la oreja y cae.
     length = 1.1
     hit = length * CONTACT
-    hold = left(V(40, -20, 97), V(0.1, 0.9, -0.4), V(0.9, -0.1, -0.35))
+    # La izquierda sujeta la pieza con unas tenazas, quieta sobre el yunque.
+    hold = dict(grip("l", *TONGS, TONGS_AT, TONGS_TIP), elbow_l=V(-0.3, -1, -0.5), clav_l=(8, -2))
+    face = V(HIT_FWD, HIT_RIGHT, ANVIL_TOP + PIECE_HIGH)
+    blow = grip("r", V(0.98, -0.16, 0.0), V(0, 0, -1), face, HAMMER_FACE)
+    bounce = grip("r", V(0.95, -0.12, 0.28), V(0.28, 0, -0.95), add(face, V(-1, 1, 7)), HAMMER_FACE)
     rest = pose(tool(V(36, 18, 116), V(0.75, -0.1, 0.65), V(0.65, 0, -0.75)), hold)
     return {"name": "CA_Forjar", "length": length, "contact": hit, "weapon": 32, "keys": [
         (0.0, rest),
         (0.20, key(tool(V(24, 26, 138), V(0.25, 0.0, 1), V(1, 0, -0.25)), pelvis_pos=V(-1, 0, -5), spine_rot=(6, 11, 0),
                    head_rot=(-8, 16, 0), clav_r=(0, 6))),
         (0.42, key(tool(V(6, 30, 160), V(-0.55, 0.05, 0.85), V(0.85, 0, 0.55)), pelvis_pos=V(-3, 0, -4), pelvis_rot=(12, 1, 0),
-                   spine_rot=(16, 4, 2), head_rot=(-20, 20, 0), clav_r=(-4, 12), elbow_r=V(-0.3, 1, 0.1))),
-        (0.50, key(tool(V(5, 31, 162), V(-0.7, 0.05, 0.7), V(0.7, 0, 0.7)), spine_rot=(17, 3, 2))),
-        (hit, dict(key(tool(V(42, 8, 94), V(0.97, -0.12, -0.05), V(-0.05, 0, -1)), pelvis_pos=V(3, 0, -12), pelvis_rot=(-2, 7, 0),
+                   spine_rot=(16, 9, 2), head_rot=(-20, 20, 0), clav_r=(-4, 12), elbow_r=V(-0.3, 1, 0.1))),
+        (0.50, key(tool(V(5, 31, 162), V(-0.7, 0.05, 0.7), V(0.7, 0, 0.7)), spine_rot=(17, 8, 2))),
+        (hit, dict(key(blow, pelvis_pos=V(3, 0, -12), pelvis_rot=(-2, 7, 0),
                        spine_rot=(-7, 24, 0), head_rot=(2, 8, 0), clav_r=(12, 0), elbow_r=V(-0.4, 1, -0.6)), _snap=True)),
-        (hit + 0.07, key(tool(V(41, 9, 101), V(0.93, -0.1, 0.25), V(0.25, 0, -1)), pelvis_pos=V(2, 0, -11))),
+        (hit + 0.07, key(bounce, pelvis_pos=V(2, 0, -11))),
         (0.90, key(tool(V(38, 14, 110), V(0.85, -0.1, 0.45), V(0.45, 0, -0.85)), pelvis_pos=V(1, 0, -8), pelvis_rot=(3, 4, 0),
                    spine_rot=(-2, 18, 0), head_rot=(-2, 11, 0), clav_r=(3, 0))),
         (length, rest),
@@ -91,23 +120,23 @@ def smelt():
 
 def saw():
     # Sierra: la izquierda aprieta el tablón contra el banco; tira larga hacia delante y vuelta, cuatro veces.
-    # La mano va siempre a la misma altura y con la hoja tumbada: los dientes corren a ras del tablero (95 cm) sin hundirse.
+    # La mano va siempre a la misma altura: los dientes corren dentro del corte del tablón, sin salirse ni hundirse.
     length = 3.0
-    hold = left(V(42, -24, 96), V(0, 0.1, -1), V(1, 0.2, 0))
+    hold = dict(left(V(53, -6, 106.5), V(0, 0.1, -1), V(1, 0.05, -0.12)), fist_l=0.12)
 
-    def at(fwd, up):
-        return tool(V(fwd, 15, up), V(-0.21, 0, 0.98), V(0.98, 0, 0.21))
+    def at(fwd):
+        return grip("r", V(0, 0, 1), V(1, 0, 0), V(fwd + 13, SAW_RIGHT, SAW_CUT), SAW_TEETH)
 
     back = dict(spine_rot=(12, 24, 0), pelvis_pos=V(-2, 0, -11), pelvis_rot=(12, 6, 0), head_rot=(-16, 0, 0), clav_r=(-6, 0),
                 elbow_r=V(-1, 0.5, 0.1))
     front = dict(spine_rot=(-6, 32, 0), pelvis_pos=V(4, 0, -13), pelvis_rot=(4, 8, 0), head_rot=(8, -6, 0), clav_r=(12, 0),
                  elbow_r=V(-0.8, 0.8, -0.2))
-    rest = pose(at(20, 112.5), hold, **back)
+    rest = pose(at(20), hold, **back)
     keys = [(0.0, rest)]
     for i in range(4):
         t = i * length / 4
-        keys.append((t + 0.34, key(at(46, 112.5), **front)))
-        keys.append((t + 0.75, rest if i == 3 else key(at(18, 112.5), **back)))
+        keys.append((t + 0.34, key(at(43), **front)))
+        keys.append((t + 0.75, rest if i == 3 else key(at(18), **back)))
     return {"name": "CA_Serrar", "length": length, "contact": 0.0, "weapon": 0, "keys": keys}
 
 

@@ -771,6 +771,113 @@ def jefe_furia(k, i):
     return k.room(drive(mix((x, 1, 0), (k.rumble(d, 26, 110, d * 0.8), 0.4, 0), (k.grains(0.3, 40, 260, 2200, 0.012, 0.4, True), 0.3, 0.1), (k.grains(0.3, 40, 260, 2200, 0.012, 0.4, True), 0.4, 0.55)), 1.7), 0.7, 0.2, 3000)
 
 
+# --- Pueblo: suenan de fondo, así que son blandos y sin picos ----------------------------------------------------------
+def loop_edges(x, fade=0.6):
+    """Entrada y salida largas: dos tomas seguidas se solapan sin que se note la unión."""
+    n = int(fade * SR)
+    x[:n] *= np.sin(np.linspace(0, np.pi / 2, n))
+    x[-n:] *= np.cos(np.linspace(0, np.pi / 2, n))
+    return x
+
+
+def yunque_golpe(k, i):
+    # Martillo sobre hierro caliente: golpe corto y timbre del yunque, que se apaga pronto porque la pieza lo ahoga.
+    hit = mix((k.thump(210 * k.vary(), 95, 0.16, 0.02), 0.6, 0), (k.crack(1400, 5200, 1, tau=0.004), 0.35, 0))
+    ring = mix((k.metal(1180 * k.vary(0.05), 0.75, 6, 0.5, 0.17), 0.5, 0), (k.bell(2050 * k.vary(0.04), 0.6, 0.35), 0.18, 0.001))
+    return k.room(mix((hit, 1, 0), (ring, 0.8, 0.001)), 0.4, 0.2, 3400)
+
+
+def sierra(k, i):
+    # Una ida: los dientes muerden cada vez más deprisa y frenan al final.
+    d = 0.42 * k.vary(0.12)
+    t = secs(d)
+    u = t / d
+    speed = np.sin(np.pi * np.clip(u, 0, 1)) ** 0.7
+    teeth = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(55 + 90 * speed) / SR)
+    x = (band(k.noise(d), 700, 3200) + 0.5 * band(k.noise(d), 250, 800)) * (0.35 + 0.65 * teeth) * speed
+    return k.room(norm(x), 0.2, 0.12, 3000)
+
+
+def fuego(k, i):
+    # Llama baja y constante, con chasquidos sueltos de la leña.
+    d = 5.0 + 0.6 * i
+    slow = band(k.noise(d), None, 3)
+    slow = slow / (np.max(np.abs(slow)) + 1e-9)
+    base = norm(band(k.noise(d), 70, 420)) * (0.7 + 0.3 * slow)
+    pops = np.zeros(int((d + 0.2) * SR))
+    for _ in range(11 + 2 * i):
+        at = int(k.r.uniform(0.2, d - 0.3) * SR)
+        c = k.crack(900, 4500, 1, tau=0.003) * k.r.uniform(0.15, 0.6)
+        pops[at:at + len(c)] += c
+    return loop_edges(mix((base, 0.6, 0), (pops, 0.45, 0))[:int(d * SR)])
+
+
+GALLINA = ((900, 180, 1.0), (1900, 300, 0.7), (3300, 500, 0.3))
+
+
+def gallina(k, i):
+    # Cloqueo bajo: dos a cuatro sílabas cortas; la última, a veces, más larga y alta.
+    out, at = [], 0.0
+    for n in range(2 + i % 3):
+        last = n == 1 + i % 3
+        d = 0.16 if last and i % 2 else 0.075
+        f = 430 * k.vary(0.1) * (1.25 if last and i % 2 else 1)
+        out.append((k.voice(d, [(0, f * 0.85), (0.3, f), (1, f * 0.75)], [(0, 0), (0.15, 1), (0.6, 0.6), (1, 0)], GALLINA, tilt=1.1, jitter=0.02, rough=0.3, breath=0.12), k.r.uniform(0.6, 1), at))
+        at += d + k.r.uniform(0.10, 0.24)
+    return k.room(mix(*out), 0.15, 0.08, 3500)
+
+
+def taberna_murmullo(k, i):
+    # Voces detrás de una pared: varias gargantas a la vez, sin palabras y sin agudos.
+    d = 5.5 + 0.5 * i
+    out = np.zeros(int((d + 0.5) * SR))
+    for who in range(5):
+        low = k.r.uniform(95, 190)
+        at = k.r.uniform(0, 0.8)
+        while at < d - 0.6:
+            for _ in range(k.r.integers(3, 8)):
+                s = k.r.uniform(0.12, 0.24)
+                if at + s >= d:
+                    break
+                f = low * k.r.uniform(0.85, 1.25)
+                first, second = k.r.uniform(320, 700), k.r.uniform(850, 1700)
+                v = k.voice(s, [(0, f), (1, f * 0.9)], [(0, 0), (0.25, 1), (0.7, 0.8), (1, 0)], ((first, 90, 1), (second, 160, 0.45)), tilt=1.4, jitter=0.012, breath=0.1)
+                n = int(at * SR)
+                out[n:n + len(v)] += v * k.r.uniform(0.3, 0.8)
+                at += s * k.r.uniform(0.9, 1.15)
+            at += k.r.uniform(0.4, 1.5)
+    return loop_edges(band(out[:int(d * SR)], 110, 850, 3))
+
+
+def taberna_crujido(k, i):
+    # Madera que cede: tirones cada vez más separados que hacen resonar la tabla.
+    d = 0.7 + 0.2 * i
+    out, at, gap, t = np.zeros(int((d + 0.2) * SR)), 0.02, 0.011 * k.vary(0.2), secs(0.05)
+    f = 340 * k.vary(0.15)
+    while at < d:
+        tick = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.3 * t)) * np.exp(-t / 0.009)
+        n = int(at * SR)
+        out[n:n + len(t)] += tick * np.sin(np.pi * at / d) * k.r.uniform(0.5, 1)
+        gap *= k.r.uniform(0.98, 1.09)
+        at += gap
+    return k.room(norm(out), 0.25, 0.15, 2200)
+
+
+def campana(k, i):
+    # Dos campanadas de bronce: zumbido, fundamental, tercera menor, quinta y octava, cada una con su caída.
+    def toll(d):
+        t = secs(d)
+        x = np.zeros_like(t)
+        for ratio, level, tau in ((0.5, 0.55, 3.2), (1, 0.8, 2.2), (1.19, 0.6, 1.6), (1.5, 0.3, 1.2), (2, 0.7, 1.1), (2.66, 0.25, 0.6), (4.1, 0.14, 0.3)):
+            for beat in (0.9988, 1.0012):
+                x += level * np.sin(2 * np.pi * 262 * ratio * beat * t) * np.exp(-t / tau)
+        return norm(x * np.minimum(t / 0.004, 1))
+    x = mix((toll(5.5), 1, 0), (toll(5.5), 0.85, 2.3), (k.body(300, 1500, 0.06, 0.012), 0.25, 0), (k.body(300, 1500, 0.06, 0.012), 0.2, 2.3))
+    x = k.room(x, 1.2, 0.25, 2200)
+    x[-int(1.2 * SR):] *= np.linspace(1, 0, int(1.2 * SR)) ** 2
+    return x
+
+
 # --- Mezcla -----------------------------------------------------------------------------------------------------------
 # Reparto de energía de cada sonido (%): menos de 80 Hz, 80–250, 250–1000 y más de 1000. Sin esto el grave se come el
 # contacto y el golpe suena a bombo lejano. Cuanto más grande el golpe, más grave; los premios, más brillo.

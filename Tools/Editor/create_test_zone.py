@@ -16,6 +16,7 @@ import unreal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import place_villagers  # noqa: E402  Los cinco vecinos del pueblo
 import zone_assets  # noqa: E402  Modelos de terceros opcionales (hito 6+, provisional)
+import village_life  # noqa: E402
 import zone_buildings  # noqa: E402  Edificios del pueblo, con geometría propia
 
 MAP_PATH = "/Game/Maps/ZonaPruebas"
@@ -597,19 +598,15 @@ def counter(counter_id, x, y):
 
 
 # ---- Pueblo (0, 0) ----
-label("Pueblo", 0, 0, 9)
 # Edificios con geometría propia, pequeños y con el frente hacia la plaza (medidas PROVISIONALES).
 zone_buildings.build_village(actors, PREFIX)
+village_life.build_life(actors, PREFIX)
 station("horno", -11.6, 7.0, 105, (0, 0, 112), (80, 100, 12))
 station("yunque", -9, 3.2, 72)
 station("banco", 10, 7.3, 85)
 counter("comerciante", 0, -9.2)
 counter("almacen", 4.1, -4.2)
 place_villagers.place(actors)
-label("Forja", -10, 6, 7)
-label("Carpinteria", 10, 6, 5)
-label("Comerciante", 0, -10, 5)
-label("Almacen", 4, -4, 4)
 # Caminos de piedra (Megascans) del pueblo al punto seguro, al campo de entrenamiento y a la pradera.
 path_tiles("Camino_Sur", (0, -12), (0, -30))
 path_tiles("Camino_Campo", (12, 0), (33, 0))
@@ -935,8 +932,7 @@ for i in range(24):
     dist = cloud_rng.uniform(120, 650)
     cloud(math.cos(ang) * dist, math.sin(ang) * dist, cloud_rng.uniform(250, 400), cloud_rng.uniform(50, 110))
 
-# Punto de inicio en la entrada del pueblo: también es el punto seguro donde se reaparece (hito 5).
-label("Punto seguro", 0, -25, 4)
+# Punto de inicio en la entrada del pueblo: también es el punto seguro donde se reaparece (hito 5). Lo señala el poste del sur.
 for actor in actors.get_all_level_actors():
     if isinstance(actor, unreal.PlayerStart):
         actor.set_actor_location(unreal.Vector(0, -25 * M, 120), False, False)

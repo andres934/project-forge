@@ -31,7 +31,10 @@ import sys
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pincel import CLIFF, COAST, EARTH, GRASS, PAVING, PINCEL, STONE, SUN_YAW, f3  # noqa: E402
+import village_life  # noqa: E402
+from material_builder import FLOAT1, FLOAT3, Builder as AnyBuilder  # noqa: E402
+from pincel import CLIFF, COAST, PINCEL, STONE, SUN_YAW  # noqa: E402
+from zone_ground import NO_GRASS, earth_at, ground_code, ground_material, noise  # noqa: E402
 
 SOURCE_MAP = "/Game/Maps/ZonaPruebas"
 FOLDER = "/Game/Local/Estilo"
@@ -45,7 +48,6 @@ ESTILO = {
     "suavizado": 4.5,      # Niveles de mip de más: cuánto se ablandan las texturas de roca
     "relieve": 0.28,       # 1 = relieve original de la roca, 0 = liso
     "paleta": 0.9,         # 1 = solo la paleta, 0 = el color original de la textura
-    "pincelada": 0.22,     # Cuánto se notan las pinceladas en el color del suelo
     "pincelada_roca": 0.30,  # Lo mismo en rocas y acantilados
     "variedad": 1.4,       # Cambios lentos de tono y vetas en la roca; 0 = todas las paredes iguales
     "triangulos_acantilado": 0.02,  # Parte de los triángulos que conserva un acantilado; 1 = malla original
@@ -59,22 +61,14 @@ ROCKS = {  # Trozo del nombre de la malla: paleta
     "vefkehbva": COAST, "veqnci0db": COAST, "uchoab3fa": CLIFF, "uchwaffda": CLIFF,
     "wfcpbds": STONE, "tbiwO": STONE, "pkjsG": STONE, "vixtbbtdw": STONE,
 }
-# Claros de tierra (x, y, radio en m) y caminos de losas (x0, y0, x1, y1, medio ancho), los de create_test_zone.py.
-EARTH_SPOTS = [(0, 0, 49), (40, 88, 8.6), (45, 0, 12.6), (-102, -8, 7.6)]
-EARTH_PATHS = [(8, 12, 35, 78, 1.5), (0, -12, 0, -30, 1.5), (12, 0, 33, 0, 1.5)]
-VILLAGE_CLEAR = (10, 21)   # Desde el centro del pueblo (m): dónde empiezan y dónde ya salen del todo las islas de césped
 CAMP, CAMP_RADIUS, CAMP_GRASS = (40, 88), 42.0, 9000   # Alrededor del campamento, más hierba
 FIELD_HALF, FIELD_GRASS = 146.0, 100000                # Intentos en toda la zona: las calvas y la tierra descartan muchos
-# Sin matas (x, y, radio en m): edificios del pueblo, montañas y grieta.
-NO_GRASS = [(-18, 18, 7), (18, 18, 7), (-18, -18, 7), (18, -18, 8), (-10, 7, 6), (10, 7, 5), (0, -10, 5), (5, -5, 4),
-            (-85, -68, 31), (82, -80, 46), (112, 10, 6)]
 
 mel = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-FLOAT1, FLOAT3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
 MP = unreal.MaterialProperty
 
 
@@ -100,111 +94,8 @@ for actor in actors.get_all_level_actors():  # Lo que puso la vez anterior
 
 
 # ---- Materiales ----
-def ground_code(slabs):
-    """Color del suelo en un punto del mundo (P, cm). Lo usan el suelo y las matas: por eso se funden.
-
-    slabs: pinta también las losas del camino (las matas no las necesitan). earth_at() repite la tierra en Python.
-    """
-    lines = [PINCEL, "float2 p = P.xy / 100.0;",
-             "float rasgo = (k.n(p * 0.9) - 0.5) * 2.2 + (k.n(p * 3.1) - 0.5) * 0.7;",
-             "float tierra = 0.0;"]
-    for x, y, radius in EARTH_SPOTS:
-        lines.append(f"tierra = max(tierra, smoothstep(0.5, -0.5, length(p - float2({x:.2f}, {y:.2f})) - {radius:.2f} + rasgo));")
-        if (x, y) == (0, 0):  # El pueblo no es una explanada vacía: islas de césped entre las casas y hacia fuera
-            lines.append("tierra *= 1.0 - smoothstep(0.52, 0.64, k.n(p * 0.14 + 70.0)) * smoothstep(%.1f, %.1f, length(p));" % VILLAGE_CLEAR)
-    lines.append("float senda = 0.0;")
-    for x0, y0, x1, y1, half in EARTH_PATHS:
-        lines.append("{ float2 a = float2(%.2f, %.2f), b = float2(%.2f, %.2f) - a; "
-                     "float d = length(p - a - b * saturate(dot(p - a, b) / dot(b, b))); "
-                     "tierra = max(tierra, smoothstep(0.4, -0.4, d - %.2f + rasgo * 0.6)); "
-                     "senda = max(senda, smoothstep(0.15, -0.15, d - %.2f + rasgo * 0.35)); }" % (x0, y0, x1, y1, half, half - 0.35))
-    lines += [
-        "float2 giro = float2(dot(p, float2(0.82, 0.57)), dot(p, float2(-0.57, 0.82)));",
-        "float trazo = k.mancha(giro * float2(0.55, 1.5)) * 0.6 + k.mancha(giro * float2(1.7, 4.2) + 9.0) * 0.4;",
-        "float grande = k.n(p * 0.085) * 0.65 + k.n(p * 0.27 + 31.0) * 0.35;",
-        "float t = saturate((grande - 0.5) * 1.3 + 0.48 + (trazo - 0.5) * %.3f);" % (ESTILO["pincelada"] * 2.2),
-        f"float3 hierba = k.tonos(t, {f3(GRASS[0])}, {f3(GRASS[1])}, {f3(GRASS[2])});",
-        f"float3 suelo = k.tonos(t, {f3(EARTH[0])}, {f3(EARTH[1])}, {f3(EARTH[2])});",
-        "float3 color = lerp(hierba, suelo, tierra);",
-    ]
-    if slabs:
-        lines += [
-            "float2 losa = k.losa(p * 1.25);",
-            "float piedra = senda * smoothstep(0.05, 0.16, losa.x) * step(0.14, losa.y);",
-            f"float3 tono = k.tonos(0.30 + losa.y * 0.35 + (trazo - 0.5) * 0.5, {f3(PAVING[0])}, {f3(PAVING[1])}, {f3(PAVING[2])});",
-            "color = lerp(color * (1.0 - 0.18 * senda), tono, piedra);",
-        ]
-    return "\n".join(lines)
-
-
-class Builder:
-    """Crea un material y ayuda a unir sus nodos; avisa si una unión falla."""
-
-    def __init__(self, name, **properties):
-        path = f"{FOLDER}/{name}"
-        if assets.does_asset_exist(path):
-            assets.delete_asset(path)
-        self.mat = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-        if not self.mat:
-            raise RuntimeError(f"No se pudo crear {path}")
-        for key, value in properties.items():
-            self.mat.set_editor_property(key, value)
-        self.y = 0
-
-    def node(self, cls, **values):
-        self.y += 160
-        made = mel.create_material_expression(self.mat, cls, -900, self.y)
-        for key, value in values.items():
-            made.set_editor_property(key, value)
-        return made
-
-    def link(self, source, target, pin="", output=""):
-        if not mel.connect_material_expressions(source, output, target, pin):
-            raise RuntimeError(f"{self.mat.get_name()}: no se pudo conectar la entrada «{pin}»")
-
-    def scalar(self, name, value):
-        return self.node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=value)
-
-    def vector(self, name, value):
-        return self.node(unreal.MaterialExpressionVectorParameter, parameter_name=name, default_value=unreal.LinearColor(*value, 1.0))
-
-    def position(self):
-        near = self.node(unreal.MaterialExpressionTruncateLWC)
-        self.link(self.node(unreal.MaterialExpressionWorldPosition), near)
-        return near
-
-    def custom(self, kind, code, **inputs):
-        made = self.node(unreal.MaterialExpressionCustom, output_type=kind, code=code)
-        pins = []
-        for label in inputs:
-            pin = unreal.CustomInput()
-            pin.set_editor_property("input_name", label)
-            pins.append(pin)
-        made.set_editor_property("inputs", pins)
-        for label, source in inputs.items():
-            source, output = source if isinstance(source, tuple) else (source, "")
-            self.link(source, made, label, output)
-        return made
-
-    def out(self, source, prop):
-        if isinstance(source, float):
-            source = self.node(unreal.MaterialExpressionConstant, r=source)
-        if not mel.connect_material_property(source, "", prop):
-            raise RuntimeError(f"{self.mat.get_name()}: no se pudo conectar la salida {prop}")
-
-    def done(self):
-        mel.recompile_material(self.mat)
-        assets.save_loaded_asset(self.mat)
-        unreal.log(f"[Estilo] Material {self.mat.get_name()}")
-        return self.mat
-
-
-def ground_material():
-    b = Builder("M_Suelo_Pictorico")
-    b.out(b.custom(FLOAT3, ground_code(True) + "\nreturn color;", P=b.position()), MP.MP_BASE_COLOR)
-    b.out(0.95, MP.MP_ROUGHNESS)
-    b.out(0.15, MP.MP_SPECULAR)
-    return b.done()
+def Builder(name, **properties):
+    return AnyBuilder(FOLDER, name, **properties)
 
 
 def grass_material():
@@ -448,41 +339,6 @@ def simple_mesh(mesh):
     return copy
 
 
-# El mismo ruido que el material (PINCEL), para saber desde aquí dónde pinta tierra.
-def _hash(x, y):
-    q = [v - math.floor(v) for v in (x * 0.1031, y * 0.1030, x * 0.0973)]
-    d = q[0] * (q[1] + 33.33) + q[1] * (q[2] + 33.33) + q[2] * (q[0] + 33.33)
-    q = [v + d for v in q]
-    return ((q[0] + q[1]) * q[2]) % 1.0
-
-
-def noise(x, y):
-    i, j = math.floor(x), math.floor(y)
-    u, v = x - i, y - j
-    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
-    return (_hash(i, j) * (1 - u) + _hash(i + 1, j) * u) * (1 - v) + (_hash(i, j + 1) * (1 - u) + _hash(i + 1, j + 1) * u) * v
-
-
-def smoothstep(a, b, x):
-    t = min(1.0, max(0.0, (x - a) / (b - a)))
-    return t * t * (3 - 2 * t)
-
-
-def earth_at(x, y):
-    """Cuánta tierra pinta el suelo en (x, y), de 0 (césped) a 1. Igual que ground_code()."""
-    rough = (noise(x * 0.9, y * 0.9) - 0.5) * 2.2 + (noise(x * 3.1, y * 3.1) - 0.5) * 0.7
-    earth = 0.0
-    for ex, ey, radius in EARTH_SPOTS:
-        earth = max(earth, smoothstep(0.5, -0.5, math.dist((x, y), (ex, ey)) - radius + rough))
-        if (ex, ey) == (0, 0):
-            earth *= 1 - smoothstep(0.52, 0.64, noise(x * 0.14 + 70, y * 0.14 + 70)) * smoothstep(*VILLAGE_CLEAR, math.hypot(x, y))
-    for x0, y0, x1, y1, half in EARTH_PATHS:
-        dx, dy = x1 - x0, y1 - y0
-        t = min(1.0, max(0.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
-        earth = max(earth, smoothstep(0.4, -0.4, math.dist((x, y), (x0 + dx * t, y0 + dy * t)) - half + rough * 0.6))
-    return earth
-
-
 def plant_grass():
     material = grass_material()
     tufts = [tuft_mesh(f"SM_Mata_{i + 1}", 40 + i, material) for i in range(3)]
@@ -500,7 +356,7 @@ def plant_grass():
         # Manchas densas y calvas, en vez de un reparto parejo.
         if noise(x * 0.22 + 200, y * 0.22 + 200) < rng.uniform(0.2, 0.8):
             continue
-        if any(math.dist((x, y), (cx, cy)) < r for cx, cy, r in NO_GRASS) or earth_at(x, y) > 0.3:
+        if any(math.dist((x, y), (cx, cy)) < r for cx, cy, r in NO_GRASS) or earth_at(x, y) > 0.3 or village_life.covers(x, y):
             continue
         size = rng.uniform(0.75, 1.5)
         group.add_mesh_instance(rng.choice(tufts), unreal.Transform(unreal.Vector(x * M, y * M, 0), unreal.Rotator(0, 0, rng.uniform(0, 360)),

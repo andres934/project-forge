@@ -367,6 +367,7 @@ void AForgeCharacter::ShowTool(const forge::ToolDef* Tool)
 	{
 		return;
 	}
+	ForgeResetToolParts(*ToolHandleMesh, *ToolHeadMesh);
 	// Mango a lo largo de X (la mano izquierda va 26 cm por debajo de la derecha) y filo hacia +Y (los nudillos).
 	ToolHandleMesh->SetRelativeScale3D(FVector(0.84f, 0.035f, 0.035f));
 	ToolHandleMesh->SetRelativeLocation(FVector(14.f, 0.f, 0.f));
@@ -397,27 +398,8 @@ void AForgeCharacter::ShowCraftTool(const forge::RecipeDef& Recipe)
 	}
 	SwordPivot->SetVisibility(false, true);
 	ToolPivot->SetVisibility(true, true);
-	const FLinearColor Wood(0.25f, 0.14f, 0.06f);
-	const FLinearColor Metal(0.30f, 0.31f, 0.33f);
-	if (Recipe.station == forge::CraftStation::Bench && bProcess)
-	{
-		// Sierra: mango corto en la mano y hoja larga hacia delante.
-		ToolHandleMesh->SetRelativeScale3D(FVector(0.13f, 0.06f, 0.03f));
-		ToolHandleMesh->SetRelativeLocation(FVector::ZeroVector);
-		ToolHeadMesh->SetRelativeScale3D(FVector(0.11f, 0.58f, 0.006f));
-		ToolHeadMesh->SetRelativeLocation(FVector(0.f, 32.f, 0.f));
-	}
-	else
-	{
-		// Martillo de forja o maza de carpintero, a una mano.
-		const bool bMallet = Recipe.station == forge::CraftStation::Bench;
-		ToolHandleMesh->SetRelativeScale3D(FVector(0.36f, 0.03f, 0.03f));
-		ToolHandleMesh->SetRelativeLocation(FVector(11.f, 0.f, 0.f));
-		ToolHeadMesh->SetRelativeScale3D(bMallet ? FVector(0.09f, 0.15f, 0.08f) : FVector(0.055f, 0.16f, 0.055f));
-		ToolHeadMesh->SetRelativeLocation(FVector(27.f, 1.f, 0.f));
-	}
-	PaintPiece(ToolHandleMesh, Wood);
-	PaintPiece(ToolHeadMesh, Recipe.station == forge::CraftStation::Bench && !bProcess ? FLinearColor(0.42f, 0.27f, 0.13f) : Metal);
+	const bool bBench = Recipe.station == forge::CraftStation::Bench;
+	ForgeShapeCraftTool(*ToolHandleMesh, *ToolHeadMesh, !bBench ? EForgeCraftTool::Hammer : bProcess ? EForgeCraftTool::Saw : EForgeCraftTool::Mallet);
 	AttachToolPivot();
 }
 

@@ -13,6 +13,11 @@ from contextlib import contextmanager
 PIEDRA, MADERA, YESO, TEJA, METAL, TELA, CRISTAL, HOJA = (i / 7 for i in range(8))
 
 
+def loose(kind, amount):
+    """El mismo tipo de pintura, con cuánto lo mueve el viento (0 a 1) en el hueco que deja el alfa hasta el siguiente."""
+    return kind + 0.45 * min(1.0, max(0.0, amount)) / 7
+
+
 def add(a, b, k=1.0):
     return (a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k)
 
@@ -66,7 +71,8 @@ class Mesh:
         return tuple(min(1.0, c * k) for c in color)
 
     def face(self, pts, out, color, kind, grain=None, smooth=None, shift=None, uvs=None):
-        """Polígono convexo. out: hacia dónde mira; smooth: normales por vértice; grain: dirección de la veta."""
+        """Polígono convexo. out: hacia dónde mira; smooth: normales por vértice; grain: dirección de la veta.
+        kind: uno para toda la cara o una lista, uno por vértice (telas sueltas, ver loose())."""
         n = (0.0, 0.0, 0.0)
         for i in range(1, len(pts) - 1):
             n = add(n, cross(sub(pts[i], pts[0]), sub(pts[i + 1], pts[0])))
@@ -77,6 +83,7 @@ class Mesh:
             pts, n = pts[::-1], (-n[0], -n[1], -n[2])
             smooth = smooth[::-1] if smooth else None
             uvs = uvs[::-1] if uvs else None
+            kind = kind[::-1] if isinstance(kind, list) else kind
         u = grain or (pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2])
         u = add(u, n, -dot(u, n))
         if dot(u, u) < 1e-8:  # La veta sale de cara: es una testa
@@ -85,12 +92,12 @@ class Mesh:
         v = cross(n, u)
         su, sv = shift or (0.0, 0.0)
         first = len(self.points)
-        paint = tuple(math.sqrt(max(0.0, c)) for c in color) + (kind,)
+        paint = tuple(math.sqrt(max(0.0, c)) for c in color)
         for i, p in enumerate(pts):
             self.points.append(self._point(p))
             self.normals.append(self._direction(smooth[i] if smooth else n))
             self.uvs.append((uvs[i][0] + su, uvs[i][1] + sv) if uvs else (dot(p, u) + su, dot(p, v) + sv))
-            self.colors.append(paint)
+            self.colors.append(paint + (kind[i] if isinstance(kind, list) else kind,))
         for i in range(1, len(pts) - 1):  # Unreal es zurdo: el orden va al revés
             self.triangles.append((first, first + i + 1, first + i))
 
@@ -222,11 +229,30 @@ class Mesh:
         c = min(radius * 0.25, length * 0.2)
         self.lathe(p, [(radius - c, 0), (radius, c), (radius * taper, length - c), (radius * taper - c, length)], color, kind, sides, d, lump=lump, cap=cap)
 
-    def cloth(self, grid, color_of, thick=0.02):
-        """Tela: malla de puntos [fila][columna], vista por los dos lados. color_of(columna)."""
+    def cloth(self, grid, color_of, thick=0.02, sway=None):
+        """Tela: malla de puntos [fila][columna], vista por los dos lados. color_of(columna). sway(fila, columna): cuánto
+        la mueve el viento en ese punto, de 0 a 1; solo se nota en las mallas con M_Pueblo_Viento."""
+        if sway:  # Suelta: normales compartidas, para que no se abran rendijas entre los paños ni al moverse
+            rows, cols = len(grid), len(grid[0])
+
+            def normal(i, j):
+                a, b = grid[i][min(j + 1, cols - 1)], grid[i][max(j - 1, 0)]
+                d, e = grid[min(i + 1, rows - 1)][j], grid[max(i - 1, 0)][j]
+                return unit(cross(sub(a, b), sub(d, e)))
+
+            facing = [[normal(i, j) for j in range(cols)] for i in range(rows)]
+            for r in range(rows - 1):
+                for c in range(cols - 1):
+                    spots = [(r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c)]
+                    kind = [loose(TELA, sway(i, j)) for i, j in spots]
+                    for s in (1, -1):
+                        out = [tuple(v * s for v in facing[i][j]) for i, j in spots]
+                        self.face([add(grid[i][j], n, thick / 2) for (i, j), n in zip(spots, out)], out[0], color_of(c), kind, smooth=out)
+            return
         for r in range(len(grid) - 1):
             for c in range(len(grid[0]) - 1):
-                quad = [grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]]
+                spots = [(r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c)]
+                quad = [grid[i][j] for i, j in spots]
                 n = unit(cross(sub(quad[1], quad[0]), sub(quad[3], quad[0])))
                 if n[2] < 0:
                     n = (-n[0], -n[1], -n[2])
