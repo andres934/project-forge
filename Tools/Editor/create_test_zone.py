@@ -16,6 +16,7 @@ import unreal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import place_villagers  # noqa: E402  Los cinco vecinos del pueblo
 import zone_assets  # noqa: E402  Modelos de terceros opcionales (hito 6+, provisional)
+import village_life  # noqa: E402
 import zone_buildings  # noqa: E402  Edificios del pueblo, con geometría propia
 
 MAP_PATH = "/Game/Maps/ZonaPruebas"
@@ -597,19 +598,15 @@ def counter(counter_id, x, y):
 
 
 # ---- Pueblo (0, 0) ----
-label("Pueblo", 0, 0, 9)
 # Edificios con geometría propia, pequeños y con el frente hacia la plaza (medidas PROVISIONALES).
 zone_buildings.build_village(actors, PREFIX)
+village_life.build_life(actors, PREFIX)
 station("horno", -11.6, 7.0, 105, (0, 0, 112), (80, 100, 12))
 station("yunque", -9, 3.2, 72)
 station("banco", 10, 7.3, 85)
 counter("comerciante", 0, -9.2)
 counter("almacen", 4.1, -4.2)
 place_villagers.place(actors)
-label("Forja", -10, 6, 7)
-label("Carpinteria", 10, 6, 5)
-label("Comerciante", 0, -10, 5)
-label("Almacen", 4, -4, 4)
 # Caminos de piedra (Megascans) del pueblo al punto seguro, al campo de entrenamiento y a la pradera.
 path_tiles("Camino_Sur", (0, -12), (0, -30))
 path_tiles("Camino_Campo", (12, 0), (33, 0))
