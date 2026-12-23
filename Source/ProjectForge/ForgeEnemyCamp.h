@@ -27,6 +27,9 @@ public:
 	// Panel de pruebas: todos vuelven ya, vivos y en su puesto (o dormidos, si es de oleadas).
 	void ResetCamp();
 	FString DescribeState() const;
+	// Lo que cuenta el vigía: cuántos hay en pie y el nivel del más bajo.
+	int32 CountAlive() const;
+	int32 GetZoneLevel() const;
 
 	// ---- Lo rellena el script del mapa (por campamento) ----
 	UPROPERTY(EditAnywhere, Category = "Forge|Campamento") FString ZoneName = TEXT("Campamento");

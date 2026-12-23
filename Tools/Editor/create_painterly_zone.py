@@ -26,8 +26,12 @@ UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Edit
 import math
 import os
 import random
+import sys
 
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pincel import CLIFF, COAST, EARTH, GRASS, PAVING, PINCEL, STONE, SUN_YAW, f3  # noqa: E402
 
 SOURCE_MAP = "/Game/Maps/ZonaPruebas"
 FOLDER = "/Game/Local/Estilo"
@@ -51,27 +55,10 @@ ESTILO = {
     "cielo": 1.1,          # Relleno del cielo. Con 1,35 y tinte azul, las sombras y el metal oscuro salían azules
     "azul_cielo": 1.4,     # Brillo del cielo de fondo (1 = el del mapa aprobado, que queda apagado)
 }
-# Paletas: sombra, medio y luz (lineales). Pocas y emparentadas: es lo que da unidad a la imagen.
-CLIFF = ((0.062, 0.050, 0.058), (0.180, 0.130, 0.098), (0.340, 0.255, 0.175))       # Cantera: ocre tostado
-COAST = ((0.058, 0.060, 0.074), (0.155, 0.142, 0.128), (0.300, 0.265, 0.210))       # Costa: gris cálido
-STONE = ((0.066, 0.065, 0.072), (0.150, 0.140, 0.124), (0.285, 0.260, 0.212))
-PAVING = ((0.105, 0.088, 0.070), (0.195, 0.168, 0.132), (0.300, 0.262, 0.205))      # Losas del camino
-PLASTER = ((0.170, 0.135, 0.100), (0.300, 0.245, 0.180), (0.410, 0.345, 0.255))
-ROOF = ((0.070, 0.032, 0.024), (0.165, 0.072, 0.048), (0.250, 0.122, 0.082))        # Teja apagada, sin manchas naranjas
-WOOD = ((0.045, 0.030, 0.024), (0.120, 0.078, 0.050), (0.215, 0.150, 0.098))
-GRASS = ((0.050, 0.092, 0.034), (0.098, 0.160, 0.047), (0.180, 0.225, 0.072))
-EARTH = ((0.105, 0.070, 0.048), (0.185, 0.128, 0.082), (0.275, 0.205, 0.132))
 ROCKS = {  # Trozo del nombre de la malla: paleta
     "vefkehbva": COAST, "veqnci0db": COAST, "uchoab3fa": CLIFF, "uchwaffda": CLIFF,
     "wfcpbds": STONE, "tbiwO": STONE, "pkjsG": STONE, "vixtbbtdw": STONE,
 }
-# Casas: sus materiales llevan las texturas fijas, así que se pintan con el de la roca y esas mismas texturas.
-HOUSES = {  # Material: (textura sin sufijo, paleta)
-    "M_Wall_Plaster": ("T_Plaster", PLASTER), "M_Wall_Stone": ("T_StoneWall", STONE), "MI_Stone_Trim": ("T_Stone", STONE),
-    "M_Wood": ("T_Wood", WOOD), "M_Wood_Trim": ("T_Wood_Trim", WOOD), "MI_Wood_Trim": ("T_Wood_Trim", WOOD),
-    "M_Wall_Frame": ("T_Wood_Frame", WOOD), "MI_Roof": ("T_Roof", ROOF),
-}
-HOUSE_TEXTURES = "/Game/Medieval/Textures/Building_Textures"
 # Claros de tierra (x, y, radio en m) y caminos de losas (x0, y0, x1, y1, medio ancho), los de create_test_zone.py.
 EARTH_SPOTS = [(0, 0, 49), (40, 88, 8.6), (45, 0, 12.6), (-102, -8, 7.6)]
 EARTH_PATHS = [(8, 12, 35, 78, 1.5), (0, -12, 0, -30, 1.5), (12, 0, 33, 0, 1.5)]
@@ -113,55 +100,6 @@ for actor in actors.get_all_level_actors():  # Lo que puso la vez anterior
 
 
 # ---- Materiales ----
-# Ruido y pinceladas propios. «mancha» da un tono por pincelada, con los bordes fundidos.
-PINCEL = """
-struct Pincel
-{
-    float2 h2(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.xx + q.yz) * q.zy); }
-    float n(float2 p)
-    {
-        float2 i = floor(p), f = frac(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return lerp(lerp(h2(i).x, h2(i + float2(1,0)).x, f.x), lerp(h2(i + float2(0,1)).x, h2(i + float2(1,1)).x, f.x), f.y);
-    }
-    float mancha(float2 p)
-    {
-        float2 i = floor(p), f = frac(p);
-        float total = 0.0, peso = 0.0;
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-        {
-            float2 g = float2(x, y), r = h2(i + g), d = g + r - f;
-            float w = exp(-9.0 * dot(d, d));
-            total += w * h2(i + g + 57.0).y;
-            peso += w;
-        }
-        return total / max(peso, 1e-4);
-    }
-    float2 losa(float2 p)  // x: distancia a la junta (0 = en la junta); y: número al azar de la losa
-    {
-        float2 i = floor(p), f = frac(p);
-        float a = 8.0, b = 8.0, quien = 0.0;
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-        {
-            float2 g = float2(x, y);
-            float d = length(g + 0.15 + 0.7 * h2(i + g) - f);
-            if (d < a) { b = a; a = d; quien = h2(i + g + 91.0).x; } else if (d < b) b = d;
-        }
-        return float2(b - a, quien);
-    }
-    float3 tonos(float t, float3 a, float3 b, float3 c)
-    {
-        t = saturate(t);
-        return t < 0.5 ? lerp(a, b, smoothstep(0.0, 0.5, t)) : lerp(b, c, smoothstep(0.5, 1.0, t));
-    }
-} k;
-"""
-
-
-def f3(color):
-    return "float3(%.4f, %.4f, %.4f)" % tuple(color)
-
-
 def ground_code(slabs):
     """Color del suelo en un punto del mundo (P, cm). Lo usan el suelo y las matas: por eso se funden.
 
@@ -430,19 +368,6 @@ def rock_instance(material, palette, textures=None, **scalars):
     return rock_done[key]
 
 
-def house_material(material):
-    """Versión pintada de un material de las casas, o None si no se toca (ventanas, metal, suelos)."""
-    name = material.get_name() if material else ""
-    if name not in HOUSES:
-        return None
-    prefix, palette = HOUSES[name]
-    textures = [unreal.load_asset(f"{HOUSE_TEXTURES}/{prefix}{suffix}") for suffix in ("_BS", "_N")]
-    if not all(textures) or any(t.get_editor_property("virtual_texture_streaming") for t in textures):
-        unreal.log_warning(f"[Estilo] {name}: sus texturas faltan o son virtuales; se queda como está")
-        return None
-    return rock_instance(material, palette, textures, Suavizado=1.5, Variedad=0.0, Pincelada=0.12)
-
-
 # Verdes emparentados con los del césped; en estos materiales 0,5 es «sin tinte».
 LEAF_TINT = {"Spruce": (0.40, 0.52, 0.42), "Oak": (0.50, 0.56, 0.36), "Ash": (0.55, 0.58, 0.34)}
 
@@ -587,7 +512,7 @@ def plant_grass():
 # ---- Aplicarlo al mapa ----
 ground, puffs = ground_material(), cloud_material()
 DIRT = unreal.load_asset("/Game/Local/Zona/M_Suelo_Tierra")
-count = {"rocas": 0, "arboles": 0, "suelos": 0, "casas": 0}
+count = {"rocas": 0, "arboles": 0, "suelos": 0}
 GROUND_ACTORS = ("Suelo", "Zona_Suelo_Exterior")
 FLAT_DISCS = ("Zona_Suelo_Pueblo", "Zona_Campamento_Saqueadores", "Zona_Arena", "Zona_Cantera_Suelo")
 for actor in actors.get_all_level_actors():
@@ -619,12 +544,6 @@ for actor in actors.get_all_level_actors():
                 # mapa, invisibles, para que se sigan oyendo pisadas de piedra.
                 component.set_visibility(False)
                 component.set_hidden_in_game(True)
-            elif mesh:
-                for slot in range(component.get_num_materials()):
-                    painted = house_material(mesh.get_material(slot))
-                    if painted:
-                        component.set_material(slot, painted)
-                        count["casas"] += 1
         elif isinstance(component, unreal.SkeletalMeshComponent):
             mesh = component.get_skeletal_mesh_asset()
             if mesh and mesh.get_name().startswith("Tree_"):
@@ -637,7 +556,7 @@ plant_grass()
 # ---- Luz, bruma e imagen ----
 for actor in actors.get_all_level_actors():
     if isinstance(actor, unreal.DirectionalLight):
-        actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=-38, yaw=78), False)
+        actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=-38, yaw=SUN_YAW), False)
         for key, value in (("intensity", ESTILO["sol"]), ("light_color", unreal.Color(r=255, g=232, b=200, a=255)), ("light_source_angle", 1.5)):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.SkyLight):

@@ -43,6 +43,8 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 10 | Fabricación (GDD 1.2.4 y 4.1): horno, yunque y banco de carpintero en el pueblo con E; 27 recetas de bronce y acero (lingotes, tablones, herramientas, guanteletes, armadura, hojas y empuñaduras), rareza según la maestría, propiedades ocultas que se revelan con el uso, suplementos, golpe preciso opcional al forjar, equipo en el menú lateral (pestañas Equipo y Estación), encargo guiado del herrero hasta la primera espada, guardado en formato 2 con migración y animaciones propias (craft_anims.py) | Hecho (aprobado por Paola el 21 dic; compilado y comprobado en el editor: encargo completo por consola, 111–116 FPS en el pueblo; cifras provisionales). Comprobado en juego el 22 dic: suplementos (hueso y resina; falta la esquirla de cuarzo). Un recorrido automático hasta la primera espada tarda 2 min 21 s, sin menús ni enemigos, frente a los 10–15 min buscados: por decidir. Con el teclado solo se abre y se cierra la estación; elegir y fabricar es con el ratón |
 | 10b | Primera arma a elegir en el encargo del herrero (guanteletes de una pieza o espada) y guantelete «Articulado» visible en las manos, en bronce y acero: modelo propio hecho por código a la medida del esqueleto (forge/GauntletModel.h, se dibuja con forge_gauntlet) | Hecho (aprobado por Paola el 22 dic; compilado y comprobado en el editor: modelo ajustado a la malla del maniquí, encargo completo con guanteletes y cambio de arma a medias, unos 109 FPS en el pueblo con ellos y 112 sin ellos; el encargo con la espada no se ha recorrido entero dentro del juego: reservado por Paola para cuando se implemente y refine la espada) |
 | 11 | Inventario y comercio (GDD 3.2, 3.4, 3.8 y bloque 9): 40 espacios con pilas de 999 y almacén sin límite en el pueblo, monedas, comerciante (compra al 50 % del valor y vende lo básico con existencias que se reponen), equipo de verdad en el botín de los enemigos, 3 conjuntos guardados que se cambian con X, poción de curación con Z (animación propia, item_anims.py), planos comprables y guardado en formato 3 con migración. La prima por escasez queda para MVP1.5 | Hecho (aprobado por Paola el 22 dic; compilado y comprobado en el editor por consola, 115 FPS en el pueblo; cifras provisionales). Comprobado en juego el 22 dic: teclas E, X, Z y Tab, botín de enemigos y reposición por tiempo |
+| 11b | Vecinos del pueblo (Paola, 23 dic): herrero, comerciante, encargado del almacén, carpintero y vigía con el maniquí del personaje principal, nombre sobre la cabeza, se giran hacia ti y hablan con E según la partida (`forge/Villagers.h`, `AForgeVillager`, `Tools/Editor/place_villagers.py`) | Hecho (aprobado por Paola el 23 dic) |
+| 11c | Edificios del pueblo con geometría propia en estilo pictórico (Paola, 23 dic: sin huecos): cuatro casas, forja con hogar y yunque, carpintería, puesto y almacén. Se generan en `Content/Local/Pueblo`, que no se sube: en un PC nuevo, ejecutar `Tools/Editor/rebuild_village.py` (formas en `village_geometry.py`, diseño en `zone_buildings.py`) | Hecho (aprobado por Paola el 23 dic) |
 | 13 | Mazmorra procedural (GDD 2.6, 2.8 y bloque 7): la grieta de anomalía es el acceso (E) y detrás hay una mazmorra distinta cada vez, hecha con generador y piezas propias: 6–10 salas, sellos que se abren al limpiar cada sala, encuentros por plantilla, élite, tesoro, descanso, trampas de púas, puerta del jefe, cofre final con probabilidades, plano junto al botón de salida, 3 intentos y guardado en formato 4 con la semilla | Hecho (aprobado por Paola el 22 dic; cifras provisionales; compilado y comprobado en el editor: entrada, sellos, trampas, tres muertes, guardado dentro y salida; unos 114 FPS). Comprobado en juego el 22 dic: salir manteniendo G y cofres. Sin valorar: duración real |
 | 14 | Jefe de la mazmorra (GDD 2.7 y 5.5): bestia de la anomalía de tres fases (Acecho, Grieta, Desgarro) con cuerpo y animaciones propias hechas por código, embestida que la deja clavada, onda que se salta, larvas con núcleo expuesto, salto con grietas, barra grande con icono y marcas de fase, y núcleo de anomalía garantizado | Hecho (aprobado por Paola el 22 dic por tarjeta; cifras provisionales; compilado y comprobado en el editor: ataques, fases, muerte, victoria, cofre y salida; unos 107 FPS). Sin valorar: duración y dificultad jugando |
 | 12 | Región completa (después del 14) | |
@@ -171,6 +173,14 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - Poción de curación menor (Z): 35 % de la vida, 0,8 s, 12 s de espera; un golpe la corta sin gastarla. También la
   sueltan a veces saqueadores, lanzadores (5 %) y duelistas (10 %).
 
+## Elecciones provisionales de los vecinos (23 dic)
+
+- Son cinco, el máximo del GDD para el MVP1. Imprescindibles, herrero y comerciante; el encargado del almacén y el carpintero
+  dan cara a lo que ya se usaba con E, y el vigía cuenta cómo está la grieta y qué hay en cada zona, girándose hacia ella.
+- Comerciante, encargado y carpintero se usan tanto desde el mostrador o el banco como desde donde está cada uno.
+- Todos llevan el mismo maniquí y se distinguen por el nombre. Frases, posiciones y distancias: PROVISIONAL.
+- No se les puede pegar ni fijar. Sin horario hasta que haya día y noche (GDD 8.2).
+
 ## Elecciones provisionales de la mazmorra (hito 13)
 
 - La decoración (columnas, escombros, cristales) la coloca nuestro generador en vez de un grafo PCG: así se prueba con
@@ -224,7 +234,7 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 
 ## Pendientes para el hito 15 (arte y animación)
 
-- Estilo pictórico: roca gris facetada muy de cerca, acantilados en sombra muy oscuros, piezas grises sin pintar (arco de la grieta, yunque, horno, herrero, comerciante), maniquí blanco del jugador y, sin probar, el sonido de las islas de césped del pueblo.
+- Estilo pictórico: roca gris facetada muy de cerca, acantilados en sombra muy oscuros, piezas grises sin pintar (arco de la grieta), vecinos con el maniquí blanco, maniquí blanco del jugador y, sin probar, el sonido de las islas de césped del pueblo.
 - Animaciones de espada propias: hoy el combo usa las de puños y solo 2 de sus 4 golpes conectan (el tajo horizontal
   y la estocada mueven la mano izquierda, y la espada va en la derecha).
 - Bestia de la anomalía: malla, sonidos, música y partículas definitivos (hoy, formas básicas con animación por código).
@@ -241,8 +251,8 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - Enemigo lanzado al aire: ahora solo vuela su cilindro; falta animación de caída y de levantarse.
 - Animaciones de espada: las de Paragon Kwang se descartaron el 18 dic; se refinan en otro hito (ahora usan las del maniquí).
 - Recolección (hito 9): pico y hacha son cubos grises, el mineral son cubos de color sobre la roca y el tocón un cilindro del ancho del tronco; faltan modelos, astillas, chispas y sonidos de golpe, caída y rotura.
-- Fabricación (hito 10): el martillo y la sierra son cubos, el horno es un cubo con brasas y el herrero un cilindro; faltan modelos, fuelle, chispas, humo, sonidos y que la armadura puesta se vea en el personaje.
+- Fabricación (hito 10): el martillo y la sierra son cubos, el horno es un cubo con brasas; faltan modelos, fuelle, chispas, humo, sonidos y que la armadura puesta se vea en el personaje.
 - Mazmorra (hito 13): salas de cubos con materiales propios, sellos que son losas lisas, cofres de dos cubos y grieta de una esfera aplastada; faltan piezas modeladas, partículas de la grieta, humedad, sonidos y animación de abrir el cofre.
-- Comercio (hito 11): el comerciante es un cilindro, la poción no se ve en la mano al beber y faltan sonidos de monedas, compra y poción.
+- Comercio (hito 11): la poción no se ve en la mano al beber y faltan sonidos de monedas, compra y poción.
 - Interfaz (hito 7): iconos de disciplinas, armas, habilidades y objetos (ahora son iniciales sobre un color) y estilo final del menú lateral y la barra.
 - Árboles de la zona: son mallas estáticas instanciadas (Megaplants pasadas a estáticas con Nanite), sin viento; refinarlo más adelante.
