@@ -273,7 +273,7 @@ void buildBracers(Outfit& o) {
         }};
         o.on(elbow, kPadding).plate([=](double u, double v) { return fore.at(1.5 + 12.5 * u, 2 * kPi * v, 0.75); }, 5, 22, 0.3, true, [=](double u) { return fore.f.at(1.5 + 12.5 * u, 0, 0); });
         // Codo y rodilla llevan una bola de acolchado: al doblarse no se abre hueco.
-        o.ball(elbow, kPadding, fore.f.at(0.2, -0.4, -0.6), {6.5, 6.6, 6.6}, 8, 16);
+        o.ball(elbow, kPadding, fore.f.at(0.4, -1.3, 0.5), {5.9, 6.0, 5.9}, 8, 16);
         // El hueco de dentro del codo queda libre: el brazo se dobla hacia delante.
         lame(o, elbow, fore, 3.0, 8.6, -kPi, 1.05, 1.0, 0.1);
         lame(o, elbow, fore, 7.6, 13.0, -kPi, kPi, 0.75, 0.1);
@@ -282,7 +282,7 @@ void buildBracers(Outfit& o) {
         const Frame cup = makeFrame(at, add(at, tip), {0, 0, 1}, {side, 0, 0});
         const auto shell = [=](double u, double v, double extra) {
             const double a = 0.5 * kPi * u, b = 2 * kPi * v;
-            return cup.at((7.6 + extra) * std::cos(a) - 0.6, (6.7 + extra) * std::sin(a) * std::cos(b), (7.2 + extra) * std::sin(a) * std::sin(b));
+            return cup.at((7.9 + extra) * std::cos(a) - 0.6, (7.2 + extra) * std::sin(a) * std::cos(b), (7.6 + extra) * std::sin(a) * std::sin(b));
         };
         const auto centre = [=](double) { return cup.at(-1, 0, 0); };
         o.on(elbow, kMetal).plate([=](double u, double v) { return shell(0.02 + 0.98 * u, v, 0); }, 8, 24, 0.4, true, centre);
