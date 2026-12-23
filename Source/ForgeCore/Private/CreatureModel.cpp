@@ -40,7 +40,7 @@ CreatureLook creatureLook(CreatureKind kind, CreaturePaint paint) {
     static_assert(std::size(kColors) == static_cast<std::size_t>(CreatureKind::Count));
     static constexpr CreatureLook kLooks[kPaints] = {
         {"pelo", 0, 0.95, 0},  {"oscuro", 0, 0.95, 0}, {"claro", 0, 0.95, 0},  {"casco", 0, 0.5, 0}, {"hueso", 0, 0.45, 0}, {"piel", 0, 0.7, 0}, {"placa", 0, 0.9, 0},
-        {"surco", 0, 1.0, 0},  {"musgo", 0, 1.0, 0},   {"flor", 0, 0.8, 0},    {"ojo", 0, 0.3, 0.7}, {"cristal", 0, 0.25, 0.55}, {"brillo", 0, 0.4, 1.0}};
+        {"surco", 0, 1.0, 0},  {"musgo", 0, 1.0, 0},   {"flor", 0, 0.8, 0},    {"ojo", 0, 0.3, 0.7}, {"cristal", 0, 0.25, 0.14}, {"brillo", 0, 0.4, 0.35}};
     CreatureLook look = kLooks[static_cast<std::size_t>(paint)];
     look.rgb = kColors[static_cast<std::size_t>(kind)][static_cast<std::size_t>(paint)];
     if (kind == CreatureKind::Deer && paint == C::Eye) look.glow = 0;  // El único que no amenaza
@@ -390,8 +390,8 @@ std::vector<CreaturePiece> buildBoar() {
 
 std::vector<CreaturePiece> buildDeer() {
     Beast o;
-    const Loft trunk{{{{-55, 0, 99}, 9, 10}, {{-44, 0, 98}, 15.5, 17}, {{-22, 0, 95.5}, 15.8, 17.5}, {{2, 0, 93.5}, 16.6, 20}, {{24, 0, 95}, 17, 21.5}, {{42, 0, 99}, 14, 18}, {{52, 0, 103}, 9, 11.5}}};
-    const Loft neck{{{{34, 0, 99}, 14, 19.5}, {{49, 0, 116}, 8.8, 12}, {{57, 0, 131}, 7.0, 9}, {{60, 0, 145}, 6.4, 7.6}}, {-1, 0, 0.6}, 0.8};
+    const Loft trunk{{{{-55, 0, 99}, 9, 10}, {{-44, 0, 98}, 15.5, 17}, {{-22, 0, 95.5}, 15.8, 17.5}, {{2, 0, 93.5}, 16.6, 20}, {{24, 0, 95}, 17, 21.5}, {{41, 0, 98}, 13.5, 17.5}, {{48, 0, 101}, 8, 11}}, {0, 0, 1}, 0.45};
+    const Loft neck{{{{36, 0, 99.5}, 14, 19.5}, {{49, 0, 116}, 8.8, 12}, {{57, 0, 131}, 7.0, 9}, {{60, 0, 145}, 6.4, 7.6}}, {-1, 0, 0.6}, 0.8};
     const Loft head{{{{55, 0, 147}, 6.3, 7.2}, {{64, 0, 148.5}, 7.8, 8.2}, {{74, 0, 146}, 6.2, 6.7}, {{84, 0, 142.3}, 4.3, 4.8}, {{93, 0, 139.8}, 3.7, 3.9}}};
     const Loft jaw{{{{71, 0, 140.5}, 4.0, 2.4}, {{82, 0, 137.4}, 2.8, 1.8}, {{90, 0, 136.6}, 2.2, 1.4}}};
     o.body(B::Body, C::Fur, trunk, 5, 26);
@@ -501,7 +501,7 @@ CreaturePose larvaPose(const CreatureState& s) {
         const double rear = i == 0 ? 1 : i == 1 ? 0.45 : 0;
         b.z += s.telegraph * alive * 26 * rear;
         b.pitch = s.telegraph * alive * 34 * rear;
-        b.x = s.lunge * alive * (i == 0 ? 26 : 12.0 / i) - s.telegraph * alive * 5 * rear;
+        b.x = s.lunge * alive * (22 - 5.5 * i) - s.telegraph * alive * 5 * rear;
         b.yaw += s.fall * (i - 2) * 16;  // Muerta queda enroscada
         b.x += s.fall * std::abs(i - 2) * (i < 2 ? -2.5 : 2.5);
     }
