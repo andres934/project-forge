@@ -16,6 +16,7 @@ Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_painterly_zone.py"
 """
 import math
+import os
 import random
 
 import unreal
@@ -61,6 +62,14 @@ MP = unreal.MaterialProperty
 
 
 # ---- El mapa: copia nueva a partir del aprobado ----
+# Lo generado la vez anterior se quita del disco antes de cargar nada: en modo comando, delete_asset no borra el mapa.
+disk = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Local", "Estilo")
+stale = [os.path.join(disk, f) for f in os.listdir(disk) if f.endswith((".uasset", ".umap"))] if os.path.isdir(disk) else []
+registry = unreal.AssetRegistryHelpers.get_asset_registry()
+registry.wait_for_completion()
+for old in stale:
+    os.remove(old)
+registry.scan_modified_asset_files(stale)  # Para que el registro olvide lo borrado
 if not levels.load_level(SOURCE_MAP):
     raise RuntimeError(f"No se pudo abrir {SOURCE_MAP}")
 if assets.does_asset_exist(MAP_PATH) and not assets.delete_asset(MAP_PATH):
@@ -238,9 +247,9 @@ def rock_material(base_texture, normal_texture):
     bump = b.node(sample, parameter_name="Relieve", texture=normal_texture, mip_value_mode=bias,
                   sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     softness = b.scalar("Suavizado", ESTILO["suavizado"])
-    b.link(softness, soft, "MipBias")
-    b.link(softness, bump, "MipBias")
-    b.link(b.node(unreal.MaterialExpressionConstant, r=11.0), average, "MipLevel")
+    b.link(softness, soft, "Bias")
+    b.link(softness, bump, "Bias")
+    b.link(b.node(unreal.MaterialExpressionConstant, r=11.0), average, "Level")
     tones = {f"C{i}": (b.vector(name, STONE[i]), "") for i, name in enumerate(("Sombra", "Medio", "Luz"))}
     color = b.custom(FLOAT3, PINCEL + """
 float3 peso = float3(0.3, 0.59, 0.11);
@@ -285,7 +294,7 @@ for (int s = 0; s < 4; s++)
     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++)
     {
         float2 q = ClampSceneTextureUV(uv + lado * float2(x, y) / 3.0 * radio * px, 14);
-        float3 c = SceneTextureLookup(q, 14, false).rgb;
+        float3 c = SceneTextureLookup(Parameters, q, 14, false).rgb;
         c = c / (1.0 + c);
         m += c;
         c2 += c * c;
