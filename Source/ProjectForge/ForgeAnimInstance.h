@@ -33,6 +33,7 @@ private:
 	const UAnimSequence* LegAnim = nullptr;
 	float LegTime = 0.f;
 	float LegWeight = 0.f;
+	TArray<TPair<FName, FQuat>> Grip;  // Dedos cerrados: hueso y giro local
 };
 
 UCLASS(Transient, Blueprintable, Config = Game)
@@ -51,6 +52,11 @@ public:
 	// Llamado desde el proxy en el hilo de juego: lee del personaje si está cargando y suaviza los pesos.
 	void UpdateChargeOverlay(float DeltaSeconds);
 
+	// Cierra la mano derecha sobre un mango, sea cual sea la animación (los enemigos con arma usan las andadas de manos
+	// abiertas). false la devuelve a la animación.
+	void SetGrip(bool bClosed);
+	const TArray<TPair<FName, FQuat>>& GetGrip() const { return Grip; }
+
 	const UAnimSequence* GetOverlayAnim() const { return OverlayAnim; }
 	float GetOverlayTime() const { return OverlayTime; }
 	float GetOverlayWeight() const { return OverlayWeight; }
@@ -64,6 +70,7 @@ protected:
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override;
 
 private:
+	TArray<TPair<FName, FQuat>> Grip;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> OverlayAnim;
 	float OverlayTime = 0.f;
 	float OverlayWeight = 0.f;

@@ -68,6 +68,8 @@ struct BossPoseInput {
     double gait = 0;          // Fase del paso, en radianes
     double speed = 0;         // 0 quieta, 1 a la carrera
 };
+// Fase del paso de una pata (0 delantera izquierda … 3 trasera derecha): se apoya al pasar por un múltiplo de 2π.
+FORGECORE_API double bossStepPhase(double gait, double speed, int leg);
 FORGECORE_API BossPose bossPose(const BossPoseInput& in);
 // Mezcla hacia b (alpha 1 = b).
 FORGECORE_API BossPose blendPose(const BossPose& a, const BossPose& b, double alpha);

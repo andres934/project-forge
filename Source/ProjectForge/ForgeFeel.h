@@ -8,6 +8,7 @@
 #include "GameFramework/Actor.h"
 
 #include "forge/Effects.h"
+#include "forge/EnemySounds.h"
 #include "forge/Feel.h"
 
 #include <string>
@@ -41,11 +42,14 @@ public:
 	// Atajos que no hacen nada si aún no existe. Axis: hacia dónde va el golpe.
 	static void Fx(const UObject* Context, const std::string& Id, const FVector& At, const FVector& Axis = FVector::UpVector, float Scale = 1.f);
 	static UAudioComponent* Sound(const UObject* Context, const std::string& Id, const FVector& At, float Volume = 1.f, float Pitch = 1.f);
+	// La voz de un cuerpo: va con él mientras suena.
+	static UAudioComponent* Voice(const AActor* Speaker, const forge::SoundPlay& Line);
 	static void Trail(const UObject* Context, const FVector& From, const FVector& To, float Width, float Life, const FLinearColor& Color, float Bright);
 	static void Flash(const UObject* Context, AActor* Victim, float Strength, const FLinearColor& Color = FLinearColor::White);
 
 	// Pisada en el suelo que haya debajo: sonido y polvo según el material. Size 1 = una persona corriendo.
-	void Step(const FVector& Above, const AActor* Walker, float Volume, float Size = 1.f);
+	// Foot: lo que añade el pie de cada cuerpo (zarpa, pezuña, bota pesada…); por defecto, solo el suelo.
+	void Step(const FVector& Above, const AActor* Walker, float Volume, float Size = 1.f, forge::FootKind Foot = forge::FootKind::Boot);
 	bool FloorUnder(const FVector& Above, const AActor* Ignored, FVector& OutPoint, forge::Surface& OutSurface) const;
 
 	bool HasVisuals() const { return LightQuads != nullptr && bVisuals; }
@@ -72,6 +76,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float FovPunch = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float SoundVolume = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float StepVolume = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float VoiceVolume = 1.f;  // Voces de los animales
 	// Mallas de suelo instanciadas que suenan a piedra y cuyo nombre no lo dice (las losas de Megascans llevan un código).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") TArray<FString> StoneFloorMeshes;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Sonido") float MediumImpact = 18.f;
@@ -80,6 +85,7 @@ public:
 private:
 	UInstancedStaticMeshComponent* MakeQuads(UMaterialInterface* Material, int32 SortPriority);
 	void LoadSounds();
+	UAudioComponent* Play(const std::string& Id, const FVector& At, float Volume, float Pitch, USceneComponent* Carrier = nullptr);
 	void FindPaintedGround();
 	void Draw(float DeltaSeconds);
 	void Fill(UInstancedStaticMeshComponent* Mesh, const forge::FxQuad* Quads, int32 Count, int32& LastCount);

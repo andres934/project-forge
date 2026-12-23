@@ -115,7 +115,8 @@ public:
 	float GetStaggerTimeLeft() const { return StaggerTimeLeft; }
 
 	// Golpe de un enemigo o muñeco (hitos 4 y 5): el núcleo decide bloqueo, parry, esquiva o golpe recibido.
-	void ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From);
+	// HitSound: lo que se oye si te alcanza (mordisco, corte…), encima de tu golpe recibido.
+	void ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AActor* From, const std::string& HitSound = std::string());
 	// Un enemigo ha caído: su botín (según el equipo que llevaba, hito 8) va a lo recogido en la salida.
 	void OnEnemyKilled(AActor* Enemy, const TArray<TPair<FString, int32>>& Loot);
 
@@ -589,7 +590,7 @@ private:
 	void FeelRelease();          // En cada impacto de la acción, toque a alguien o no
 	void FeelDash(const FVector& Direction, bool bStrike);
 	void FeelStance();
-	void FeelDefense(const forge::DefenseOutcome& Out, double Taken, const FVector& Away, AActor* From);
+	void FeelDefense(const forge::DefenseOutcome& Out, double Taken, const FVector& Away, AActor* From, const std::string& HitSound);
 	void FeelHurt(double Severity, const FVector& Away);
 	void FeelSteps(float DeltaSeconds);
 	void FeelCharge();

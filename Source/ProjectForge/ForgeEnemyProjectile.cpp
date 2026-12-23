@@ -4,6 +4,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "ForgeCharacter.h"
+
+#include "forge/EnemySounds.h"
 #include "ForgeOutfitVisual.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -99,7 +101,7 @@ void AForgeEnemyProjectile::Tick(float DeltaSeconds)
 			if (D.Size2D() <= HitRadius + 34.f && FMath::Abs(D.Z) <= 95.f)
 			{
 				// La defensa del jugador decide: esquiva, bloqueo, parry o golpe. El golpe viene de la jabalina.
-				Target->ReceiveEnemyAttack(Attack, this);
+				Target->ReceiveEnemyAttack(Attack, this, forge::hitSound(forge::OutfitKind::Javelineer));
 				Destroy();
 				return;
 			}

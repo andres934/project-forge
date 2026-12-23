@@ -78,6 +78,10 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Cámara:** empujón hacia donde va el golpe (2,5–18 cm) y cierre breve del campo de visión (hasta 5°), además de la
   sacudida y la micro-pausa que ya estaban aprobadas. Al encajar un golpe fuerte hay 0,05 s de micro-pausa.
 - **Los imparables avisan** con un destello rojo y un sonido que siempre es el mismo.
+- **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
+  lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
+  se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los
+  saqueadores no tienen voz. Cada cuánto hablan, qué volumen y hasta dónde llegan: PROVISIONAL.
 - **La espada no se toca:** sus golpes siguen sin efectos ni sonidos; la defensa y los pasos sí valen para las dos armas.
 - Todo se ajusta en `Config/DefaultGame.ini`, sección `ForgeFeel`. Se generan con `Tools/Arte/make_fx_textures.py` y
   `Tools/Audio/make_sounds.py`, y cada PC los importa con `Tools/Editor/create_combat_fx.py`.
@@ -109,7 +113,11 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - Cada PC crea los materiales con `Tools/Editor/create_enemy_assets.py`. Si faltan, el enemigo se ve como antes.
 - PROVISIONAL (Claude): el detalle y los colores de cada uno, cuánto se tiñe la ropa al avisar, y que el estandarte sustituya al
   cono dorado solo en el Caudillo (los demás élites lo conservan).
-- Falta: las criaturas, y cerrar los dedos sobre el arma.
+- Criaturas (`forge/CreatureModel.h`, vista previa con `forge_creature`): lobo de crin negra y antifaz, jabalí con corteza y
+  musgo, ciervo de astas con brotes y larva como cría de la bestia. Las mueve `forge::creaturePose` y las coloca
+  `FForgeCreatureVisual`; sin M_Ropa quedan las formas grises. Combate, colisión y medidas de siempre. PROVISIONAL.
+- Los enemigos con arma usan `ABP_Forge` para cerrar la mano derecha (`UForgeAnimInstance::SetGrip`).
+- Rótulos de las zonas girados hacia el pueblo: `Tools/Editor/face_zone_signs.py`, una vez por mapa.
 - Luz: el sol de la zona baja de 10 a 3 lux (`Tools/Editor/set_zone_light.py`) y el aviso normal pasa a un naranja de verdad.
 - Al morir y caer, cualquier enemigo (también criaturas y jefe) se deshace en ceniza con el viento, como pidió Paola el 23 dic
   (`FForgeAsh`, material `M_Ceniza`, del mismo script). PROVISIONAL: espera de 1,3 s, 2,8 s en deshacerse, dirección del viento.

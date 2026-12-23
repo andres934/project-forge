@@ -353,9 +353,15 @@ def ground_patch(role, label, x, y, size_m):
     surface(role, actor, size_m)
 
 
+def sign_yaw(x, y):
+    """Los rótulos se leen viniendo del pueblo, que está en el centro. Igual que en face_zone_signs.py."""
+    return math.degrees(math.atan2(-y, -x)) if math.hypot(x, y) > 25 else 0.0
+
+
 def label(text, x, y, z=6.0):
     actor = actors.spawn_actor_from_class(unreal.TextRenderActor, unreal.Vector(x * M, y * M, z * M))
     actor.set_actor_label(PREFIX + "Rotulo_" + text.replace(" ", "_"))
+    actor.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=sign_yaw(x, y)), False)
     comp = actor.text_render
     comp.set_text(unreal.Text(text))
     comp.set_world_size(140)

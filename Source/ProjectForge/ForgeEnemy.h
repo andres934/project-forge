@@ -13,12 +13,16 @@
 
 #include "ForgeAsh.h"
 #include "ForgeCombatant.h"
+#include "ForgeCreatureVisual.h"
 #include "ForgeOutfitVisual.h"
 #include "forge/Defense.h"
 #include "forge/Enemy.h"
+#include "forge/EnemySounds.h"
 
 #include "ForgeEnemy.generated.h"
 
+class AForgeFeel;
+class UAudioComponent;
 class UStaticMeshComponent;
 class USceneComponent;
 class UMaterialInstanceDynamic;
@@ -160,6 +164,8 @@ public:
 	// cuerpo de cilindro y esfera. Los colores de aviso funcionan igual en los dos casos.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftObjectPath MeshPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath AnimClassPath;
+	// La copia con UForgeAnimInstance (create_forge_abp.py): permite cerrar la mano sobre el arma. Si falta, AnimClassPath.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FSoftClassPath ForgeAnimClassPath;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float MeshScale = 1.f;  // 1 = 1,80 m
 	// Ropa sobre el maniquí (forge/EnemyOutfit.h): Saqueador, Lanzador, Duelista, Rompemuros, Caudillo o vacío. Con ella el
 	// arma es la del modelo, no el cubo. OutfitColors cambia sus colores: «pieza|RRGGBB» (capucha, tunica, piedra…).
@@ -227,6 +233,9 @@ public:
 	// Colmillos | Astas | Orejas | (vacío)
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString CreatureExtra;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 LarvaSegments = 4;
+	// Modelo de forge/CreatureModel.h: Lobo, Jabali, Ciervo, Larva o vacío (formas grises con las medidas de arriba).
+	// OutfitColors también vale para sus colores: pelo, oscuro, claro, placa, musgo…
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString CreatureModel;
 
 protected:
 	virtual void BuildBrain();
@@ -244,6 +253,7 @@ protected:
 	void SetColor(const FLinearColor& Color);
 	bool UseMannequin();
 	void DressUp();
+	void SetGrip(bool bClosed);  // Dedos cerrados sobre el arma
 	void SetDressedSignal(const FLinearColor& Color, float Strength);
 	void LoadAnimations();
 	void PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f);
@@ -259,6 +269,9 @@ protected:
 	void GiveLoot();
 	// Efectos y sonidos: silbido, estela del arma, aviso imparable, pisadas y polvo de la embestida (solo aspecto).
 	void UpdateFeel(float DeltaSeconds);
+	void FeelSteps(AForgeFeel& Feel, float DeltaSeconds, float Speed);
+	void Speak(const forge::SoundPlay& Line);
+	std::string HitSoundId() const;  // Lo que oye el jugador cuando este enemigo le alcanza
 	FVector FeetPoint() const;
 	forge::IncomingAttack MakeAttack(const forge::EnemyStrike& Spec) const;
 
@@ -270,6 +283,13 @@ protected:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
 	UPROPERTY() FForgeOutfitVisual OutfitVisual;
+	UPROPERTY() FForgeCreatureVisual CreatureVisual;
+	forge::CreatureState CreatureMood;  // Suavizado entre fotogramas
+	forge::CreatureState LastMood;      // El del fotograma anterior: dice qué patas acaban de pisar
+	forge::CreatureKind Species = forge::CreatureKind::Wolf;  // Solo cuenta con CreatureVisual construido
+	forge::CreatureVoice Voice;
+	TWeakObjectPtr<UAudioComponent> Speaking;
+	forge::Footfall Footfalls[2];
 	UPROPERTY() FForgeAsh Ash;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LimbMaterials;  // Con ropa: una por ranura del maniquí
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAttackAnims;

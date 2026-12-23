@@ -445,3 +445,14 @@ TEST_CASE("Bestia: el nucleo sale del caparazon al exponerse y las posturas se m
     CHECK(std::fabs(half[RigBone::ShellL].roll - (closed[RigBone::ShellL].roll + open[RigBone::ShellL].roll) / 2) < 1e-9);
     CHECK(std::fabs(blendPose(closed, open, 1)[RigBone::Core].z - open[RigBone::Core].z) < 1e-9);
 }
+
+TEST_CASE("Jefe: muerto, ninguna garra se queda en el aire ni bajo el suelo") {
+    BossPoseInput in;
+    in.mode = BossMode::Dead;
+    in.modeTime = 3;
+    const BossPose pose = bossPose(in);
+    for (const RigBone paw : {RigBone::PawL, RigBone::PawR}) {
+        const RigPoint p = rigToBody(pose, paw, {0, 0, -kBossPawSole});
+        CHECK(p.z > -5 && p.z < 45);
+    }
+}

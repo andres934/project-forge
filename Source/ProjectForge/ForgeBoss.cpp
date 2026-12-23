@@ -353,15 +353,22 @@ void AForgeBoss::FeelBeast(const AForgeCharacter* Hero)
 		return;
 	}
 	const FVector Ground(GetActorLocation().X, GetActorLocation().Y, FloorZ() + 5.0);
-	// Dos apoyos por ciclo de paso; se nota en la cámara si está cerca.
-	const int32 Beat = Gait >= UE_PI ? 1 : 0;
-	if (Beat != LastStep)
+	// Cuatro zarpas: cada una suena cuando se apoya y donde se apoya.
+	const float Speed = static_cast<float>(GetVelocity().Size2D());
+	const unsigned Paws = forge::bossFootfalls(LastGait, Gait, FMath::Clamp(Speed / 900.f, 0.f, 1.f));
+	LastGait = Gait;
+	if (Speed > 60.f && GetCharacterMovement()->IsMovingOnGround())
 	{
-		LastStep = Beat;
-		if (GetVelocity().Size2D() > 60.0 && GetCharacterMovement()->IsMovingOnGround())
+		const FVector Spots[] = {FVector(110.f, -65.f, 0.f), FVector(110.f, 65.f, 0.f), FVector(-110.f, -60.f, 0.f), FVector(-110.f, 60.f, 0.f)};
+		for (int32 i = 0; i < 4; ++i)
 		{
-			AForgeFeel::Fx(this, "paso_jefe", Ground);
-			AForgeFeel::Sound(this, "jefe_paso", Ground, Beast.mode() == forge::BossMode::Lunge ? 1.f : 0.75f);
+			if (Paws & (1u << i))
+			{
+				const FVector At = Ground + FRotator(0.f, FacingYaw, 0.f).RotateVector(Spots[i]);
+				AForgeFeel::Fx(this, "paso_jefe", At, FVector::UpVector, 0.75f);
+				// Las traseras, más flojas: el peso lo llevan los brazos.
+				AForgeFeel::Sound(this, "jefe_paso", At, (Beast.mode() == forge::BossMode::Lunge ? 0.85f : 0.6f) * (i < 2 ? 1.f : 0.75f), i < 2 ? 1.f : 1.1f);
+			}
 		}
 	}
 	if (!Beast.telegraphing())
@@ -375,6 +382,10 @@ void AForgeBoss::FeelBeast(const AForgeCharacter* Hero)
 		const FVector Eyes = GetActorLocation() + FRotator(0.f, FacingYaw, 0.f).Vector() * 170.f + FVector(0.f, 0.f, 90.f);
 		AForgeFeel::Fx(this, "aviso_imparable", Eyes, FVector::UpVector, 1.7f);
 		AForgeFeel::Sound(this, "aviso_imparable", Eyes);
+		if (Beast.attack() == forge::BossAttack::Lunge)
+		{
+			AForgeFeel::Voice(this, {"jefe_furia", 1.0, 1.0});  // Va a embestir
+		}
 	}
 	if (Beast.telegraphLeft() <= 0.12 && !bBeastWhooshed)
 	{
@@ -482,7 +493,9 @@ void AForgeBoss::Hit(const forge::EnemyStrike& Spec, bool bInReach, AForgeCharac
 {
 	forge::IncomingAttack Attack = MakeAttack(Spec);
 	Attack.inReach = bInReach;
-	Hero->ReceiveEnemyAttack(Attack, this);
+	const forge::BossAttack Doing = Beast.attack();
+	const char* Heard = Doing == forge::BossAttack::Lunge ? "cornada" : (Doing == forge::BossAttack::Leap ? "" : "zarpazo");  // El salto ya suena al caer
+	Hero->ReceiveEnemyAttack(Attack, this, Heard);
 }
 
 void AForgeBoss::UpdateLunge(AForgeCharacter* Hero)
