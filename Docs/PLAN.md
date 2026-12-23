@@ -80,7 +80,8 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Los imparables avisan** con un destello rojo y un sonido que siempre es el mismo.
 - **Golpes a enemigos bajos** (Paola, 23 dic; `forge/LowReach.h`): contra larvas, lobos y jabalíes el cuerpo se agacha, se
   inclina y el puño baja hasta ellos; el hitbox va con el puño y no cambia de tamaño. Vale para el combo, el golpe cargado, el
-  contraataque y la Ráfaga. Alturas, grados y tiempos: PROVISIONAL.
+  contraataque y la Ráfaga con su remate. La cadera avanza y nunca baja de 56 cm, y el puño llega tan lejos como en el golpe
+  normal. Pendiente: contra lobo y jabalí de frente, su cabeza se mete en tu cuerpo (la distancia se mide a su centro). Alturas, grados y tiempos: PROVISIONAL.
 - **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
   lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
   se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los

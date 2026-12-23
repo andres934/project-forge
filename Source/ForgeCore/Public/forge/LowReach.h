@@ -17,6 +17,8 @@ struct LowReachConfig {
     double dropMax = 32;      // …como mucho, cm
     double bendPerCm = 0.42;  // Grados de inclinación del torso por cm que hay que bajar
     double bendMax = 38;
+    double shiftShare = 0.35; // cm que la cadera avanza por cada cm que baja: el paso se alarga hacia el enemigo
+    double hipMin = 56;       // La cadera nunca queda más baja: si el golpe ya venía agachado, baja menos
 };
 
 struct LowReach {
@@ -24,15 +26,21 @@ struct LowReach {
     double aim = 0;   // Altura a la que va el puño
     double drop = 0;  // cm que baja la pelvis
     double bend = 0;  // Grados que se inclina el torso
+    double shift = 0; // cm que avanza la pelvis
+    double hipMin = 0;
 };
 // bottom y top: pies y parte de arriba del enemigo respecto a tus pies (en cuesta o en el aire cambian).
 FORGECORE_API LowReach lowReach(double bottom, double top, const LowReachConfig& cfg = {});
 
-// Grados que hay que girar el brazo en vertical para que la mano acabe a la altura aim. Solo baja el brazo que va
-// estirado hacia delante (reach 0–1 desde el hombro, medido en la animación): el de la guardia se queda donde está.
-FORGECORE_API double armPitch(const RigPoint& shoulder, const RigPoint& hand, double reach, double aim, double maxDegrees = 75);
+// Lo que baja la pelvis en esta postura (hip: su altura en la animación) sin pasar de hipMin.
+FORGECORE_API double hipDrop(const LowReach& low, double hip);
 
-// Rodilla al bajar la cadera con el pie quieto: misma largura de muslo y pantorrilla, doblando hacia donde ya doblaba.
-FORGECORE_API RigPoint bentKnee(const RigPoint& hip, const RigPoint& knee, const RigPoint& foot, const RigPoint& newHip);
+// A dónde va la mano que golpea: a la altura aim y tan adelante como en la animación (reachX), si el brazo da para ello.
+// Solo se lleva el brazo que va estirado hacia delante (reach 0–1 desde el hombro, medido en la animación): el de la
+// guardia se queda donde está. armLength: del hombro a la muñeca con el codo recto.
+FORGECORE_API RigPoint lowHand(const RigPoint& shoulder, const RigPoint& hand, double reach, double reachX, double aim, double armLength);
+
+// Rodilla o codo al mover los extremos: mismas larguras, doblando hacia donde ya doblaba.
+FORGECORE_API RigPoint bentJoint(const RigPoint& root, const RigPoint& joint, const RigPoint& end, const RigPoint& newRoot, const RigPoint& newEnd);
 
 } // namespace forge

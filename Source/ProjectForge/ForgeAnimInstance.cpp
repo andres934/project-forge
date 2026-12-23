@@ -74,6 +74,8 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 		Low.aim = FMath::Lerp(Low.aim, Wanted.aim, Step);
 		Low.drop = FMath::Lerp(Low.drop, Wanted.drop, Step);
 		Low.bend = FMath::Lerp(Low.bend, Wanted.bend, Step);
+		Low.shift = FMath::Lerp(Low.shift, Wanted.shift, Step);
+		Low.hipMin = Wanted.hipMin;
 	}
 	LowWeight = FMath::Clamp(LowWeight + (bLow ? DeltaSeconds / FMath::Max(0.01f, LowBlendIn) : -DeltaSeconds / FMath::Max(0.01f, LowBlendOut)), 0.f, 1.f);
 
@@ -233,8 +235,8 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 
 	struct FArm
 	{
-		FCompactPoseBoneIndex Shoulder = FCompactPoseBoneIndex(INDEX_NONE), Hand = FCompactPoseBoneIndex(INDEX_NONE);
-		double Reach = 0.0;
+		FCompactPoseBoneIndex Shoulder = FCompactPoseBoneIndex(INDEX_NONE), Elbow = FCompactPoseBoneIndex(INDEX_NONE), Hand = FCompactPoseBoneIndex(INDEX_NONE);
+		double Length = 0.0, Reach = 0.0, Forward = 0.0;  // En la animación: largo, 0–1 de estirado y cm por delante
 	};
 	struct FLeg
 	{
@@ -249,12 +251,12 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 		FArm& Arm = Arms[i];
 		Arm.Shoulder = Find(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r"));
 		Arm.Hand = Find(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
-		const FCompactPoseBoneIndex Elbow = Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
-		if (Has(Arm.Shoulder) && Has(Arm.Hand) && Has(Elbow))
+		Arm.Elbow = Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
+		if (Has(Arm.Shoulder) && Has(Arm.Hand) && Has(Arm.Elbow))
 		{
-			const double Length = Pose[Elbow].GetTranslation().Size() + Pose[Arm.Hand].GetTranslation().Size();
-			const FVector Out = ComponentSpaceOf(Pose, Arm.Hand).GetLocation() - ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation();
-			Arm.Reach = Out.Y / FMath::Max(1.0, Length);
+			Arm.Length = Pose[Arm.Elbow].GetTranslation().Size() + Pose[Arm.Hand].GetTranslation().Size();
+			Arm.Forward = ComponentSpaceOf(Pose, Arm.Hand).GetLocation().Y;
+			Arm.Reach = (Arm.Forward - ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation().Y) / FMath::Max(1.0, Arm.Length);
 		}
 		FLeg& Leg = Legs[i];
 		Leg.Thigh = Find(bLeft ? TEXT("thigh_l") : TEXT("thigh_r"));
@@ -268,9 +270,10 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 		}
 	}
 
-	// 1. La cadera baja y se va un poco atrás, para no caerse de morros; los pies no se mueven.
+	// 1. La cadera baja y avanza hacia el enemigo, como un paso largo; los pies no se mueven.
 	const FTransform Root = ComponentSpaceOf(Pose, Bones.GetParentBoneIndex(Pelvis));
-	Pose[Pelvis].AddToTranslation(Root.InverseTransformVector(FVector(0.0, -0.3 * Low.drop, -Low.drop) * Weight));
+	const double Drop = forge::hipDrop(Low, ComponentSpaceOf(Pose, Pelvis).GetLocation().Z);
+	Pose[Pelvis].AddToTranslation(Root.InverseTransformVector(FVector(0.0, Low.shift, -Drop) * Weight));
 	for (FLeg& Leg : Legs)
 	{
 		if (!Has(Leg.Thigh) || !Has(Leg.Calf) || !Has(Leg.Foot))
@@ -278,7 +281,7 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 			continue;
 		}
 		const FVector Hip = ComponentSpaceOf(Pose, Leg.Thigh).GetLocation(), Ankle = Leg.Ankle.GetLocation();
-		const forge::RigPoint Bent = forge::bentKnee(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Ankle), Core(Hip));
+		const forge::RigPoint Bent = forge::bentJoint(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Ankle), Core(Hip), Core(Ankle));
 		const FVector Knee(Bent.y, Bent.x, Bent.z);
 		Turn(Leg.Thigh, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Leg.Calf).GetLocation() - Hip, Knee - Hip));
 		const FVector Placed = ComponentSpaceOf(Pose, Leg.Calf).GetLocation();
@@ -299,14 +302,27 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 		}
 	}
 
-	// 3. El brazo que golpea baja lo que falte.
+	// 3. El brazo que golpea lleva el puño a la altura del enemigo, tan adelante como en la animación.
 	for (const FArm& Arm : Arms)
 	{
-		if (Has(Arm.Shoulder) && Has(Arm.Hand))
+		if (!Has(Arm.Shoulder) || !Has(Arm.Elbow) || !Has(Arm.Hand))
 		{
-			const double Pitch = forge::armPitch(Core(ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation()), Core(ComponentSpaceOf(Pose, Arm.Hand).GetLocation()), Arm.Reach, Low.aim);
-			Turn(Arm.Shoulder, Forward(-Pitch * Weight));
+			continue;
 		}
+		const FVector Shoulder = ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation(), Hand = ComponentSpaceOf(Pose, Arm.Hand).GetLocation();
+		const forge::RigPoint Wanted = forge::lowHand(Core(Shoulder), Core(Hand), Arm.Reach, Arm.Forward, Low.aim, Arm.Length);
+		const FVector Goal = FMath::Lerp(Hand, FVector(Wanted.y, Wanted.x, Wanted.z), Weight);
+		if (Goal.Equals(Hand, 0.01))
+		{
+			continue;
+		}
+		// Primero gira el brazo entero y luego el codo se abre o se cierra lo que haga falta.
+		Turn(Arm.Shoulder, FQuat::FindBetweenVectors(Hand - Shoulder, Goal - Shoulder));
+		const forge::RigPoint Bent = forge::bentJoint(Core(Shoulder), Core(ComponentSpaceOf(Pose, Arm.Elbow).GetLocation()),
+			Core(ComponentSpaceOf(Pose, Arm.Hand).GetLocation()), Core(Shoulder), Core(Goal));
+		Turn(Arm.Shoulder, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Arm.Elbow).GetLocation() - Shoulder, FVector(Bent.y, Bent.x, Bent.z) - Shoulder));
+		const FVector Elbow = ComponentSpaceOf(Pose, Arm.Elbow).GetLocation();
+		Turn(Arm.Elbow, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Arm.Hand).GetLocation() - Elbow, Goal - Elbow));
 	}
 }
 

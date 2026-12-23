@@ -60,10 +60,10 @@ float AForgeCharacter::GetChargeFraction() const
 
 bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
 {
-	// El combo, el golpe cargado, el contraataque y la Ráfaga; las demás habilidades tienen su propia postura.
+	// El combo, el golpe cargado, el contraataque y la Ráfaga con su remate; las demás habilidades tienen su propia postura.
 	const AActor* Target = AttackTarget.Get();
 	if (LowReachTop <= 0.f || !Target || MoveState != EForgeMoveState::Attacking || ActiveFamily != forge::WeaponFamily::Gauntlets ||
-		(CurrentAbility && !bChanneling) || DistanceTo2D(Target) > LowReachRange)
+		(CurrentAbility && !bChanneling && CurrentAttack.id != CurrentAbility->channel.finisher.id) || DistanceTo2D(Target) > LowReachRange)
 	{
 		return false;
 	}
@@ -80,6 +80,8 @@ bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
 	Settings.aimShare = LowReachAim;
 	Settings.dropMax = LowReachMaxDrop;
 	Settings.bendMax = LowReachMaxBend;
+	Settings.shiftShare = LowReachShift;
+	Settings.hipMin = LowReachMinHip;
 	Out = forge::lowReach(Middle - HalfHeight, Middle + HalfHeight, Settings);
 	return Out.active;
 }
