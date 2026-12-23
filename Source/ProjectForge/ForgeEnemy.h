@@ -243,6 +243,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float LongBodyContact = 6.f;
 	// Embestida de un animal que ya ha chocado: cm que quedan entre su morro y el centro del jugador al frenarse
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float ChargeStopGap = 40.f;
+	// Rapidez (1/s) con la que un animal o una larva se inclina con el suelo que pisa. 0 = siempre horizontal
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float SlopeTiltRate = 10.f;
 
 protected:
 	virtual void BuildBrain();
@@ -270,6 +272,7 @@ protected:
 	virtual void ApplyBodyShape();
 	UStaticMeshComponent* AddPart(USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Size);
 	void UpdateCreaturePose(float DeltaSeconds);
+	void UpdateSlope(float DeltaSeconds);
 	void ThrowProjectile(const forge::EnemyStrike& Spec, AForgeCharacter* Hero);
 	void UpdateCharge(AForgeCharacter* Hero);
 	void UpdateRally(float DeltaSeconds);
@@ -292,7 +295,12 @@ protected:
 	UPROPERTY() FForgeOutfitVisual OutfitVisual;
 	UPROPERTY() FForgeCreatureVisual CreatureVisual;
 	UPROPERTY() TObjectPtr<UCapsuleComponent> LongHit;  // Zona de golpe de la grupa al morro (solo animales)
+	FTransform LongHitRest;             // La misma, en llano y desde los pies
 	forge::LongBody LongBody;
+	forge::LongBody TiltedBody;         // LongBody con la inclinación de ahora
+	FVector SlopeNormal = FVector::UpVector;  // Suelo que pisa, suavizado
+	FQuat SlopeTurn = FQuat::Identity;  // Lo que gira el cuerpo para seguirlo
+	float SlopeDrop = 0.f;              // cm que la cápsula queda por encima del suelo en cuesta
 	forge::CreatureState CreatureMood;  // Suavizado entre fotogramas
 	forge::CreatureState LastMood;      // El del fotograma anterior: dice qué patas acaban de pisar
 	forge::CreatureKind Species = forge::CreatureKind::Wolf;  // Solo cuenta con CreatureVisual construido

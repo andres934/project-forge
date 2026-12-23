@@ -1,7 +1,7 @@
 // Golpes a enemigos bajos (Paola, 23 dic): las animaciones apuntan a la cara y al estómago de alguien de tu altura, así que
 // contra una larva o un lobo el cuerpo se agacha y se inclina y el puño baja hasta ellos. El hitbox va pegado al puño y
 // baja con él, sin cambiar de tamaño. Contra enemigos altos solo cambia cuesta abajo, donde cada golpe baja lo que baja el
-// enemigo. En cm, z = 0 en tus pies, x hacia delante.
+// enemigo. A uno bajo que está cuesta arriba se le apunta también a su altura, subiendo el brazo si hace falta. En cm, z = 0 en tus pies, x hacia delante.
 // Cifras PROVISIONALES.
 #pragma once
 
@@ -11,7 +11,7 @@
 namespace forge {
 
 struct LowReachConfig {
-    double lowTop = 115;      // Más alto que esto (parte de arriba del enemigo) no es bajo
+    double lowTop = 115;      // Más alto que esto, de sus pies a su cabeza, no es bajo
     double usualFist = 135;   // Altura normal del puño
     double aimShare = 0.68;   // A qué parte de su altura se apunta
     double armShare = 28;     // cm que baja el brazo solo, sin mover el cuerpo: contra un lobo casi basta con eso
@@ -27,6 +27,12 @@ struct LowReachConfig {
     double downFull = 60;
     double downBend = 20;
     double downHip = 14;
+    // Y te plantas más cerca: esto por cada cm que el enemigo está por debajo, con un tope en cm.
+    double downClose = 0.3;
+    double downCloseMax = 20;
+    // Cuesta arriba: cm que el puño sube como mucho por encima de usualFist para darle a uno bajo que está más alto que tú.
+    // 0 = si pasa de lowTop deja de contar como bajo (los lanzados al aire).
+    double upMax = 60;
 };
 
 struct LowReach {
@@ -42,8 +48,13 @@ struct LowReach {
 // Altura a la que va una mano que en la animación está a esa altura.
 FORGECORE_API double handAim(const LowReach& low, double hand);
 // bottom y top: pies y parte de arriba del enemigo respecto a tus pies (en cuesta o en el aire cambian).
-// aimAt: altura del sitio al que se golpea (la cabeza o el costado de un animal); 0 = aimShare de su altura.
+// aimAt: altura del sitio al que se golpea (la cabeza o el costado de un animal) sobre sus pies, negativa si mira cuesta abajo
+// y el morro le queda más bajo que las patas; 0 = aimShare de su altura.
 FORGECORE_API LowReach lowReach(double bottom, double top, const LowReachConfig& cfg = {}, double aimAt = 0);
+
+// cm que te acercas de más a un enemigo bajo que está cuesta abajo: con el brazo y el torso ya al límite, es lo que falta para que
+// el puño le toque. 0 en llano, cuesta arriba y contra los altos.
+FORGECORE_API double lowCloser(double bottom, double top, const LowReachConfig& cfg = {});
 
 // Cuerpo alargado de un animal, respecto a su centro y en el suelo. Todo a 0 = cuerpo normal, de pie.
 struct LongBody {
@@ -55,6 +66,9 @@ struct LongBody {
 // cm que el animal sobresale hacia quien está en (x, y) de su espacio (x = hacia su morro) más que un enemigo normal de
 // radio usual: el jugador se planta esa distancia más lejos. De frente a un lobo es medio cuerpo; de costado, nada.
 FORGECORE_API double bodyOverhang(const LongBody& body, double x, double y, double usual = 40);
+// El mismo cuerpo inclinado con el suelo que pisa (grados, positivo = morro hacia arriba): mirando cuesta abajo el morro baja
+// y se adelanta.
+FORGECORE_API LongBody tiltedBody(const LongBody& body, double degrees);
 // Altura a la que se le golpea desde ahí: la cabeza de frente, el costado o la grupa desde el resto.
 FORGECORE_API double bodyAim(const LongBody& body, double x, double y);
 

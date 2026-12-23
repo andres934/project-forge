@@ -622,6 +622,8 @@ void AForgeCharacter::StartChannel(const forge::AbilityDef& Def, int32 Rank)
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
 	AttackTarget = FaceAttackTarget();
+	AttackStopDistance = StopDistanceFor(CurrentAttack.reach, AttackTarget.Get());
+	ChannelStepLeft = ChannelStepMax;
 	GetCharacterMovement()->StopMovementImmediately();
 	SetAnimRootMotionTranslationScale(0.f);
 
@@ -659,6 +661,7 @@ void AForgeCharacter::UpdateChannel(float DeltaSeconds)
 	}
 	// Inamovible: plantado en el sitio (solo la gravedad).
 	GetCharacterMovement()->Velocity = FVector(0.f, 0.f, GetCharacterMovement()->Velocity.Z);
+	StepInDownhill(DeltaSeconds);
 	AttackElapsed += DeltaSeconds;
 
 	const int32 Due = ChannelRunState.tick(DeltaSeconds);

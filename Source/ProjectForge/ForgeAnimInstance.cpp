@@ -152,6 +152,7 @@ void UForgeAnimInstance::UpdateGround(float DeltaSeconds)
 	if (PlantWeight <= 0.f || !Mesh || !Mesh->GetWorld())
 	{
 		Ground[0] = Ground[1] = WorldGround[0] = WorldGround[1] = forge::GroundSpot();
+		SpotWeight[0] = SpotWeight[1] = 0.f;
 		return;
 	}
 	const FTransform ToWorld = Mesh->GetComponentTransform();
@@ -162,16 +163,26 @@ void UForgeAnimInstance::UpdateGround(float DeltaSeconds)
 		// Donde estaba el pie en el fotograma anterior: el núcleo sigue el plano hasta donde esté en este.
 		const FVector Foot = Mesh->GetSocketLocation(Balls[i]);
 		FHitResult Hit;
-		if (!Mesh->GetWorld()->LineTraceSingleByChannel(Hit, FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z + FootTraceUp),
-				FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z - FootTraceDown), ECC_Visibility, Params) || Hit.ImpactNormal.Z < FootMinNormalZ)
+		const bool bGround = Mesh->GetWorld()->LineTraceSingleByChannel(Hit, FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z + FootTraceUp),
+				FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z - FootTraceDown), ECC_Visibility, Params) && Hit.ImpactNormal.Z >= FootMinNormalZ;
+		// Sin suelo (un borde, o demasiado abajo) el pie vuelve a la animación poco a poco, no de un tirón.
+		SpotWeight[i] = FMath::FInterpConstantTo(SpotWeight[i], bGround ? 1.f : 0.f, DeltaSeconds, FootPlantRate);
+		forge::GroundSpot& Spot = WorldGround[i];
+		if (bGround)
 		{
-			Ground[i].found = WorldGround[i].found = false;
+			// Sin saltos al pisar un escalón o una junta entre rocas; recién encontrado, directo.
+			const forge::GroundSpot Now{true, {Hit.ImpactPoint.X, Hit.ImpactPoint.Y, Hit.ImpactPoint.Z}, {Hit.ImpactNormal.X, Hit.ImpactNormal.Y, Hit.ImpactNormal.Z}};
+			Spot = forge::followGround(Spot, Now, 1.0 - FMath::Exp(-FootGroundRate * DeltaSeconds));
+		}
+		else if (SpotWeight[i] <= 0.f)
+		{
+			Spot.found = false;
+		}
+		if (!Spot.found)
+		{
+			Ground[i].found = false;
 			continue;
 		}
-		// Sin saltos al pisar un escalón o una junta entre rocas; recién encontrado, directo.
-		const forge::GroundSpot Now{true, {Hit.ImpactPoint.X, Hit.ImpactPoint.Y, Hit.ImpactPoint.Z}, {Hit.ImpactNormal.X, Hit.ImpactNormal.Y, Hit.ImpactNormal.Z}};
-		forge::GroundSpot& Spot = WorldGround[i];
-		Spot = forge::followGround(Spot, Now, 1.0 - FMath::Exp(-FootGroundRate * DeltaSeconds));
 		const FVector At = ToWorld.InverseTransformPosition(FVector(Spot.at.x, Spot.at.y, Spot.at.z));
 		const FVector Normal = ToWorld.InverseTransformVectorNoScale(FVector(Spot.normal.x, Spot.normal.y, Spot.normal.z));
 		Ground[i] = {true, {At.Y, At.X, At.Z}, {Normal.Y, Normal.X, Normal.Z}};
@@ -277,6 +288,8 @@ void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		Heel[0] = Instance->GetHeel(0);
 		Heel[1] = Instance->GetHeel(1);
 		PlantWeight = Instance->GetPlantWeight();
+		FootWeight[0] = Instance->GetFootWeight(0);
+		FootWeight[1] = Instance->GetFootWeight(1);
 		HipRate = Instance->FootHipRate;
 		LegStretch = Instance->FootLegStretch;
 		Grip = Instance->GetGrip();
@@ -400,8 +413,8 @@ double FForgeAnimInstanceProxy::PlantFeet(FCompactPose& Pose)
 			return 0.0;  // De lejos, con menos huesos
 		}
 		const forge::RigPoint Ball = Core(Legs[i].Toes.GetLocation());
-		Placed[i] = forge::groundFoot(Core(Legs[i].Ankle.GetLocation()), Ball, Core(Legs[i].Ankle.TransformPosition(Heel[i])), Ground[i], PlantWeight, Feet);
-		Bend[i] = Ground[i].found ? forge::toeBend(Ball, Core(Legs[i].Toes.TransformPosition(ToeTip[i])), Feet) * PlantWeight : 0.0;
+		Placed[i] = forge::groundFoot(Core(Legs[i].Ankle.GetLocation()), Ball, Core(Legs[i].Ankle.TransformPosition(Heel[i])), Ground[i], FootWeight[i], Feet);
+		Bend[i] = Ground[i].found ? forge::toeBend(Ball, Core(Legs[i].Toes.TransformPosition(ToeTip[i])), Feet) * FootWeight[i] : 0.0;
 		bFlat &= FMath::Abs(Placed[i].rise) < 0.2 && Placed[i].degrees < 0.5 && Bend[i] < 1.0;
 	}
 	double WantedHip = 0.0;
