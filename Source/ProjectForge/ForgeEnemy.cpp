@@ -1339,7 +1339,7 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 
 	if (OutfitVisual.IsBuilt() || CreatureVisual.IsBuilt())
 	{
-		const bool bNormalWarning = Brain.alive() && Brain.telegraphing() && !IsCurrentUnblockable() && !Brain.breakMeter().vulnerable();
+		const bool bNormalWarning = Brain.alive() && Brain.telegraphing() && Brain.currentKind() != 'I' && !Brain.breakMeter().vulnerable();
 		SetDressedSignal(bNormalWarning ? (IsCurrentFast() ? ForgeSignal::Fast : ForgeSignal::Warn) : Color, Signal);
 	}
 
@@ -1541,7 +1541,9 @@ void AForgeEnemy::UpdateCreaturePose(float DeltaSeconds)
 	const bool bAlive = Brain.alive();
 	const bool bFast = Brain.charging() || Brain.mode() == forge::EnemyMode::Flee || Speed > RunSpeed * 0.8f;
 	const float Run = bAlive ? FMath::Clamp(Speed / FMath::Max(1.f, RunSpeed), 0.f, 1.3f) : 0.f;
-	GaitPhase = FMath::Fmod(GaitPhase + DeltaSeconds * Speed / FMath::Max(10.f, CreatureStride) * 2.f * PI, 2.f * PI);
+	// CreatureStride es la zancada al galope; al trote las patas se abren menos y avanza unas tres cuartas partes.
+	const float Stride = CreatureStride * (CreatureVisual.IsBuilt() && !bFast ? 0.75f : 1.f);
+	GaitPhase = FMath::Fmod(GaitPhase + DeltaSeconds * Speed / FMath::Max(10.f, Stride) * 2.f * PI, 2.f * PI);
 	HeadLunge = FMath::Max(0.f, HeadLunge - DeltaSeconds * 4.f);
 	const bool bTelegraph = Brain.telegraphing();
 	const char Kind = Brain.currentKind();

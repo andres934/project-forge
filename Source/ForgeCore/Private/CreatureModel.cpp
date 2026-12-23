@@ -529,7 +529,9 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
 
     // Al trote las patas van en diagonal; al galope, las de delante juntas y las de detrás juntas.
     static constexpr double kTrot[4] = {0, kPi, kPi, 0}, kGallop[4] = {0, 0.35, kPi, kPi + 0.35};
-    const double swing = (s.gallop ? 40 : 28) * (boar ? 0.85 : 1.0) * run;
+    // El paso se abre entero enseguida: andando despacio da menos pasos, no más cortos. Si no, los pies resbalan.
+    const double step = std::max(run, std::min(1.0, run * 2.5));
+    const double swing = (s.gallop ? 40 : 28) * (boar ? 0.85 : 1.0) * step;
     for (int i = 0; i < 4; ++i) {
         const double phase = s.gait + (s.gallop ? kGallop[i] : kTrot[i]);
         double upper = std::sin(phase) * swing;
@@ -551,8 +553,8 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
     // Cuello y cabeza se reparten el gesto; la cabeza compensa para seguir mirando al frente.
     double neck = 0, head = 0, jaw = 0, forward = 0;
     const double graze = s.graze * alive * (1 - std::min(1.0, s.run * 2));
-    neck -= graze * (deer ? 114 : boar ? 24 : 48);
-    head += graze * (deer ? 50 : boar ? -14 : 4);
+    neck -= graze * (deer ? 130 : boar ? 24 : 48);
+    head += graze * (deer ? 62 : boar ? -14 : 4);
     jaw -= graze * 5 * (0.5 + 0.5 * std::sin(s.time * 7 + s.seed));  // Mastica
     neck -= s.stalk * alive * (deer ? 0 : 24);
     head += s.stalk * alive * (deer ? 0 : 20);
@@ -578,7 +580,7 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
     neck -= s.fall * (deer ? 30 : 10);
     bone(B::Neck).pitch = neck;
     bone(B::Neck).x = forward;
-    bone(B::Neck).z = deer ? -11 * graze : 0;  // Al pastar, la base del cuello baja entre los hombros
+    bone(B::Neck).z = deer ? -15 * graze : 0;  // Al pastar, la base del cuello baja entre los hombros
     bone(B::Neck).yaw = std::sin(s.time * 1.3 + s.seed) * 7 * alive * (1 - std::min(1.0, run)) * (1 - s.telegraph);
     bone(B::Head).pitch = head;
     bone(B::Jaw).pitch = jaw - 14 * s.fall;

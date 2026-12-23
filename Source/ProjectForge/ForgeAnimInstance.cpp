@@ -107,9 +107,20 @@ void UForgeAnimInstance::SetGrip(bool bClosed)
 		return (FQuat(Axis, 0.5).RotateVector(Along) | Palm) < (Along | Palm) ? -Axis : Axis;
 	};
 	const FVector FingerAxis = Bend(Fingers);
-	const FVector ThumbAxis = Bend((Rest(TEXT("thumb_02_r")).GetLocation() - Rest(TEXT("thumb_01_r")).GetLocation()).GetSafeNormal());
+	// El pulgar cruza por delante del índice y el corazón: hacia dónde apunta cada falange (dedos, índice, palma).
+	static const FVector ThumbAim[3] = {FVector(0.49, 0.53, 0.69), FVector(0.80, -0.30, 0.50), FVector(0.15, -0.95, 0.25)};
+	const FVector ThumbRest[2] = {(Rest(TEXT("thumb_02_r")).GetLocation() - Rest(TEXT("thumb_01_r")).GetLocation()).GetSafeNormal(),
+		(Rest(TEXT("thumb_03_r")).GetLocation() - Rest(TEXT("thumb_02_r")).GetLocation()).GetSafeNormal()};
+	FQuat ThumbTurn[3], ThumbBefore = FQuat::Identity;
+	for (int32 Joint = 0; Joint < 3; ++Joint)
+	{
+		const FVector Aim = (Fingers * ThumbAim[Joint].X + Knuckles * ThumbAim[Joint].Y + Palm * ThumbAim[Joint].Z).GetSafeNormal();
+		const FQuat Total = FQuat::FindBetweenNormals(ThumbRest[FMath::Min(Joint, 1)], Aim);
+		ThumbTurn[Joint] = ThumbBefore.Inverse() * Total;
+		ThumbBefore = Total;
+	}
 	// Grados por falange: algo menos que un puño, porque dentro va el mango.
-	static const double FingerCurl[3] = {72.0, 86.0, 48.0}, ThumbCurl[3] = {22.0, 32.0, 38.0};
+	static const double FingerCurl[3] = {72.0, 86.0, 48.0};
 	for (const TCHAR* Finger : {TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb")})
 	{
 		const bool bThumb = FCString::Strcmp(Finger, TEXT("thumb")) == 0;
@@ -123,7 +134,7 @@ void UForgeAnimInstance::SetGrip(bool bClosed)
 			}
 			const FQuat Own = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Index).GetRotation();
 			const FQuat Parent = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Ref.GetParentIndex(Index)).GetRotation();
-			const FQuat Turn(bThumb ? ThumbAxis : FingerAxis, FMath::DegreesToRadians(bThumb ? ThumbCurl[Joint] : FingerCurl[Joint]));
+			const FQuat Turn = bThumb ? ThumbTurn[Joint] : FQuat(FingerAxis, FMath::DegreesToRadians(FingerCurl[Joint]));
 			Grip.Emplace(Bone, (Parent.Inverse() * Turn * Own).GetNormalized());
 		}
 	}
