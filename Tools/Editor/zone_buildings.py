@@ -1005,14 +1005,15 @@ color *= lerp(0.70, 1.0, smoothstep(0.0, 0.85, P.z / 100.0 + (ancho - 0.5) * 0.3
 """
 
 
-def village_material():
-    """Un solo material para todo el pueblo: así cada edificio se dibuja de una vez."""
-    path = f"{FOLDER}/M_Pueblo_Pictorico"
+def village_material(name="M_Pueblo_Pictorico", wind=None):
+    """Un solo material para todo el pueblo: así cada edificio se dibuja de una vez. wind: código que mueve los vértices
+    (cm), para la variante de las telas."""
+    path = f"{FOLDER}/{name}"
     if assets.does_asset_exist(path):
         mat = unreal.load_asset(path)
         mel.delete_all_material_expressions(mat)
     else:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Pueblo_Pictorico", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("used_with_nanite", True)
 
     def node(cls, y, **values):
@@ -1037,7 +1038,7 @@ def village_material():
         made.set_editor_property("inputs", pins)
         for label, (source, output) in wires.items():
             if not mel.connect_material_expressions(source, output, made, label):
-                raise RuntimeError(f"M_Pueblo_Pictorico: no se pudo conectar «{label}»")
+                raise RuntimeError(f"{name}: no se pudo conectar «{label}»")
         return made
 
     one, three = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
@@ -1054,14 +1055,17 @@ return color * float3(1.14, 1.0, 0.82) * (0.055 + 0.075 * rebote) * F;""", 1200,
     for source, prop in ((color, unreal.MaterialProperty.MP_BASE_COLOR), (glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR),
                          (rough, unreal.MaterialProperty.MP_ROUGHNESS), (shine, unreal.MaterialProperty.MP_SPECULAR)):
         if not mel.connect_material_property(source, "", prop):
-            raise RuntimeError("M_Pueblo_Pictorico: no se pudo conectar una salida")
+            raise RuntimeError(f"{name}: no se pudo conectar una salida")
+    if wind and not mel.connect_material_property(custom(three, wind, 1800, {"T": (node(unreal.MaterialExpressionTime, 1900), "")}), "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET):
+        raise RuntimeError(f"{name}: no se pudo conectar el viento")
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)
     return mat
 
 
-def bake(mesh, name, material, solid=False):
-    """Convierte la geometría en una malla de Unreal. Si ya existe, la actualiza. solid: malla tosca de choque."""
+def bake(mesh, name, material, solid=False, nanite=True):
+    """Convierte la geometría en una malla de Unreal. Si ya existe, la actualiza. solid: malla tosca de choque. nanite: falso en lo que
+    mueve el viento, que así sale más barato."""
     buffers = unreal.GeometryScriptSimpleMeshBuffers()
     for key, value in (("vertices", [unreal.Vector(x * M, y * M, z * M) for x, y, z in mesh.points]),
                        ("normals", [unreal.Vector(*n) for n in mesh.normals]), ("uv0", [unreal.Vector2D(*uv) for uv in mesh.uvs]),
@@ -1077,7 +1081,7 @@ def bake(mesh, name, material, solid=False):
         unreal.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(dyn, static, options, unreal.GeometryScriptMeshWriteLOD())
     else:
         options = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
-        for key, value in (("enable_recompute_normals", False), ("enable_collision", solid), ("enable_nanite", not solid),
+        for key, value in (("enable_recompute_normals", False), ("enable_collision", solid), ("enable_nanite", nanite and not solid),
                            ("collision_mode", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE if solid else unreal.CollisionTraceFlag.CTF_USE_DEFAULT)):
             options.set_editor_property(key, value)
         static, _ = unreal.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn, path, options)
