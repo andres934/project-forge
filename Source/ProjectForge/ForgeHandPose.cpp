@@ -1,7 +1,9 @@
 #include "ForgeHandPose.h"
 
 #include "AnimationRuntime.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 bool ForgeComputeHandGripPose(const USkeletalMesh* Mesh, FQuat& OutRotation, FVector& OutLocation)
 {
@@ -34,4 +36,35 @@ bool ForgeComputeHandGripPose(const USkeletalMesh* Mesh, FQuat& OutRotation, FVe
 	// El mango empieza por debajo del meñique.
 	OutLocation -= OutRotation.RotateVector(FVector(FVector::Dist(Index, Pinky) * 0.9f + 4.f, 0.f, 0.f));
 	return true;
+}
+
+void ForgeShapeCraftTool(UStaticMeshComponent& Handle, UStaticMeshComponent& Head, EForgeCraftTool Tool)
+{
+	if (Tool == EForgeCraftTool::Saw)
+	{
+		// Sierra: mango corto en la mano y hoja larga hacia delante.
+		Handle.SetRelativeScale3D(FVector(0.13f, 0.06f, 0.03f));
+		Handle.SetRelativeLocation(FVector::ZeroVector);
+		Head.SetRelativeScale3D(FVector(0.11f, 0.58f, 0.006f));
+		Head.SetRelativeLocation(FVector(0.f, 32.f, 0.f));
+	}
+	else
+	{
+		// Martillo de forja o maza de carpintero, a una mano.
+		Handle.SetRelativeScale3D(FVector(0.36f, 0.03f, 0.03f));
+		Handle.SetRelativeLocation(FVector(11.f, 0.f, 0.f));
+		Head.SetRelativeScale3D(Tool == EForgeCraftTool::Mallet ? FVector(0.09f, 0.15f, 0.08f) : FVector(0.055f, 0.16f, 0.055f));
+		Head.SetRelativeLocation(FVector(27.f, 1.f, 0.f));
+	}
+	const auto Paint = [](UStaticMeshComponent& Piece, const FLinearColor& Color)
+	{
+		UMaterialInstanceDynamic* Made = Cast<UMaterialInstanceDynamic>(Piece.GetMaterial(0));
+		Made = Made ? Made : Piece.CreateAndSetMaterialInstanceDynamic(0);
+		if (Made)
+		{
+			Made->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	};
+	Paint(Handle, FLinearColor(0.25f, 0.14f, 0.06f));
+	Paint(Head, Tool == EForgeCraftTool::Mallet ? FLinearColor(0.42f, 0.27f, 0.13f) : FLinearColor(0.30f, 0.31f, 0.33f));
 }

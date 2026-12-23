@@ -7,14 +7,17 @@
 #include "CoreMinimal.h"
 #include "ForgeInteractable.h"
 
+#include "forge/Village.h"
 #include "forge/Villagers.h"
 
 #include "ForgeVillager.generated.h"
 
 class AForgeCharacter;
+class AForgeStation;
 class UAnimSequence;
 class UCapsuleComponent;
 class USkeletalMeshComponent;
+class UForgeVillagerAnim;
 class UStaticMeshComponent;
 
 UCLASS(Config = Game)
@@ -39,6 +42,10 @@ public:
 	const FString& GetLine() const { return Line; }  // Vacía si no está hablando
 	FVector GetNamePoint() const { return GetActorLocation() + FVector(0.f, 0.f, NameHeight); }
 
+	// Lo que hace mientras nadie le habla (solo herrero y carpintero).
+	bool IsWorking() const { return Routine && Routine->state() == forge::WorkState::Working; }
+	int32 GetBlows() const { return Blows; }
+
 	// ---- Lo rellena el script del mapa ----
 	UPROPERTY(EditAnywhere, Category = "Forge|Vecino") FString VillagerId = TEXT("vigia");  // herrero | comerciante | almacen | carpintero | vigia
 
@@ -50,8 +57,18 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") float NameDistance = 1200.f;  // cm: desde aquí se lee su nombre
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") float NameHeight = 205.f;
 
+	// Trabajo a la vista. «vecino|animación|dónde se pone respecto a su estación (cm: x,y)».
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") TArray<FString> WorkPlaces;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") FSoftObjectPath WalkAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") float WalkSpeed = 120.f;    // cm/s hasta su puesto
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") float CalmSeconds = 3.f;    // Sin nadie cerca, antes de ponerse
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Vecino") bool bWorks = true;
+
 private:
 	forge::VillagerRole GetRole() const;
+	void FindWork();
+	void TickWork(float DeltaSeconds, bool bDisturbed);
+	void ShowTool(bool bShow);
 	void FindService();
 	forge::VillagerNews GatherNews(const AForgeCharacter& Hero, TArray<FVector>& OutZones) const;
 
@@ -59,6 +76,18 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USkeletalMeshComponent> Body;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Placeholder;  // Cilindro gris si falta el maniquí
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCapsuleComponent> Bulk;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ToolPivot;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHandle;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHead;
+	UPROPERTY(Transient) TObjectPtr<UForgeVillagerAnim> Anim;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> IdleAnim;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WalkAnim;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequence> WorkAnim;
+	TOptional<forge::WorkRoutine> Routine;
+	TWeakObjectPtr<AForgeStation> WorkStation;
+	FVector Home = FVector::ZeroVector;      // Donde atiende
+	FVector WorkSpot = FVector::ZeroVector;  // Donde trabaja
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Forge|Vecino") int32 Blows = 0;
 	TWeakObjectPtr<AForgeInteractable> Service;
 	FString Line;
 	float LineLeft = 0.f;

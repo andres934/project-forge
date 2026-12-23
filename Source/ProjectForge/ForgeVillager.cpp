@@ -11,8 +11,12 @@
 #include "ForgeCharacter.h"
 #include "ForgeCounter.h"
 #include "ForgeEnemyCamp.h"
+#include "ForgeFeel.h"
+#include "ForgeHandPose.h"
 #include "ForgeRift.h"
+#include "ForgeSoundSpot.h"
 #include "ForgeStation.h"
+#include "ForgeVillagerAnim.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -52,6 +56,24 @@ AForgeVillager::AForgeVillager()
 		Placeholder->SetStaticMesh(Cylinder.Object);
 	}
 
+	ToolPivot = CreateDefaultSubobject<USceneComponent>(TEXT("Herramienta"));
+	ToolPivot->SetupAttachment(Body);
+	ToolHandle = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mango"));
+	ToolHead = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Cabezal"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ToolMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	for (UStaticMeshComponent* Part : {ToolHandle.Get(), ToolHead.Get()})
+	{
+		Part->SetupAttachment(ToolPivot);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetVisibility(false);
+		if (Cube.Succeeded() && ToolMaterial.Succeeded())
+		{
+			Part->SetStaticMesh(Cube.Object);
+			Part->SetMaterial(0, ToolMaterial.Object);
+		}
+	}
+
 	// No se atraviesa andando. Todo lo demás (cámara, miradas, suelo de los pies) pasa de largo.
 	Bulk = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Bulto"));
 	Bulk->SetupAttachment(RootComponent);
@@ -85,8 +107,13 @@ void AForgeVillager::BeginPlay()
 		Body->SetSkeletalMesh(Loaded);
 		if (UAnimSequence* Idle = Cast<UAnimSequence>(IdleAnimPath.TryLoad()))
 		{
-			Body->PlayAnimation(Idle, true);
-			Body->SetPosition(FMath::FRand() * Idle->GetPlayLength(), false);  // Que no respiren todos a la vez
+			IdleAnim = Idle;
+			Body->SetAnimInstanceClass(UForgeVillagerAnim::StaticClass());
+			Anim = Cast<UForgeVillagerAnim>(Body->GetAnimInstance());
+			if (Anim)
+			{
+				Anim->Play(Idle, FMath::FRand() * Idle->GetPlayLength(), 0.f);  // Que no respiren todos a la vez
+			}
 		}
 		else
 		{
@@ -97,7 +124,93 @@ void AForgeVillager::BeginPlay()
 	{
 		Placeholder->SetVisibility(true);
 	}
+	Home = GetActorLocation();
 	FindService();
+	FindWork();
+}
+
+void AForgeVillager::FindWork()
+{
+	const forge::WorkDef* Work = forge::villagerWork(GetRole());
+	if (!bWorks || !Work || !Anim)
+	{
+		return;
+	}
+	const forge::CraftStation Wanted = Work->tool == forge::WorkTool::Hammer ? forge::CraftStation::Anvil : forge::CraftStation::Bench;
+	for (TActorIterator<AForgeStation> It(GetWorld()); It; ++It)
+	{
+		if (It->GetKind() == Wanted)
+		{
+			WorkStation = *It;
+		}
+	}
+	for (const FString& Entry : WorkPlaces)
+	{
+		TArray<FString> Parts, Offset;
+		if (Entry.ParseIntoArray(Parts, TEXT("|")) == 3 && Parts[0] == VillagerId && Parts[2].ParseIntoArray(Offset, TEXT(",")) == 2 && WorkStation.IsValid())
+		{
+			WorkAnim = Cast<UAnimSequence>(FSoftObjectPath(Parts[1]).TryLoad());
+			WorkSpot = WorkStation->GetActorLocation() + FVector(FCString::Atof(*Offset[0]), FCString::Atof(*Offset[1]), 0.f);
+			WorkSpot.Z = Home.Z;
+		}
+	}
+	WalkAnim = Cast<UAnimSequence>(WalkAnimPath.TryLoad());
+	if (!WorkAnim)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Forge] Vecino %s sin sitio o animacion de trabajo: se queda atendiendo"), *VillagerId);
+		return;
+	}
+	Routine.Emplace(*Work, GetTypeHash(GetName()), CalmSeconds, WorkAnim->GetPlayLength());
+	FQuat Rotation;
+	FVector Location;
+	ForgeComputeHandGripPose(Body->GetSkeletalMeshAsset(), Rotation, Location);
+	ToolPivot->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
+	ToolPivot->SetRelativeTransform(FTransform(Rotation, Location));
+	ForgeShapeCraftTool(*ToolHandle, *ToolHead, Work->tool == forge::WorkTool::Saw ? EForgeCraftTool::Saw : EForgeCraftTool::Hammer);
+}
+
+void AForgeVillager::ShowTool(bool bShow)
+{
+	ToolHandle->SetVisibility(bShow);
+	ToolHead->SetVisibility(bShow);
+}
+
+void AForgeVillager::TickWork(float DeltaSeconds, bool bDisturbed)
+{
+	const FVector Goal = Routine->atWorkSpot() ? WorkSpot : Home;
+	const FVector To = Goal - GetActorLocation();
+	const bool bArrived = To.SizeSquared2D() < FMath::Square(1.5);
+	const int32 Hits = Routine->update(DeltaSeconds, bDisturbed, bArrived);
+	const forge::WorkState State = Routine->state();
+	const bool bWalking = !bArrived && (State == forge::WorkState::Going || State == forge::WorkState::Returning);
+	if (bWalking)
+	{
+		SetActorLocation(GetActorLocation() + To.GetClampedToMaxSize2D(WalkSpeed * DeltaSeconds));
+		Anim->Play(WalkAnim ? WalkAnim : IdleAnim, 0.f, 0.2f);
+	}
+	else if (State == forge::WorkState::Working)
+	{
+		Anim->Play(WorkAnim, 0.f, 0.3f);
+	}
+	else
+	{
+		Anim->Play(IdleAnim, 0.f, 0.35f);
+	}
+	if (State == forge::WorkState::Working && !bWalking)
+	{
+		Anim->SetTime(static_cast<float>(Routine->cycleTime()));
+	}
+	ShowTool(Routine->atWorkSpot());
+	if (Hits > 0)
+	{
+		Blows += Hits;
+		const FVector Piece = WorkStation.IsValid() ? WorkStation->GetActorLocation() + FVector(0.f, 0.f, 90.f) : GetActorLocation();
+		AForgeFeel::Sound(this, forge::villagerWork(GetRole())->sound, Piece, GetDefault<AForgeSoundSpot>()->AmbienceVolume);
+		if (WorkStation.IsValid() && WorkStation->GetKind() == forge::CraftStation::Anvil)
+		{
+			WorkStation->OnHammer();
+		}
+	}
 }
 
 forge::VillagerRole AForgeVillager::GetRole() const
@@ -234,6 +347,29 @@ void AForgeVillager::Tick(float DeltaSeconds)
 	// Mira hacia donde señala, a quien tiene cerca o, si no hay nadie, hacia donde lo puso el mapa.
 	FRotator Wanted = GetActorRotation();
 	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Anim)
+	{
+		Anim->Advance(DeltaSeconds);
+	}
+	if (Routine)
+	{
+		TickWork(DeltaSeconds, !Line.IsEmpty() || (Hero && FVector::Dist2D(Hero->GetActorLocation(), Home) < LookDistance));
+		if (Routine->atWorkSpot() || Routine->state() == forge::WorkState::Returning)
+		{
+			const FVector Goal = Routine->atWorkSpot() ? WorkSpot : Home;
+			const bool bThere = FVector::DistSquared2D(Goal, GetActorLocation()) < FMath::Square(1.5);
+			if (!bThere)
+			{
+				Wanted = (Goal - GetActorLocation()).Rotation();  // Mira hacia donde anda
+			}
+			else if (Routine->atWorkSpot() && WorkStation.IsValid())
+			{
+				Wanted = (WorkStation->GetActorLocation() - WorkSpot).Rotation();
+			}
+			Turn->SetWorldRotation(FMath::RInterpTo(Turn->GetComponentRotation(), FRotator(0.f, Wanted.Yaw, 0.f), DeltaSeconds, TurnSpeed * 1.6f));
+			return;
+		}
+	}
 	if (bLooksAtPoint)
 	{
 		Wanted = (LookPoint - GetActorLocation()).GetSafeNormal2D().Rotation();
