@@ -276,6 +276,9 @@ def _scale_rot(r, s):
     return qchar(r[0] * s, r[1] * s, r[2] * s)
 
 
+SOLE_SNAP = 2.5  # cm: un pie apoyado más cerca del suelo que esto lo pisa
+
+
 def solve(rig, prm):
     """Devuelve {hueso: (posición, rotación)} en espacio de componente para los parámetros dados."""
     s = rig.s
@@ -359,7 +362,23 @@ def solve(rig, prm):
                 # Pie en el suelo: la interpolación no lo mete bajo tierra.
                 target = (target[0], target[1], max(target[2], s.ref_pos["foot_" + side][2]))
             pole = map_frame(p["knee_" + side], "pelvis", 1.0 - w, True)
-            frot = qchar(*p["foot_%s_rot" % side])
+            yaw, tip, roll = p["foot_%s_rot" % side]
+            frot = qchar(yaw, -tip, roll)  # qchar inclina hacia delante (+); en el pie, + es la punta hacia arriba
+            if w <= 0.0:
+                # Suela: talón y bola a ras de suelo como mucho. Con el talón levantado los dedos se doblan y siguen planos.
+                ankle, ball = s.ref_pos["foot_" + side], s.ref_pos["ball_" + side]
+                toes = norm((ball[0] - ankle[0], ball[1] - ankle[1], 0.0))
+                heel_z = target[2] + qrot(frot, (-5 * toes[0], -5 * toes[1], -ankle[2]))[2]
+                ball_z = target[2] + qrot(frot, (15 * toes[0], 15 * toes[1], -ankle[2]))[2]
+                low = min(heel_z, ball_z)
+                if low < SOLE_SNAP * 2.0:
+                    # A menos de SOLE_SNAP cm el pie está apoyado, no en el aire: baja hasta pisar. De ahí al doble se suelta poco a poco.
+                    k = min(1.0, max(0.0, low / SOLE_SNAP - 1.0))
+                    wanted = max(0.0, low) * k * k * (3.0 - 2.0 * k)
+                    target = (target[0], target[1], target[2] + wanted - low)
+                    ball_z += wanted - low
+                flat = max(0.0, 1.0 - max(0.0, ball_z) / 6.0) if tip < 0.0 else 0.0
+                fixed["ball_" + side] = _qslerp(frot, qchar(yaw), flat)
             if w > 0.0:
                 # En el aire, la orientación del pie se lleva con la pelvis.
                 frot = qnorm(_qslerp(frot, qmul(C["pelvis"], frot), w))

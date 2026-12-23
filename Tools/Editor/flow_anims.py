@@ -551,9 +551,10 @@ STEP_PLANS = {
                    "root_pos": _r(0)}),
         (T(0.13), {"foot_l": _f(GL, 8, 0, 7), "root_pos": _r(4)}),
         (T(0.16), {"foot_l": _f(GL, 11), "foot_l_rot": L_ROT, "root_pos": _r(8)}),
-        (T(0.19), {"foot_r": _f(GR, 0, 0, 7), "foot_r_rot": (10, -45, 0), "root_pos": _r(11)}),
-        (T(0.19) + 0.06, {"foot_r": _f(GR, 5, 0, 6), "foot_r_rot": (30, -5, 0)}),
-        (T(0.19) + 0.12, {"foot_r": _f(GR, 11, 0, 1.2), "foot_r_rot": (40, -8, 0)}),
+        (T(0.19), {"foot_r": _f(GR, 5), "foot_r_rot": (10, -45, 0), "root_pos": _r(11)}),
+        (T(0.19) + 0.04, {"foot_r": _f(GR, 5), "foot_r_rot": (10, -45, 0)}),  # Sigue empujando justo tras el contacto
+        (T(0.19) + 0.09, {"foot_r": _f(GR, 5, 0, 6), "foot_r_rot": (30, -5, 0)}),
+        (T(0.19) + 0.15, {"foot_r": _f(GR, 11, 0, 1.2), "foot_r_rot": (40, -8, 0)}),
         (T(0.50), {"foot_r": _f(GR, 11), "foot_r_rot": R_ROT}),
     )),
 }

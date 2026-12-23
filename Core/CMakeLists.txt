@@ -43,6 +43,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/EnemyOutfit.cpp
     ${FORGE_CORE_DIR}/Private/CreatureModel.cpp
     ${FORGE_CORE_DIR}/Private/EnemySounds.cpp
+    ${FORGE_CORE_DIR}/Private/LowReach.cpp
     ${FORGE_CORE_DIR}/Private/Presets.cpp
     ${FORGE_CORE_DIR}/Private/Trade.cpp
 )
@@ -104,6 +105,7 @@ add_executable(ForgeCoreTests
     tests/EnemyOutfitTests.cpp
     tests/CreatureTests.cpp
     tests/EnemySoundsTests.cpp
+    tests/LowReachTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)

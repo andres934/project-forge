@@ -63,6 +63,23 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 		}
 	}
 
+	// Golpe a un enemigo bajo: al acabar se mantiene la última medida mientras se incorpora.
+	forge::LowReach Wanted;
+	const bool bLow = Character && Character->GetLowReach(Wanted);
+	if (bLow)
+	{
+		// Si cambia de objetivo o el enemigo se mueve, sin saltos.
+		const double Step = LowWeight <= 0.f ? 1.0 : 1.0 - FMath::Exp(-18.0 * DeltaSeconds);
+		Low.active = true;
+		Low.aim = FMath::Lerp(Low.aim, Wanted.aim, Step);
+		Low.drop = FMath::Lerp(Low.drop, Wanted.drop, Step);
+		Low.bend = FMath::Lerp(Low.bend, Wanted.bend, Step);
+		Low.shift = FMath::Lerp(Low.shift, Wanted.shift, Step);
+		Low.hipMin = Wanted.hipMin;
+		Low.ankleAngle = Wanted.ankleAngle;
+	}
+	LowWeight = FMath::Clamp(LowWeight + (bLow ? DeltaSeconds / FMath::Max(0.01f, LowBlendIn) : -DeltaSeconds / FMath::Max(0.01f, LowBlendOut)), 0.f, 1.f);
+
 	const float Speed = Character ? static_cast<float>(Character->GetVelocity().Size2D()) : 0.f;
 	const float WantLower = 1.f - FMath::Clamp((Speed - StillSpeed) / FMath::Max(1.f, MoveSpeed - StillSpeed), 0.f, 1.f);
 	LowerFactor = FMath::FInterpTo(LowerFactor, WantLower, DeltaSeconds, 10.f);
@@ -160,6 +177,8 @@ void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		LegTime = Instance->GetLegTime();
 		LegWeight = Instance->GetLegWeight();
 		Grip = Instance->GetGrip();
+		Low = Instance->GetLow();
+		LowWeight = Instance->GetLowWeight();
 	}
 }
 
@@ -180,6 +199,156 @@ FTransform ComponentSpaceOf(const FCompactPose& Pose, FCompactPoseBoneIndex Bone
 
 bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode)
 {
+	Evaluate_Base(Output, InRootNode);
+	if (LowWeight > 0.f && Low.active)
+	{
+		BendDown(Output.Pose);
+	}
+	return true;
+}
+
+void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
+{
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
+	auto Find = [&](const TCHAR* Name)
+	{
+		const int32 MeshIndex = Ref.FindBoneIndex(Name);
+		return MeshIndex == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
+	};
+	auto Has = [](FCompactPoseBoneIndex Bone) { return Bone.GetInt() != INDEX_NONE; };
+	// El maniquí mira a +Y; las cuentas del núcleo van con x hacia delante.
+	auto Core = [](const FVector& V) { return forge::RigPoint{V.Y, V.X, V.Z}; };
+	auto Turn = [&](FCompactPoseBoneIndex Bone, const FQuat& Delta)
+	{
+		const FQuat Parent = ComponentSpaceOf(Pose, Bones.GetParentBoneIndex(Bone)).GetRotation();
+		Pose[Bone].SetRotation((Parent.Inverse() * Delta * Parent * Pose[Bone].GetRotation()).GetNormalized());
+	};
+	// Grados positivos: hacia delante y abajo.
+	auto Forward = [](double Degrees) { return FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-Degrees)); };
+
+	const FCompactPoseBoneIndex Pelvis = Find(TEXT("pelvis"));
+	if (!Has(Pelvis))
+	{
+		return;
+	}
+	const double Weight = FMath::SmoothStep(0.f, 1.f, LowWeight);
+
+	struct FArm
+	{
+		FCompactPoseBoneIndex Shoulder = FCompactPoseBoneIndex(INDEX_NONE), Elbow = FCompactPoseBoneIndex(INDEX_NONE), Hand = FCompactPoseBoneIndex(INDEX_NONE);
+		double Length = 0.0, Reach = 0.0, Forward = 0.0;  // En la animación: largo, 0–1 de estirado y cm por delante
+	};
+	struct FLeg
+	{
+		FCompactPoseBoneIndex Thigh = FCompactPoseBoneIndex(INDEX_NONE), Calf = FCompactPoseBoneIndex(INDEX_NONE), Foot = FCompactPoseBoneIndex(INDEX_NONE), Ball = FCompactPoseBoneIndex(INDEX_NONE);
+		FTransform Hip, Knee, Ankle, Toes;
+	};
+	FArm Arms[2];
+	FLeg Legs[2];
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const bool bLeft = i == 0;
+		FArm& Arm = Arms[i];
+		Arm.Shoulder = Find(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r"));
+		Arm.Hand = Find(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
+		Arm.Elbow = Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
+		if (Has(Arm.Shoulder) && Has(Arm.Hand) && Has(Arm.Elbow))
+		{
+			Arm.Length = Pose[Arm.Elbow].GetTranslation().Size() + Pose[Arm.Hand].GetTranslation().Size();
+			Arm.Forward = ComponentSpaceOf(Pose, Arm.Hand).GetLocation().Y;
+			Arm.Reach = (Arm.Forward - ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation().Y) / FMath::Max(1.0, Arm.Length);
+		}
+		FLeg& Leg = Legs[i];
+		Leg.Thigh = Find(bLeft ? TEXT("thigh_l") : TEXT("thigh_r"));
+		Leg.Calf = Find(bLeft ? TEXT("calf_l") : TEXT("calf_r"));
+		Leg.Foot = Find(bLeft ? TEXT("foot_l") : TEXT("foot_r"));
+		Leg.Ball = Find(bLeft ? TEXT("ball_l") : TEXT("ball_r"));
+		if (Has(Leg.Thigh) && Has(Leg.Calf) && Has(Leg.Foot))
+		{
+			if (Has(Leg.Ball))
+			{
+				Leg.Toes = ComponentSpaceOf(Pose, Leg.Ball);
+			}
+			Leg.Hip = ComponentSpaceOf(Pose, Leg.Thigh);
+			Leg.Knee = ComponentSpaceOf(Pose, Leg.Calf);
+			Leg.Ankle = ComponentSpaceOf(Pose, Leg.Foot);
+		}
+	}
+
+	// 1. La cadera baja y avanza hacia el enemigo, como un paso largo. Las bolas de los pies no se mueven del suelo; si la
+	// espinilla se tumba más de lo que da el tobillo, el talón se levanta.
+	const FTransform Root = ComponentSpaceOf(Pose, Bones.GetParentBoneIndex(Pelvis));
+	const double Drop = forge::hipDrop(Low, ComponentSpaceOf(Pose, Pelvis).GetLocation().Z);
+	Pose[Pelvis].AddToTranslation(Root.InverseTransformVector(FVector(0.0, Low.shift, -Drop) * Weight));
+	for (FLeg& Leg : Legs)
+	{
+		if (!Has(Leg.Thigh) || !Has(Leg.Calf) || !Has(Leg.Foot))
+		{
+			continue;
+		}
+		const FVector Hip = ComponentSpaceOf(Pose, Leg.Thigh).GetLocation();
+		FVector Ankle = Leg.Ankle.GetLocation();
+		FQuat Lift = FQuat::Identity;
+		if (Has(Leg.Ball))
+		{
+			const forge::FootLift Heel = forge::footLift(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Ankle), Core(Leg.Toes.GetLocation()), Core(Hip), Low.ankleAngle * Weight);
+			Ankle = FVector(Heel.ankle.y, Heel.ankle.x, Heel.ankle.z);
+			// El núcleo va en ejes cambiados (x ↔ y): el mismo giro tiene el signo contrario.
+			Lift = FQuat(FVector(Heel.axis.y, Heel.axis.x, Heel.axis.z), -FMath::DegreesToRadians(Heel.degrees));
+		}
+		const forge::RigPoint Bent = forge::bentJoint(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Leg.Ankle.GetLocation()), Core(Hip), Core(Ankle));
+		const FVector Knee(Bent.y, Bent.x, Bent.z);
+		Turn(Leg.Thigh, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Leg.Calf).GetLocation() - Hip, Knee - Hip));
+		const FVector Placed = ComponentSpaceOf(Pose, Leg.Calf).GetLocation();
+		Turn(Leg.Calf, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Leg.Foot).GetLocation() - Placed, Ankle - Placed));
+		const FQuat Shin = ComponentSpaceOf(Pose, Leg.Calf).GetRotation();
+		Pose[Leg.Foot].SetRotation((Shin.Inverse() * Lift * Leg.Ankle.GetRotation()).GetNormalized());
+		if (Has(Leg.Ball))
+		{
+			// Los dedos se quedan planos en el suelo aunque suba el talón.
+			Pose[Leg.Ball].SetRotation((ComponentSpaceOf(Pose, Leg.Foot).GetRotation().Inverse() * Leg.Toes.GetRotation()).GetNormalized());
+		}
+	}
+
+	// 2. El torso se inclina repartido por la columna y la cabeza sigue mirando al enemigo.
+	static const TPair<const TCHAR*, double> Spine[] = {{TEXT("spine_01"), 0.3}, {TEXT("spine_02"), 0.25}, {TEXT("spine_03"), 0.2}, {TEXT("spine_04"), 0.15}, {TEXT("spine_05"), 0.1},
+		{TEXT("neck_01"), -0.25}, {TEXT("head"), -0.25}};
+	for (const TPair<const TCHAR*, double>& Part : Spine)
+	{
+		const FCompactPoseBoneIndex Bone = Find(Part.Key);
+		if (Has(Bone))
+		{
+			Turn(Bone, Forward(Low.bend * Part.Value * Weight));
+		}
+	}
+
+	// 3. El brazo que golpea lleva el puño a la altura del enemigo, tan adelante como en la animación.
+	for (const FArm& Arm : Arms)
+	{
+		if (!Has(Arm.Shoulder) || !Has(Arm.Elbow) || !Has(Arm.Hand))
+		{
+			continue;
+		}
+		const FVector Shoulder = ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation(), Hand = ComponentSpaceOf(Pose, Arm.Hand).GetLocation();
+		const forge::RigPoint Wanted = forge::lowHand(Core(Shoulder), Core(Hand), Arm.Reach, Arm.Forward, Low.aim, Arm.Length);
+		const FVector Goal = FMath::Lerp(Hand, FVector(Wanted.y, Wanted.x, Wanted.z), Weight);
+		if (Goal.Equals(Hand, 0.01))
+		{
+			continue;
+		}
+		// Primero gira el brazo entero y luego el codo se abre o se cierra lo que haga falta.
+		Turn(Arm.Shoulder, FQuat::FindBetweenVectors(Hand - Shoulder, Goal - Shoulder));
+		const forge::RigPoint Bent = forge::bentJoint(Core(Shoulder), Core(ComponentSpaceOf(Pose, Arm.Elbow).GetLocation()),
+			Core(ComponentSpaceOf(Pose, Arm.Hand).GetLocation()), Core(Shoulder), Core(Goal));
+		Turn(Arm.Shoulder, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Arm.Elbow).GetLocation() - Shoulder, FVector(Bent.y, Bent.x, Bent.z) - Shoulder));
+		const FVector Elbow = ComponentSpaceOf(Pose, Arm.Elbow).GetLocation();
+		Turn(Arm.Elbow, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Arm.Hand).GetLocation() - Elbow, Goal - Elbow));
+	}
+}
+
+void FForgeAnimInstanceProxy::Evaluate_Base(FPoseContext& Output, FAnimNode_Base* InRootNode)
+{
 	// Primero el Animation Blueprint (locomoción y golpes) tal cual.
 	EvaluateAnimationNode_WithRoot(Output, InRootNode);
 
@@ -198,7 +367,7 @@ bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_
 	const int32 SpineMesh = Ref.FindBoneIndex(TEXT("spine_01"));
 	if (SpineMesh == INDEX_NONE)
 	{
-		return true;
+		return;
 	}
 
 	// Pasos del golpe: pelvis y piernas tal cual las trae la animación (el pie que despega no vuelve al suelo).
@@ -227,12 +396,12 @@ bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_
 
 	if (!OverlayAnim || UpperWeight <= 0.f)
 	{
-		return true;
+		return;
 	}
 	const FCompactPoseBoneIndex Spine = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(SpineMesh));
 	if (Spine.GetInt() == INDEX_NONE)
 	{
-		return true;
+		return;
 	}
 
 	// Pose de carga en el instante pedido.
@@ -270,5 +439,4 @@ bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_
 		Pose[Spine].BlendWith(Local, UpperWeight);
 		Pose[Spine].NormalizeRotation();
 	}
-	return true;
 }

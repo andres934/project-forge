@@ -22,6 +22,7 @@
 #include "ForgeEnemy.generated.h"
 
 class AForgeFeel;
+class UCapsuleComponent;
 class UAudioComponent;
 class UStaticMeshComponent;
 class USceneComponent;
@@ -69,6 +70,8 @@ public:
 	virtual bool IsCurrentFast() const override { return Brain.telegraphing() && Brain.currentKind() == 'R'; }
 	virtual float GetTelegraphFraction() const override { return static_cast<float>(Brain.telegraphFraction()); }
 	virtual bool IsAlerting() const override { return Brain.mode() == forge::EnemyMode::Alert; }
+	virtual float GetBulk(const FVector& From) const override;
+	virtual float GetAimHeight(const FVector& From) const override;
 	virtual FString GetDebugState() const override;
 
 	// Un aliado cercano ha detectado al jugador.
@@ -236,6 +239,10 @@ public:
 	// Modelo de forge/CreatureModel.h: Lobo, Jabali, Ciervo, Larva o vacío (formas grises con las medidas de arriba).
 	// OutfitColors también vale para sus colores: pelo, oscuro, claro, placa, musgo…
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString CreatureModel;
+	// cm que el puño entra en el cuerpo de un animal: cuánto más cerca de su morro se planta el jugador
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float LongBodyContact = 6.f;
+	// Embestida de un animal que ya ha chocado: cm que quedan entre su morro y el centro del jugador al frenarse
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float ChargeStopGap = 40.f;
 
 protected:
 	virtual void BuildBrain();
@@ -284,6 +291,8 @@ protected:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
 	UPROPERTY() FForgeOutfitVisual OutfitVisual;
 	UPROPERTY() FForgeCreatureVisual CreatureVisual;
+	UPROPERTY() TObjectPtr<UCapsuleComponent> LongHit;  // Zona de golpe de la grupa al morro (solo animales)
+	forge::LongBody LongBody;
 	forge::CreatureState CreatureMood;  // Suavizado entre fotogramas
 	forge::CreatureState LastMood;      // El del fotograma anterior: dice qué patas acaban de pisar
 	forge::CreatureKind Species = forge::CreatureKind::Wolf;  // Solo cuenta con CreatureVisual construido
