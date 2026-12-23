@@ -221,6 +221,9 @@ public:
 	// Golpe con pasos propios: sus piernas mandan sobre el ajuste de pies al suelo del Animation Blueprint.
 	// Golpe a un enemigo bajo: cuánto hay que agacharse e inclinarse. false = golpe normal.
 	bool GetLowReach(forge::LowReach& Out) const;
+	forge::LowReachConfig GetLowReachConfig() const;
+	// cm de más que se acerca a ese enemigo por ser bajo y estar cuesta abajo (0 en los demás casos).
+	float GetLowCloser(const AActor* Target) const;
 	bool WantsAttackLegs() const { return bAttackStepLegs && MoveState == EForgeMoveState::Attacking; }
 	const forge::Cooldowns& GetCooldowns() const { return AbilityCooldowns; }
 	const forge::Momentum& GetMomentum() const { return MomentumMeter; }
@@ -416,6 +419,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachRange = 260.f;    // cm: más lejos no se agacha
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachShift = 0.35f;    // cm que avanza la cadera por cada cm que baja
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachMinHip = 56.f;    // cm: la cadera no baja de aquí
+	// Cuesta abajo: grados de más que se inclina el torso, cm de más que baja la cadera y cm que el hitbox llega por debajo del
+	// puño, solo con el enemigo al menos LowReachSlackFrom cm más abajo que tú.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownBend = 20.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownHip = 14.f;
+	// Y se planta más cerca: cm por cada cm que el enemigo bajo está por debajo, con un tope. LowReachStepStretch: cuánto pueden
+	// alargarse los pasos del golpe para llegar ahí. ChannelStepMax: cm que la Ráfaga, que no da pasos, se acerca al empezar.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownClose = 0.3f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownCloseMax = 20.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachDownCloseLong = 0.4f;  // Parte de eso con un animal largo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachUpMax = 60.f;    // cm que sube el puño contra uno bajo cuesta arriba
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachStepStretch = 3.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float ChannelStepMax = 70.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachSlack = 25.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float LowReachSlackFrom = 15.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") TArray<FName> GauntletHitBones = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") float GauntletHitRadius = 23.f;  // cm alrededor de cada puño o pie
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Hitbox") int32 SwordHitSamples = 5;     // Puntos a lo largo de la hoja
@@ -583,7 +600,8 @@ private:
 	void CancelAttack();
 	AActor* FaceAttackTarget();
 	double DistanceTo2D(const AActor* Target) const;
-	float StopDistanceFor(double Reach) const;
+	double GroundSlant(const AActor* Target) const;  // cm por el suelo por cada cm en horizontal, con el objetivo cuesta abajo
+	float StopDistanceFor(double Reach, const AActor* Target = nullptr) const;
 	void SetDashBraking(bool bDash);
 	AActor* FindGapCloseTarget(double Range) const;
 	void PerformHitCheck();
@@ -638,6 +656,7 @@ private:
 	void StartChannel(const forge::AbilityDef& Def, int32 Rank);
 	void UpdateChannel(float DeltaSeconds);
 	void EndChannel();
+	void StepInDownhill(float DeltaSeconds);
 	// Animación extra de una habilidad («id_sufijo» en AbilityAnims: _avance, _contra, _remate…) o de una clave suelta.
 	UAnimSequence* AbilityExtraAnim(const forge::AbilityDef* Def, const TCHAR* Suffix) const;
 	UAnimSequence* NamedAnim(const TCHAR* Key) const;
@@ -899,6 +918,7 @@ private:
 	bool bNoCooldowns = false;
 	// Habilidad de mantener en curso: postura fija, inamovible, con menos daño recibido.
 	bool bChanneling = false;
+	float ChannelStepLeft = 0.f;   // cm que aún puede acercarse antes del primer puño
 	forge::ChannelRun ChannelRunState;
 	const forge::AbilityDef* ChannelAbility = nullptr;
 	int32 ChannelRank = 1;

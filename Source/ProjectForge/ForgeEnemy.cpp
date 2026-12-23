@@ -526,7 +526,7 @@ void AForgeEnemy::Steer(const forge::EnemyCommand& Command, const AForgeCharacte
 			const float Scale = bElite ? EliteScale : 1.f;
 			const FVector To = Hero->GetActorLocation() - Me;
 			const float Ahead = static_cast<float>(To | ChargeDir), Side = static_cast<float>(FMath::Abs(To | FVector(-ChargeDir.Y, ChargeDir.X, 0.f)));
-			if (Ahead > 0.f && Ahead < static_cast<float>(LongBody.nose) * Scale + ChargeStopGap && Side < static_cast<float>(LongBody.half) * Scale + ChargeStopGap)
+			if (Ahead > 0.f && Ahead < static_cast<float>(TiltedBody.nose) * Scale + ChargeStopGap && Side < static_cast<float>(LongBody.half) * Scale + ChargeStopGap)
 			{
 				Want = FVector::ZeroVector;
 				Move->Velocity = FVector(0.f, 0.f, Move->Velocity.Z);
@@ -1455,11 +1455,13 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	if (bQuadruped || bLarva)
 	{
 		// Las criaturas caen de lado.
-		Visual->SetRelativeRotation(FRotator(-Tilt.X, 0.f, Tilt.Y + DeathLean));
+		UpdateSlope(DeltaSeconds);
+		Visual->SetRelativeRotation(SlopeTurn * FRotator(-Tilt.X, 0.f, Tilt.Y + DeathLean).Quaternion());
+		Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight - SlopeDrop));
 		if (CreatureVisual.IsBuilt())
 		{
 			// Gira sobre el suelo: sin subirla, medio cuerpo quedaría enterrado.
-			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight + CreatureVisual.GetHalfWidth() * Visual->GetRelativeScale3D().Z * DeathLean / 85.f));
+			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight - SlopeDrop + CreatureVisual.GetHalfWidth() * Visual->GetRelativeScale3D().Z * DeathLean / 85.f));
 		}
 		UpdateCreaturePose(DeltaSeconds);
 	}
@@ -1475,6 +1477,31 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	{
 		EliteMark->SetVisibility(Brain.alive() && !bDormant && !bOwnEliteLook);
 		EliteMark->AddLocalRotation(FRotator(0.f, 90.f * DeltaSeconds, 0.f));
+	}
+}
+
+void AForgeEnemy::UpdateSlope(float DeltaSeconds)
+{
+	// Horizontal en una cuesta, un animal tiene las patas de abajo en el aire y el morro fuera del alcance de los puños.
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (SlopeTiltRate <= 0.f || !Brain.alive())
+	{
+		return;  // Muerto se queda tumbado como estaba
+	}
+	const bool bFloor = Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor();
+	SlopeNormal = FMath::VInterpTo(SlopeNormal, bFloor ? Move->CurrentFloor.HitResult.ImpactNormal : FVector::UpVector, DeltaSeconds, SlopeTiltRate).GetSafeNormal();
+	const FQuat Turn = FQuat::FindBetweenNormals(FVector::UpVector, GetActorQuat().UnrotateVector(SlopeNormal));
+	if (Turn.Equals(SlopeTurn, 1.e-4))
+	{
+		return;
+	}
+	SlopeTurn = Turn;
+	// En cuesta la cápsula toca el suelo por un lado y su punto más bajo queda en el aire.
+	SlopeDrop = CapsuleRadius * (1.f / FMath::Max(0.6f, static_cast<float>(SlopeNormal.Z)) - 1.f);
+	TiltedBody = forge::tiltedBody(LongBody, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(SlopeTurn.GetForwardVector().Z, -1.0, 1.0))));
+	if (LongHit)
+	{
+		LongHit->SetRelativeTransform(LongHitRest * FTransform(SlopeTurn, FVector(0.0, 0.0, -CapsuleHalfHeight - SlopeDrop)));
 	}
 }
 
@@ -1502,7 +1529,7 @@ float AForgeEnemy::GetBulk(const FVector& From) const
 {
 	const double Scale = bElite ? EliteScale : 1.0;
 	const FVector Local = GetActorRotation().UnrotateVector(From - GetActorLocation()) / Scale;
-	return static_cast<float>(forge::bodyOverhang(LongBody, Local.X, Local.Y, (40.0 + LongBodyContact) / Scale) * Scale);
+	return static_cast<float>(forge::bodyOverhang(TiltedBody, Local.X, Local.Y, (40.0 + LongBodyContact) / Scale) * Scale);
 }
 
 float AForgeEnemy::GetAimHeight(const FVector& From) const
@@ -1512,7 +1539,7 @@ float AForgeEnemy::GetAimHeight(const FVector& From) const
 		return 0.f;
 	}
 	const FVector Local = GetActorRotation().UnrotateVector(From - GetActorLocation());
-	return static_cast<float>(forge::bodyAim(LongBody, Local.X, Local.Y)) * (bElite ? EliteScale : 1.f);
+	return static_cast<float>(forge::bodyAim(TiltedBody, Local.X, Local.Y)) * (bElite ? EliteScale : 1.f) - SlopeDrop;
 }
 
 void AForgeEnemy::ApplyBodyShape()
@@ -1543,7 +1570,7 @@ void AForgeEnemy::ApplyBodyShape()
 		Top = CreatureVisual.GetTop();
 		CreatureMood.seed = EnemyId;
 		Species = Creature;
-		LongBody = forge::creatureBody(Species);
+		LongBody = TiltedBody = forge::creatureBody(Species);
 		Voice = forge::CreatureVoice(Species, static_cast<std::uint64_t>(EnemyId) + 1);
 	}
 	else if (bQuadruped)
@@ -1640,8 +1667,8 @@ void AForgeEnemy::ApplyBodyShape()
 		LongHit = NewObject<UCapsuleComponent>(this);
 		LongHit->SetupAttachment(RootComponent);
 		LongHit->SetCapsuleSize(Half * Scale, static_cast<float>((Nose - Rump).Size()) * 0.5f * Scale);
-		LongHit->SetRelativeLocation((Nose + Rump) * 0.5 * Scale - FVector(0.0, 0.0, CapsuleHalfHeight));
-		LongHit->SetRelativeRotation(FRotationMatrix::MakeFromZ(Nose - Rump).ToQuat());
+		LongHitRest = FTransform(FRotationMatrix::MakeFromZ(Nose - Rump).ToQuat(), (Nose + Rump) * 0.5 * Scale);
+		LongHit->SetRelativeTransform(LongHitRest * FTransform(FVector(0.0, 0.0, -CapsuleHalfHeight)));
 		LongHit->SetCollisionObjectType(ECC_WorldDynamic);
 		LongHit->SetCollisionResponseToAllChannels(ECR_Ignore);
 		LongHit->SetCollisionEnabled(ECollisionEnabled::QueryOnly);

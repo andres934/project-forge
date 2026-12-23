@@ -24,7 +24,28 @@ TEST_CASE("Golpes bajos: solo cambian contra enemigos bajos, y más cuanto más 
     CHECK(wolfHead.aim == 80 && wolfHead.drop < larva.drop * 0.5 && wolfHead.bend < larva.bend * 0.5);
     CHECK(boarHead.drop > wolfHead.drop + 4 && boarHead.drop < larva.drop - 8);
     // Lanzado al aire deja de estar bajo.
-    CHECK(!lowReach(60, 128).active);
+    LowReachConfig air;
+    air.upMax = 0;
+    CHECK(!lowReach(60, 128, air).active);
+}
+
+TEST_CASE("Cuesta abajo: cada golpe baja lo que baja el enemigo, y poco a poco") {
+    const LowReach near = lowReach(-20, 160), far = lowReach(-60, 120);
+    CHECK(near.active && far.active && far.bend > near.bend && far.drop > near.drop);
+    CHECK(near.lower == 20 && far.lower == 60);
+    CHECK(handAim(far, 150) == 90 && handAim(far, 110) == 50);  // A la cara y al estómago, como en llano
+    CHECK(!lowReach(0, 180).active && !lowReach(30, 210).active);
+    double before = 0;
+    for (double down = 1.5; down <= 80; down += 1) {
+        const LowReach r = lowReach(-down, 180 - down);
+        CHECK(r.active && r.lower >= before && r.lower - before < 2 && r.bend <= 58);
+        before = r.lower;
+    }
+    // Una larva más abajo que tus pies: el puño va a por ella y no se queda a la altura de tus tobillos.
+    const LowReach larva = lowReach(-60, 8), flat = lowReach(0, 68);
+    CHECK(larva.active && larva.aim < 8 && larva.aim > -60 && larva.lower == 0 && handAim(larva, 150) == larva.aim);
+    CHECK(larva.bend > flat.bend && larva.hipMin < flat.hipMin);
+    CHECK(std::abs(lowReach(0.01, 68).bend - lowReach(-0.01, 68).bend) < 0.1);
 }
 
 TEST_CASE("Golpes bajos: la cadera baja lo que puede sin sentarse en el suelo") {
@@ -99,4 +120,60 @@ TEST_CASE("Golpes bajos: al agacharse el talón se levanta y la bola del pie no 
     }
     const FootLift low = footLift(hip, knee, ankle, ball, {11, 10, 58}, 78);
     CHECK(low.degrees > 10 && low.ankle.z > ankle.z + 3);
+}
+
+TEST_CASE("Golpes bajos: cuesta abajo te acercas más a los enemigos bajos y solo a ellos") {
+    const LowReachConfig cfg;
+    CHECK(lowCloser(0, 60) == 0);
+    CHECK(lowCloser(40, 100) == 0);
+    CHECK(lowCloser(-60, 120) == 0);
+    double before = 0;
+    for (double below = 1; below <= 120; below += 1) {
+        const double now = lowCloser(-below, 60 - below);
+        CHECK(now >= before);
+        CHECK(now - before <= cfg.downClose + 1e-9);
+        CHECK(now <= cfg.downCloseMax);
+        before = now;
+    }
+    CHECK(before == cfg.downCloseMax);
+    LowReachConfig off;
+    off.downClose = 0;
+    CHECK(lowCloser(-60, 0, off) == 0);
+}
+
+TEST_CASE("Golpes bajos: cuesta arriba el puño va a la altura del enemigo bajo, sin saltos y sin agacharse de más") {
+    const LowReachConfig cfg;
+    LowReach before = lowReach(0, 60, cfg);
+    for (double up = 1; up <= 160; up += 1) {
+        const LowReach now = lowReach(up, up + 60, cfg);
+        CHECK(now.active);
+        CHECK(now.aim >= before.aim);
+        CHECK(now.aim - before.aim <= 1 + 1e-9);
+        CHECK(now.aim <= cfg.usualFist + cfg.upMax);
+        CHECK(now.drop <= before.drop + 1e-9);
+        CHECK(now.bend <= before.bend + 1e-9);
+        before = now;
+    }
+    CHECK(before.aim == cfg.usualFist + cfg.upMax);
+    CHECK((before.drop == 0 && before.bend == 0 && before.shift == 0 && before.ankleAngle == 0));
+    CHECK(lowReach(130, 200, cfg, -8).aim == 122);  // Morro más bajo que las patas
+    CHECK(!lowReach(80, 260, cfg).active);  // A uno alto cuesta arriba se le da donde siempre
+}
+
+TEST_CASE("Animales en cuesta: el cuerpo gira con el suelo sin cambiar de tamaño ni dar saltos") {
+    for (const CreatureKind kind : {CreatureKind::Wolf, CreatureKind::Boar, CreatureKind::Deer}) {
+        const LongBody body = creatureBody(kind), flat = tiltedBody(body, 0);
+        CHECK((flat.nose == body.nose && flat.tail == body.tail && flat.headZ == body.headZ && flat.flankZ == body.flankZ));
+        const LongBody down = tiltedBody(body, -34), up = tiltedBody(body, 34);
+        CHECK((down.nose > body.nose && down.headZ < body.headZ && up.nose < body.nose && up.headZ > body.headZ));
+        CHECK(std::abs(std::hypot(down.nose, down.headZ) - std::hypot(body.nose, body.headZ)) < 0.01);
+        LongBody before = tiltedBody(body, -45);
+        for (double degrees = -44; degrees <= 45; degrees += 1) {
+            const LongBody now = tiltedBody(body, degrees);
+            CHECK((std::abs(now.nose - before.nose) < 3 && std::abs(now.headZ - before.headZ) < 3 && std::abs(now.tail - before.tail) < 3));
+            CHECK((now.active() && now.half == body.half));
+            before = now;
+        }
+    }
+    CHECK(!tiltedBody({}, 30).active());
 }

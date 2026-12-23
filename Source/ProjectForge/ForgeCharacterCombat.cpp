@@ -58,6 +58,39 @@ float AForgeCharacter::GetChargeFraction() const
 	return FMath::Max(0.01f, static_cast<float>(forge::chargeFraction(Moveset.charge, AttackHeldTime)));
 }
 
+forge::LowReachConfig AForgeCharacter::GetLowReachConfig() const
+{
+	forge::LowReachConfig Settings;
+	Settings.lowTop = LowReachTop;
+	Settings.aimShare = LowReachAim;
+	Settings.dropMax = LowReachMaxDrop;
+	Settings.bendMax = LowReachMaxBend;
+	Settings.shiftShare = LowReachShift;
+	Settings.hipMin = LowReachMinHip;
+	Settings.armShare = LowReachArm;
+	Settings.downBend = LowReachDownBend;
+	Settings.downHip = LowReachDownHip;
+	Settings.downClose = LowReachDownClose;
+	Settings.downCloseMax = LowReachDownCloseMax;
+	Settings.upMax = LowReachUpMax;
+	return Settings;
+}
+
+float AForgeCharacter::GetLowCloser(const AActor* Target) const
+{
+	if (LowReachTop <= 0.f || !Target || ActiveFamily != forge::WeaponFamily::Gauntlets || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return 0.f;
+	}
+	float Radius = 0.f, HalfHeight = 0.f;
+	Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
+	const double Middle = Target->GetActorLocation().Z - FeelFeet().Z;
+	// Un animal que mira cuesta arriba ya te acerca el morro: con el acercamiento entero te meterías en él.
+	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
+	const float Share = Combatant && Combatant->GetBulk(GetActorLocation()) > 0.f ? LowReachDownCloseLong : 1.f;
+	return static_cast<float>(forge::lowCloser(Middle - HalfHeight, Middle + HalfHeight, GetLowReachConfig())) * Share;
+}
+
 bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
 {
 	// El combo, el golpe cargado, el contraataque y la Ráfaga con su remate; las demás habilidades tienen su propia postura.
@@ -75,15 +108,13 @@ bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
 	float Radius = 0.f, HalfHeight = 0.f;
 	Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
 	const double Middle = Target->GetActorLocation().Z - FeelFeet().Z;
-	forge::LowReachConfig Settings;
-	Settings.lowTop = LowReachTop;
-	Settings.aimShare = LowReachAim;
-	Settings.dropMax = LowReachMaxDrop;
-	Settings.bendMax = LowReachMaxBend;
-	Settings.shiftShare = LowReachShift;
-	Settings.hipMin = LowReachMinHip;
-	Settings.armShare = LowReachArm;
 	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
+	forge::LowReachConfig Settings = GetLowReachConfig();
+	const ACharacter* Body = Cast<ACharacter>(Target);
+	if (!GetCharacterMovement()->IsMovingOnGround() || (Body && !Body->GetCharacterMovement()->IsMovingOnGround()))
+	{
+		Settings.upMax = 0.0;  // Subir el puño es para las cuestas: a uno lanzado al aire se le da como siempre
+	}
 	Out = forge::lowReach(Middle - HalfHeight, Middle + HalfHeight, Settings, Combatant ? Combatant->GetAimHeight(GetActorLocation()) : 0.0);
 	return Out.active;
 }
@@ -220,16 +251,32 @@ void AForgeCharacter::TogglePanel()
 
 // ---------------------------------------------------------------- Ataque
 
-float AForgeCharacter::StopDistanceFor(double Reach) const
+float AForgeCharacter::StopDistanceFor(double Reach, const AActor* Target) const
 {
-	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * (ActiveFamily == forge::WeaponFamily::Sword ? SwordAttackSpacing : AttackSpacing));
+	// Cuesta abajo, contra un enemigo bajo, se planta más cerca: el brazo y el torso ya no dan para más.
+	return FMath::Max(GapCloseStopDistance, static_cast<float>(Reach) * (ActiveFamily == forge::WeaponFamily::Sword ? SwordAttackSpacing : AttackSpacing)) - GetLowCloser(Target);
+}
+
+double AForgeCharacter::GroundSlant(const AActor* Target) const
+{
+	const double Flat = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation());
+	if (Flat < 1.0 || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return 1.0;
+	}
+	float Radius = 0.f, HalfHeight = 0.f;
+	Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
+	const double Below = FMath::Clamp(FeelFeet().Z - (Target->GetActorLocation().Z - HalfHeight), 0.0, Flat);
+	return FMath::Sqrt(Flat * Flat + Below * Below) / Flat;
 }
 
 double AForgeCharacter::DistanceTo2D(const AActor* Target) const
 {
 	// Al borde de su cuerpo: con un jefe, medir hasta el centro dejaría los golpes y acercamientos cortos.
 	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
-	return FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - (Combatant ? Combatant->GetBulk(GetActorLocation()) : 0.f);
+	// Cuesta abajo se mide por el suelo: en horizontal parecería más cerca y el puño se quedaría por encima.
+	const double Distance = FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) * GroundSlant(Target);
+	return Distance - (Combatant ? Combatant->GetBulk(GetActorLocation()) : 0.f);
 }
 
 AActor* AForgeCharacter::FaceAttackTarget()
@@ -286,7 +333,8 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 		Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 		// Se planta a la distancia del arma: la espada no necesita llegar tan cerca como los puños.
 		const double StrikeReach = forge::applyWeapon(Strike, ActiveWeapon).reach;
-		Gap = DistanceTo2D(Target) - StopDistanceFor(StrikeReach);
+		// El dash corre en horizontal: en cuesta, lo medido por el suelo son menos cm.
+		Gap = (DistanceTo2D(Target) - StopDistanceFor(StrikeReach, Target)) / GroundSlant(Target);
 	}
 	else if (bDashWithoutTarget)
 	{
@@ -402,7 +450,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	{
 		CurrentLungeSpeed = 0.f;
 	}
-	const float StopDistance = StopDistanceFor(CurrentAttack.reach);
+	float StopDistance = StopDistanceFor(CurrentAttack.reach, Faced);
 	AttackStopDistance = StopDistance;
 	if (Faced && CurrentLungeSpeed > 0.f && !bAttackRootMotion)
 	{
@@ -419,7 +467,8 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		{
 			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 			AttackTarget = Target;
-			const float Gap = DistanceTo2D(Target) - StopDistance;
+			StopDistance = AttackStopDistance = StopDistanceFor(CurrentAttack.reach, Target);
+			const float Gap = (DistanceTo2D(Target) - StopDistance) / GroundSlant(Target);
 			CurrentLungeSpeed = FMath::Max(0.f, Gap / FMath::Max(0.05f, static_cast<float>(CurrentAttack.windup)));
 			// Que el límite de velocidad al andar no frene el acercamiento; UpdateSpeed lo restaura al acabar.
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
@@ -437,7 +486,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		const float Room = DistanceTo2D(Faced) - StopDistance;
 		const float Steps = static_cast<float>(Anim->ExtractRootMotionFromRange(0.0, Anim->GetPlayLength(),
 			FAnimExtractContext()).GetTranslation().Size2D());
-		SetAnimRootMotionTranslationScale(Steps > 1.f ? FMath::Clamp(Room / Steps, 0.f, 1.f) : 1.f);
+		SetAnimRootMotionTranslationScale(Steps > 1.f ? FMath::Clamp(Room / Steps, 0.f, GetLowCloser(Faced) > 1.f ? FMath::Max(1.f, LowReachStepStretch) : 1.f) : 1.f);
 	}
 	HoldAttackSpacing();
 
@@ -502,6 +551,23 @@ void AForgeCharacter::StepBackFromBody(float DeltaSeconds)
 	{
 		const FVector Away = (GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
 		AddActorWorldOffset(Away * FMath::Min(Missing, BodyStepBackSpeed * DeltaSeconds), true);
+	}
+}
+
+void AForgeCharacter::StepInDownhill(float DeltaSeconds)
+{
+	// La Ráfaga no da pasos: cuesta abajo, antes del primer puño, se desliza hacia el enemigo bajo lo que el cuerpo no alcanza.
+	AActor* Target = AttackTarget.Get();
+	if (ChannelStepLeft <= 0.f || HitsDone > 0 || GetLowCloser(Target) <= 1.f)
+	{
+		return;
+	}
+	const float Missing = static_cast<float>(DistanceTo2D(Target)) - AttackStopDistance;
+	if (Missing > 2.f)
+	{
+		const float Step = FMath::Min3(Missing, ChannelStepLeft, BodyStepBackSpeed * DeltaSeconds);
+		AddActorWorldOffset((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * Step, true);
+		ChannelStepLeft -= Step;
 	}
 }
 
@@ -769,6 +835,20 @@ void AForgeCharacter::UpdateWeaponHitbox()
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_Pawn);
+	// Cuesta abajo el cuerpo no da para más: lo que le falte al puño hasta el centro del enemigo, con un tope, lo pone el hitbox.
+	double TargetZ = 0.0;
+	forge::LowReach Low;
+	const bool bBelow = LowReachSlack > 0.f && GetLowReach(Low);
+	if (bBelow)
+	{
+		float TargetRadius = 0.f, TargetHalf = 0.f;
+		AttackTarget->GetSimpleCollisionCylinder(TargetRadius, TargetHalf);
+		TargetZ = AttackTarget->GetActorLocation().Z;
+		if (FeelFeet().Z - (TargetZ - TargetHalf) < LowReachSlackFrom)
+		{
+			TargetZ = MAX_dbl;  // En llano, el hitbox va pegado al puño y nada más
+		}
+	}
 	TArray<AActor*> NewVictims;
 	for (int32 p = 0; p < Points.Num(); ++p)
 	{
@@ -776,6 +856,14 @@ void AForgeCharacter::UpdateWeaponHitbox()
 		TArray<FHitResult> Found;
 		GetWorld()->SweepMultiByObjectType(Found, HitboxPrevPoints[p], Points[p], FQuat::Identity, Objects,
 			FCollisionShape::MakeSphere(Radius), Params);
+		const double Missing = bBelow ? FMath::Clamp(Points[p].Z - TargetZ, 0.0, static_cast<double>(LowReachSlack)) : 0.0;
+		if (Missing > 0.0)
+		{
+			TArray<FHitResult> Under;
+			GetWorld()->SweepMultiByObjectType(Under, Points[p], Points[p] - FVector(0.0, 0.0, Missing), FQuat::Identity, Objects,
+				FCollisionShape::MakeSphere(Radius), Params);
+			Found.Append(Under);
+		}
 		for (const FHitResult& H : Found)
 		{
 			AActor* Actor = H.GetActor();

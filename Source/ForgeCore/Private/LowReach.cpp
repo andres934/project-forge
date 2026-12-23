@@ -15,23 +15,48 @@ double length(const RigPoint& a) { return std::sqrt(dot(a, a)); }
 
 LowReach lowReach(double bottom, double top, const LowReachConfig& cfg, double aimAt) {
     LowReach out;
-    if (top >= cfg.lowTop || top <= bottom) return out;
-    out.aim = std::max(10.0, bottom + (aimAt > 0 ? aimAt : (top - bottom) * cfg.aimShare));
-    const double lower = std::max(0.0, cfg.usualFist - out.aim);
-    out.active = lower > 0;
+    if (top <= bottom) return out;
+    const bool tall = top - bottom >= cfg.lowTop;
+    if (tall ? bottom >= -1 : top >= cfg.lowTop && cfg.upMax <= 0) return out;
+    // Nunca por debajo de 10 cm sobre el suelo que pisa el enemigo; a uno alto se le da donde siempre, tan abajo como esté.
+    out.aim = tall ? cfg.usualFist + bottom : std::max(std::min(0.0, bottom) + 10, bottom + (aimAt != 0 ? aimAt : (top - bottom) * cfg.aimShare));
+    out.aim = std::min(out.aim, cfg.usualFist + std::max(0.0, cfg.upMax));
+    const double lower = std::max(0.0, cfg.usualFist - out.aim), down = std::clamp(-bottom / std::max(1.0, cfg.downFull), 0.0, 1.0);
+    out.lower = tall ? lower : 0;
+    out.active = !tall || lower > 0;
     const double body = std::max(0.0, lower - cfg.armShare);
     out.drop = std::min(cfg.dropMax, body * cfg.dropShare);
-    out.bend = std::min(cfg.bendMax, body * cfg.bendPerCm);
+    out.bend = std::min(cfg.bendMax + cfg.downBend * down, body * cfg.bendPerCm);
     out.shift = out.drop * cfg.shiftShare;
-    out.hipMin = cfg.hipMin + (cfg.dropMax - out.drop) * cfg.hipShare;
-    out.ankleAngle = cfg.ankleAngle;
+    out.hipMin = cfg.hipMin - cfg.downHip * down + (cfg.dropMax - out.drop) * cfg.hipShare;
+    // Si el cuerpo apenas baja, el talón se queda como en la animación.
+    out.ankleAngle = cfg.ankleAngle * std::min(1.0, out.drop / 10);
     return out;
 }
+
+double lowCloser(double bottom, double top, const LowReachConfig& cfg) {
+    if (top <= bottom || top - bottom >= cfg.lowTop) return 0;
+    return std::clamp(-bottom * cfg.downClose, 0.0, std::max(0.0, cfg.downCloseMax));
+}
+
+double handAim(const LowReach& low, double hand) { return low.lower > 0 ? hand - low.lower : low.aim; }
 
 double bodyOverhang(const LongBody& body, double x, double y, double usual) {
     if (!body.active()) return 0;
     const double inside = std::clamp(x, -std::max(0.0, body.tail - body.half), std::max(0.0, body.nose - body.half));
     return std::max(0.0, std::hypot(x, y) - (std::hypot(x - inside, y) - body.half) - usual);
+}
+
+LongBody tiltedBody(const LongBody& body, double degrees) {
+    if (!body.active()) return body;
+    const double angle = std::clamp(degrees, -60.0, 60.0) * 3.14159265358979 / 180, c = std::cos(angle), s = std::sin(angle);
+    LongBody out = body;
+    // Gira sobre el suelo, bajo su centro. El morro nunca queda más atrás que el pecho.
+    out.nose = std::max(body.half, body.nose * c - body.headZ * s);
+    out.headZ = body.headZ * c + body.nose * s;
+    out.tail = std::max(body.half, body.tail * c + body.flankZ * s);
+    out.flankZ = body.flankZ * c;
+    return out;
 }
 
 double bodyAim(const LongBody& body, double x, double y) {

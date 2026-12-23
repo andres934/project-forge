@@ -40,6 +40,7 @@ private:
 	FVector ToeTip[2] = {FVector::ZeroVector, FVector::ZeroVector};  // Puntera de la suela, respecto al hueso de la bola
 	FVector Heel[2] = {FVector::ZeroVector, FVector::ZeroVector};    // Talón de la suela, respecto al hueso del pie
 	float PlantWeight = 0.f;           // 1: pisando; 0: en el aire o escalando
+	float FootWeight[2] = {0.f, 0.f};  // El mismo, y además 0 en el pie que no tiene suelo debajo
 	float HipRate = 0.f;
 	float LegStretch = 1.f;
 	double HipOffset = 0.0;            // Lo que baja ahora la cadera, suavizado (0 o negativo)
@@ -70,12 +71,12 @@ public:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendIn = 0.09f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendOut = 0.2f;
 
-	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador al ajuste de pies del maniquí en todo lo que hace pisando.
+	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador y en los enemigos al ajuste de pies del maniquí en todo lo que hace pisando.
 	// Hasta dónde se busca el suelo (cm por encima y por debajo de los pies), lo rápido que se adapta al cambiar (1/s) y lo
 	// empinado que puede ser (0,7 = 45°). Apagado, vuelve el ajuste del maniquí.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") bool bPlantFeet = true;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootTraceUp = 45.f;
-	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootTraceDown = 60.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootTraceDown = 75.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootGroundRate = 25.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootMinNormalZ = 0.7f;
 	// cm que sube o baja un pie y que baja la cadera como mucho, y grados que se inclina la suela.
@@ -87,7 +88,7 @@ public:
 	// cm de alto desde los que un pie levantado deja de seguir el suelo y desde los que va como en la animación (patadas).
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootLiftFrom = 25.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootLiftTo = 60.f;
-	// Rapidez (1/s) con la que se mueve la cadera y con la que los pies se sueltan al saltar y pisan al caer.
+	// Rapidez (1/s) con la que se mueve la cadera y con la que los pies se sueltan al saltar o al quedarse sin suelo y pisan al caer.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootHipRate = 48.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootPlantRate = 12.f;
 
@@ -110,6 +111,7 @@ public:
 	const FVector& GetToeTip(int32 Foot) const { return ToeTip[Foot]; }
 	const FVector& GetHeel(int32 Foot) const { return Heel[Foot]; }
 	float GetPlantWeight() const { return PlantWeight; }
+	float GetFootWeight(int32 Foot) const { return PlantWeight * SpotWeight[Foot]; }
 	forge::GroundFeetConfig GetFeetConfig() const;
 	const forge::LowReach& GetLow() const { return Low; }
 	float GetLowWeight() const { return LowWeight; }
@@ -124,6 +126,7 @@ private:
 
 	forge::GroundSpot WorldGround[2];  // Suavizado en el mundo: el personaje puede girar de golpe
 	forge::GroundSpot Ground[2];       // El mismo, visto desde la malla
+	float SpotWeight[2] = {0.f, 0.f};  // El pie que pierde el suelo se suelta poco a poco del último que tuvo
 	FVector ToeTip[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	FVector Heel[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	float PlantWeight = 0.f;
