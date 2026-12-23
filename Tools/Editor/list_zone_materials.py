@@ -11,6 +11,7 @@ import unreal
 
 MAP_PATH = "/Game/Maps/ZonaPruebas"
 mel = unreal.MaterialEditingLibrary
+registry = unreal.AssetRegistryHelpers.get_asset_registry()
 
 if not unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP_PATH):
     raise RuntimeError(f"No se pudo abrir {MAP_PATH}")
@@ -46,7 +47,10 @@ def material_info(material):
         value = (mel.get_material_instance_vector_parameter_value(material, name) if instance
                  else mel.get_material_default_vector_parameter_value(material, name))
         info["vectores"][str(name)] = [round(v, 3) for v in (value.r, value.g, value.b, value.a)]
-    info["usadas"] = [t.get_path_name() for t in mel.get_used_textures(base)] if hasattr(mel, "get_used_textures") else []
+    # Texturas fijas (sin parámetro): get_used_textures sale vacío sin render, así que se miran las dependencias del asset
+    packages = registry.get_dependencies(base.get_outermost().get_name(), unreal.AssetRegistryDependencyOptions()) or []
+    assets = [a for p in packages for a in registry.get_assets_by_package_name(p)]
+    info["usadas"] = [f"{a.package_name}.{a.asset_name}" for a in assets if str(a.asset_class_path.asset_name).startswith("Texture")]
     return info
 
 
