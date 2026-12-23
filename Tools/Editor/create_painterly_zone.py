@@ -10,7 +10,8 @@ Qué cambia, y con qué cifras se ajusta (todas en ESTILO):
 - Árboles: instancias de sus materiales, con menos relieve y un verde de la misma paleta.
 - Luz: sol más bajo y cálido, relleno azulado del cielo y bruma que separa los planos.
 - Imagen: filtro de pincel (Kuwahara) muy suave de cerca y más marcado a lo lejos.
-- Casas: yeso, piedra y madera con el mismo material que la roca; tejados con un rojo menos vivo.
+- Casas: yeso, piedra, madera y tejas con el mismo material que la roca.
+- Cielo: algo más luminoso y con nubes de borde difuso.
 
 Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_painterly_zone.py"
@@ -28,21 +29,25 @@ PREFIX = "Estilo_"
 M = 100.0
 
 ESTILO = {
-    "suavizado": 3.0,      # Niveles de mip de más: cuánto se ablandan las texturas de roca
-    "relieve": 0.45,       # 1 = relieve original de la roca, 0 = liso
-    "paleta": 0.8,         # 1 = solo la paleta, 0 = el color original de la textura
-    "pincelada": 0.22,     # Cuánto se notan las pinceladas en el color
-    "trazo_cerca": 0.0,    # Filtro de pincel, radio en píxeles a 5 m o menos
+    "suavizado": 4.5,      # Niveles de mip de más: cuánto se ablandan las texturas de roca
+    "relieve": 0.28,       # 1 = relieve original de la roca, 0 = liso
+    "paleta": 0.9,         # 1 = solo la paleta, 0 = el color original de la textura
+    "pincelada": 0.22,     # Cuánto se notan las pinceladas en el color del suelo
+    "pincelada_roca": 0.30,  # Lo mismo en rocas y acantilados
+    "variedad": 1.4,       # Cambios lentos de tono y vetas en la roca; 0 = todas las paredes iguales
+    "trazo_cerca": 0.0,    # Filtro de pincel, radio en píxeles a 15 m o menos (así no se borran ojos ni runas)
     "trazo_lejos": 1.2,    # Lo mismo a partir de 60 m. Con 3, los acantilados salían en bloquecitos y las copas borrosas
     "sol": 3.4,            # Lux (el mapa aprobado usa 3)
-    "cielo": 1.35,
+    "cielo": 1.1,          # Relleno del cielo. Con 1,35 y tinte azul, las sombras y el metal oscuro salían azules
+    "azul_cielo": 1.4,     # Brillo del cielo de fondo (1 = el del mapa aprobado, que queda apagado)
 }
 # Paletas: sombra, medio y luz (lineales). Pocas y emparentadas: es lo que da unidad a la imagen.
 CLIFF = ((0.062, 0.050, 0.058), (0.180, 0.130, 0.098), (0.340, 0.255, 0.175))       # Cantera: ocre tostado
 COAST = ((0.058, 0.060, 0.074), (0.155, 0.142, 0.128), (0.300, 0.265, 0.210))       # Costa: gris cálido
-STONE = ((0.064, 0.068, 0.084), (0.170, 0.165, 0.155), (0.310, 0.290, 0.245))
-SLAB = ((0.075, 0.058, 0.043), (0.150, 0.115, 0.082), (0.240, 0.190, 0.135))        # Losas: casi el tono de la tierra
-PLASTER = ((0.190, 0.155, 0.120), (0.360, 0.305, 0.235), (0.500, 0.435, 0.340))
+STONE = ((0.066, 0.065, 0.072), (0.150, 0.140, 0.124), (0.285, 0.260, 0.212))
+SLAB = ((0.095, 0.066, 0.046), (0.172, 0.122, 0.080), (0.255, 0.190, 0.125))        # Losas: casi el tono de la tierra
+PLASTER = ((0.170, 0.135, 0.100), (0.300, 0.245, 0.180), (0.410, 0.345, 0.255))
+ROOF = ((0.070, 0.032, 0.024), (0.165, 0.072, 0.048), (0.250, 0.122, 0.082))        # Teja apagada, sin manchas naranjas
 WOOD = ((0.045, 0.030, 0.024), (0.120, 0.078, 0.050), (0.215, 0.150, 0.098))
 GRASS = ((0.050, 0.092, 0.034), (0.098, 0.160, 0.047), (0.180, 0.225, 0.072))
 EARTH = ((0.105, 0.070, 0.048), (0.185, 0.128, 0.082), (0.275, 0.205, 0.132))
@@ -54,7 +59,7 @@ ROCKS = {  # Trozo del nombre de la malla: paleta
 HOUSES = {  # Material: (textura sin sufijo, paleta)
     "M_Wall_Plaster": ("T_Plaster", PLASTER), "M_Wall_Stone": ("T_StoneWall", STONE), "MI_Stone_Trim": ("T_Stone", STONE),
     "M_Wood": ("T_Wood", WOOD), "M_Wood_Trim": ("T_Wood_Trim", WOOD), "MI_Wood_Trim": ("T_Wood_Trim", WOOD),
-    "M_Wall_Frame": ("T_Wood_Frame", WOOD),
+    "M_Wall_Frame": ("T_Wood_Frame", WOOD), "MI_Roof": ("T_Roof", ROOF),
 }
 HOUSE_TEXTURES = "/Game/Medieval/Textures/Building_Textures"
 # Claros de tierra (x, y, radio en m) y caminos (x0, y0, x1, y1, medio ancho), los mismos que en create_test_zone.py.
@@ -277,8 +282,8 @@ t += ((k.n(float2(q.z * 0.42 + lento * 3.0, lento * 5.0)) - 0.5) * 0.30 + (lento
 float3 pintado = k.tonos(t, C0.rgb, C1.rgb, C2.rgb);
 pintado *= lerp(1.0, lerp(float3(0.88, 0.97, 1.10), float3(1.12, 1.01, 0.86), k.n(q.xy * 0.022 + 40.0)), Variedad);
 return lerp(Suave.rgb, pintado, Paleta);""", P=b.position(), N=b.node(unreal.MaterialExpressionVertexNormalWS),
-                     Suave=(soft, "RGB"), Media=(average, "RGB"), Pincelada=b.scalar("Pincelada", ESTILO["pincelada"]),
-                     Paleta=b.scalar("Paleta", ESTILO["paleta"]), Variedad=b.scalar("Variedad", 1.0), **tones)
+                     Suave=(soft, "RGB"), Media=(average, "RGB"), Pincelada=b.scalar("Pincelada", ESTILO["pincelada_roca"]),
+                     Paleta=b.scalar("Paleta", ESTILO["paleta"]), Variedad=b.scalar("Variedad", ESTILO["variedad"]), **tones)
     b.out(color, MP.MP_BASE_COLOR)
     b.out(b.custom(FLOAT3, "return normalize(float3(B.xy * F, max(B.z, 0.2)));", B=(bump, "RGB"),
                    F=b.scalar("FuerzaRelieve", ESTILO["relieve"])), MP.MP_NORMAL)
@@ -297,7 +302,7 @@ def brush_material():
     code = """
 float2 uv = GetDefaultSceneTextureUV(Parameters, 14);
 float2 px = GetSceneTextureViewSize(14).zw;
-float lejos = saturate((Fondo.r - 500.0) / 5500.0);
+float lejos = saturate((Fondo.r - 1500.0) / 4500.0);
 float radio = lerp(Cerca, Lejos, sqrt(lejos));
 if (radio < 0.05 || Fondo.r > 2000000.0) return Escena.rgb;
 float3 mejor = Escena.rgb, suma = 0.0;
@@ -326,6 +331,21 @@ return mejor / (1.0 - mejor);
     b.out(b.custom(FLOAT3, code, Escena=(scene, "Color"), Fondo=(depth, "Color"),
                    Cerca=b.scalar("TrazoCerca", ESTILO["trazo_cerca"]), Lejos=b.scalar("TrazoLejos", ESTILO["trazo_lejos"])),
           MP.MP_EMISSIVE_COLOR)
+    return b.done()
+
+
+def cloud_material():
+    """Nube de borde difuso: cada bola se desvanece hacia su contorno, así que varias juntas forman una sola masa."""
+    b = Builder("M_Nube_Pictorica", used_with_instanced_static_meshes=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT,
+                shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
+    normal, view = b.node(unreal.MaterialExpressionVertexNormalWS), b.node(unreal.MaterialExpressionCameraVectorWS)
+    b.out(b.custom(FLOAT3, "return lerp(float3(0.50, 0.56, 0.68), float3(1.00, 0.95, 0.87), smoothstep(-0.5, 0.8, N.z));", N=normal),
+          MP.MP_EMISSIVE_COLOR)
+    b.out(b.custom(FLOAT1, PINCEL + """
+float borde = saturate(dot(normalize(N), normalize(V)));
+float2 p = float2(P.x + P.y, P.z * 1.6) / 1400.0;
+float roto = k.n(p) * 0.35 + k.n(p * 3.1 + 7.0) * 0.18;
+return saturate(borde * borde * borde * 1.25 - 0.08 - roto) * 0.85;""", N=normal, V=view, P=b.position()), MP.MP_OPACITY)
     return b.done()
 
 
@@ -371,13 +391,6 @@ def rock_instance(material, palette, textures=None, **scalars):
 def house_material(material):
     """Versión pintada de un material de las casas, o None si no se toca (ventanas, metal, suelos)."""
     name = material.get_name() if material else ""
-    if name == "MI_Roof":
-        if name not in tree_done:
-            made = instance_of(material, "MI_Pictorica_Roof")
-            mel.set_material_instance_vector_parameter_value(made, "Color", unreal.LinearColor(0.60, 0.42, 0.36, 1.0))
-            assets.save_loaded_asset(made)
-            tree_done[name] = made
-        return tree_done[name]
     if name not in HOUSES:
         return None
     prefix, palette = HOUSES[name]
@@ -499,7 +512,7 @@ def plant_grass(old_spots):
 
 
 # ---- Aplicarlo al mapa ----
-ground = ground_material()
+ground, puffs = ground_material(), cloud_material()
 old_grass, count = [], {"rocas": 0, "arboles": 0, "suelos": 0, "casas": 0}
 GROUND_ACTORS = ("Suelo", "Zona_Suelo_Exterior")
 FLAT_DISCS = ("Zona_Suelo_Pueblo", "Zona_Campamento_Saqueadores", "Zona_Arena", "Zona_Cantera_Suelo")
@@ -518,8 +531,12 @@ for actor in actors.get_all_level_actors():
                 component.set_material(0, ground)
                 count["suelos"] += 1
             elif palette:
-                component.set_material(0, rock_instance(component.get_material(0), palette))
+                # El camino va casi liso: con la grava de foto se despegaba del suelo pintado.
+                extra = {"Suavizado": 5.0, "FuerzaRelieve": 0.2, "Paleta": 1.0, "Variedad": 0.3} if palette is SLAB else {}
+                component.set_material(0, rock_instance(component.get_material(0), palette, **extra))
                 count["rocas"] += 1
+            elif name == "SM_Nube":
+                component.set_material(0, puffs)
             elif "rbojr" in name or name == "SM_Grass_1":
                 if isinstance(component, unreal.InstancedStaticMeshComponent):
                     for i in range(component.get_instance_count()):
@@ -550,9 +567,12 @@ for actor in actors.get_all_level_actors():
         for key, value in (("intensity", ESTILO["sol"]), ("light_color", unreal.Color(r=255, g=232, b=200, a=255)), ("light_source_angle", 1.5)):
             actor.light_component.set_editor_property(key, value)
     elif isinstance(actor, unreal.SkyLight):
-        for key, value in (("intensity", ESTILO["cielo"]), ("light_color", unreal.Color(r=232, g=239, b=255, a=255)),
+        for key, value in (("intensity", ESTILO["cielo"]), ("light_color", unreal.Color(r=255, g=247, b=236, a=255)),
                            ("lower_hemisphere_is_black", False), ("lower_hemisphere_color", unreal.LinearColor(0.10, 0.12, 0.07, 1))):
             actor.light_component.set_editor_property(key, value)
+    elif isinstance(actor, unreal.SkyAtmosphere):
+        blue = ESTILO["azul_cielo"]
+        actor.get_component_by_class(unreal.SkyAtmosphereComponent).set_editor_property("sky_luminance_factor", unreal.LinearColor(blue, blue, blue, 1))
     elif isinstance(actor, unreal.ExponentialHeightFog):
         fog = actor.get_component_by_class(unreal.ExponentialHeightFogComponent)
         for key, value in (("fog_density", 0.010), ("start_distance", 3500.0), ("fog_max_opacity", 0.8),
@@ -572,9 +592,9 @@ if CLOUD:
         angle = 2 * math.pi * i / 14 + rng.uniform(-0.15, 0.15)
         reach, length = rng.uniform(650, 950), rng.uniform(120, 210)
         height = reach * rng.uniform(0.28, 0.44)
-        for part in range(9):
+        for part in range(18):
             along = rng.uniform(-0.5, 0.5)
-            puff = length * (0.42 - 0.45 * abs(along)) * rng.uniform(0.8, 1.2)
+            puff = length * (0.40 - 0.50 * abs(along)) * rng.uniform(0.6, 1.3)
             x = math.cos(angle) * reach - math.sin(angle) * along * length
             y = math.sin(angle) * reach + math.cos(angle) * along * length
             size = puff / ball
@@ -586,10 +606,13 @@ volume.set_actor_label(PREFIX + "Imagen")
 volume.set_editor_property("unbound", True)
 settings = volume.get_editor_property("settings")
 for key, value in (("color_saturation", unreal.Vector4(1, 1, 1, 0.96)), ("color_contrast", unreal.Vector4(1, 1, 1, 0.94)),
-                   ("color_gain_shadows", unreal.Vector4(0.95, 1.0, 1.12, 1.06)), ("color_gain_highlights", unreal.Vector4(1.04, 1.0, 0.94, 1.0)),
+                   ("color_gain_shadows", unreal.Vector4(1.0, 1.0, 1.04, 1.06)), ("color_gain_highlights", unreal.Vector4(1.04, 1.0, 0.94, 1.0)),
                    ("film_toe", 0.42), ("ambient_occlusion_intensity", 0.35), ("vignette_intensity", 0.25), ("bloom_intensity", 0.5)):
     settings.set_editor_property("override_" + key, True)
     settings.set_editor_property(key, value)
+if CLOUD:
+    for component in clouds.get_components_by_class(unreal.StaticMeshComponent):
+        component.set_material(0, puffs)
 blendable = unreal.WeightedBlendable()
 blendable.set_editor_property("weight", 1.0)
 blendable.set_editor_property("object", brush_material())
