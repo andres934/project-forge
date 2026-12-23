@@ -14,6 +14,7 @@ import sys
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import place_villagers  # noqa: E402  Los cinco vecinos del pueblo
 import zone_assets  # noqa: E402  Modelos de terceros opcionales (hito 6+, provisional)
 import zone_buildings  # noqa: E402  Casas con el pack Modular Medieval House
 
@@ -586,19 +587,9 @@ def station(station_id, x, y, stand_cm, glow_cm=(0, 0, 90), ember_cm=(60, 60, 12
     actor.set_editor_property("ember_size", unreal.Vector(*ember_cm))
 
 
-def smith(x, y):
-    """Herrero: cuerpo gris provisional (hito 15) y el actor que da el encargo con E."""
-    shape("cylinder", "Herrero", x, y, (0.6, 0.6, 1.8))
-    actor = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeSmith"),
-                                          unreal.Vector(x * M, y * M, 0))
-    actor.set_actor_label(PREFIX + "Herrero_Encargo")
-
-
-def counter(counter_id, x, y, body=None):
-    """Mostrador que se usa con E (hito 11): comerciante o almacen. Se atiende desde +Y (la plaza). body es dónde
-    queda el cuerpo gris de quien atiende, si lo hay (provisional, hito 15)."""
-    if body:
-        shape("cylinder", f"Mostrador_{counter_id}_Cuerpo", *body, (0.6, 0.6, 1.8))
+def counter(counter_id, x, y):
+    """Mostrador que se usa con E (hito 11): comerciante o almacen. Se atiende desde +Y (la plaza); quién lo
+    atiende lo pone place_villagers.py."""
     actor = actors.spawn_actor_from_class(unreal.load_class(None, "/Script/ProjectForge.ForgeCounter"),
                                           unreal.Vector(x * M, y * M, 0), unreal.Rotator(0, 0, 90))
     actor.set_actor_label(f"{PREFIX}Mostrador_{counter_id}")
@@ -616,14 +607,13 @@ if zone_buildings.available():
     zone_buildings.build(actors, PREFIX, "forja", "Forja", -10, 7, 0)
     shape("cube", "Forja_Yunque", -9, 3.2, (1, 0.5, 0.8))
     shape("cube", "Forja_Horno", -11.6, 7.0, (1.3, 1.1, 1.1))
-    smith(-7.3, 3.4)
     station("horno", -11.6, 7.0, 105, (0, 0, 112), (80, 100, 12))
     station("yunque", -9, 3.2, 72)
     zone_buildings.build(actors, PREFIX, "carpinteria", "Carpinteria", 10, 7, 0)
     station("banco", 10, 7.3, 85)
     zone_buildings.build(actors, PREFIX, "comerciante", "Comerciante", 0, -10, 180)
     zone_buildings.build(actors, PREFIX, "almacen", "Almacen", 5, -5, 180)
-    counter("comerciante", 0, -9.2, body=(0, -10))
+    counter("comerciante", 0, -9.2)
     counter("almacen", 4.1, -4.2)
 else:
     for i, (hx, hy) in enumerate([(-18, 18), (18, 18), (-18, -18), (18, -18)]):
@@ -633,15 +623,15 @@ else:
     shape("cylinder", "Forja_Chimenea", -11.5, 7.2, (1, 1, 3), base_z=3)
     shape("cube", "Forja_Yunque", -6.5, 4, (1, 0.5, 0.8))
     shape("cube", "Forja_Horno", -10, 3.3, (1.3, 1.1, 1.1))
-    smith(-6.5, 6.5)
     shape("cube", "Banco_Carpintero", 10, 6, (3, 1.5, 1))
     station("horno", -10, 3.3, 105, (0, 0, 112), (80, 100, 12))
     station("yunque", -6.5, 4, 72)
     station("banco", 10, 6, 122)
     shape("cube", "Comerciante", 0, -10, (4, 2, 2.5))
     shape("cube", "Almacen", 4, -4, (1, 0.7, 0.7))
-    counter("comerciante", 0, -9.2, body=(2.6, -9.4))
+    counter("comerciante", 0, -9.2)
     counter("almacen", 4, -4)
+place_villagers.place(actors, gray=not zone_buildings.available())
 label("Forja", -10, 6, 7)
 label("Carpinteria", 10, 6, 5)
 label("Comerciante", 0, -10, 5)

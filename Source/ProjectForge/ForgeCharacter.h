@@ -147,6 +147,7 @@ public:
 	// Aviso de la tecla E: qué se hace con el recurso o qué falta para poder.
 	FString DescribeGather(const AForgeResourceNode& Node) const;
 	FString GetToolSummary() const;
+	const forge::ToolBelt& GetTools() const { return GatherTools; }
 	void ShowWorldNotice(const FVector& Location, const FString& Text, const FLinearColor& Color, float Scale) { ShowFloatingText(Location, Text, Color, Scale); }
 
 	// ---- Fabricación y equipo (hito 10, ForgeCharacterCrafting.cpp) ----
@@ -288,6 +289,7 @@ public:
 	UFUNCTION(Exec) void ForgeMonedas(int32 Cantidad);                      // Suma (o resta) monedas
 	UFUNCTION(Exec) void ForgeComerciante();                                // Va al puesto y lo abre
 	UFUNCTION(Exec) void ForgeAlmacen();
+	UFUNCTION(Exec) void ForgeVecino(const FString& Id);                    // Va junto a él y pulsa E: herrero | comerciante | almacen | carpintero | vigia
 	UFUNCTION(Exec) void ForgeComprar(const FString& Id, int32 Cantidad);   // pocion 2 | carbon 5 | corte...
 	UFUNCTION(Exec) void ForgeVender(const FString& Id, int32 Cantidad);    // hueso 3 | hoja_bronce
 	UFUNCTION(Exec) void ForgeConjunto(int32 Numero, const FString& Accion);  // «1 guardar» o «1» para ponérselo

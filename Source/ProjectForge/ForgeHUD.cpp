@@ -15,6 +15,7 @@
 #include "ForgeInteractable.h"
 #include "ForgeLootBag.h"
 #include "ForgeSmith.h"
+#include "ForgeVillager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameViewportClient.h"
 #include "ForgeMenu.h"
@@ -176,6 +177,7 @@ void AForgeHUD::DrawHUD()
 	DrawDamageNumbers();
 	DrawProgressNotices(Hero);
 	DrawQuest(Hero);
+	DrawVillagers(Hero);
 	if (Hero->IsPanelVisible())
 	{
 		DrawPanel(Hero);
@@ -425,6 +427,36 @@ void AForgeHUD::DrawCrafting(const AForgeCharacter* Hero)
 		return;
 	}
 	DrawStrikeBar(Hero, Run.strikes(), X, Y + 20.f, W);
+}
+
+void AForgeHUD::DrawVillagers(const AForgeCharacter* Hero)
+{
+	// Nombre de cada vecino sobre su cabeza y, si está hablando, su frase encima.
+	const float Middle = GEngine->GetMediumFont()->GetMaxCharHeight();
+	for (TActorIterator<AForgeVillager> It(GetWorld()); It; ++It)
+	{
+		FVector2D Screen;
+		if (FVector::Dist(It->GetActorLocation(), Hero->GetActorLocation()) > It->NameDistance ||
+			!GetOwningPlayerController()->ProjectWorldLocationToScreen(It->GetNamePoint(), Screen))
+		{
+			continue;
+		}
+		float W = 0.f, H = 0.f;
+		const FString Name = It->GetVillagerName();
+		GetTextSize(Name, W, H, GEngine->GetSmallFont());
+		DrawText(Name, FLinearColor(0.f, 0.f, 0.f, 0.85f), Screen.X - W * 0.5f + 1.f, Screen.Y + 1.f, GEngine->GetSmallFont());
+		DrawText(Name, FLinearColor(1.f, 0.9f, 0.65f), Screen.X - W * 0.5f, Screen.Y, GEngine->GetSmallFont());
+		if (It->GetLine().IsEmpty())
+		{
+			continue;
+		}
+		GetTextSize(It->GetLine(), W, H, GEngine->GetMediumFont());
+		// Entera en pantalla aunque el vecino quede en un borde.
+		const float X = FMath::Clamp(Screen.X - W * 0.5f, 12.f, FMath::Max(12.f, Canvas->ClipX - W - 12.f));
+		const float Y = FMath::Max(12.f, Screen.Y - Middle - 46.f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X - 10.f, Y - 6.f, W + 20.f, H + 12.f);
+		DrawText(It->GetLine(), FLinearColor::White, X, Y, GEngine->GetMediumFont());
+	}
 }
 
 void AForgeHUD::DrawQuest(const AForgeCharacter* Hero)
@@ -858,7 +890,7 @@ void AForgeHUD::DrawPanel(const AForgeCharacter* Hero)
 	Line(TEXT("ForgeEspada acero dosmanos (hoja + empunadura)"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeDar cobre 10 | ForgeDar hoja_acero 1 | ForgeEquipar hoja_acero | ForgePlano hoja_anomalia"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeFabricar lingote_bronce 3 (va a su estacion) | ForgeHerrero | ForgePrimerArma guanteletes"), FLinearColor(0.7f, 0.9f, 1.f));
-	Line(TEXT("ForgeComerciante | ForgeAlmacen | ForgeMonedas 200 | ForgeReponer | ForgePocion"), FLinearColor(0.7f, 0.9f, 1.f));
+	Line(TEXT("ForgeVecino vigia | ForgeComerciante | ForgeAlmacen | ForgeMonedas 200 | ForgeReponer | ForgePocion"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeComprar pocion 2 | ForgeVender hueso 1 | ForgeBotin espada 1 | ForgeConjunto 1 guardar"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeHabilidad 3 remolino | ForgeEnfriamientos 0/1"), FLinearColor(0.7f, 0.9f, 1.f));
 	Line(TEXT("ForgeVerHitboxes 1/0 (dibuja el arma al golpear)"), FLinearColor(0.7f, 0.9f, 1.f));

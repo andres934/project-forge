@@ -52,6 +52,7 @@ private:
 	void DrawCrafting(const AForgeCharacter* Hero);
 	void DrawStrikeBar(const AForgeCharacter* Hero, const forge::GatherRun& Run, float X, float Y, float W);
 	void DrawQuest(const AForgeCharacter* Hero);
+	void DrawVillagers(const AForgeCharacter* Hero);
 	void DrawProgressNotices(const AForgeCharacter* Hero);
 	void DrawAbilityBar(const AForgeCharacter* Hero);
 	void DrawDifficultyIcons(const AForgeCharacter* Hero);

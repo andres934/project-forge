@@ -171,3 +171,26 @@ FString AForgeEnemyCamp::DescribeState() const
 	return Left > 0.0 ? FString::Printf(TEXT("%s: %d de %d, reaparecen en %.0f s"), *ZoneName, Camp.alive(), Camp.config().members, Left)
 					  : FString::Printf(TEXT("%s: %d de %d"), *ZoneName, Camp.alive(), Camp.config().members);
 }
+
+int32 AForgeEnemyCamp::CountAlive() const
+{
+	int32 Alive = 0;
+	for (const AForgeEnemy* Member : Members)
+	{
+		Alive += Member && Member->IsAlive() && !Member->IsDormant() ? 1 : 0;
+	}
+	return Alive;
+}
+
+int32 AForgeEnemyCamp::GetZoneLevel() const
+{
+	int32 Lowest = 0;
+	for (const AForgeEnemy* Member : Members)
+	{
+		if (Member && (Lowest == 0 || Member->GetLevel() < Lowest))
+		{
+			Lowest = Member->GetLevel();
+		}
+	}
+	return FMath::Max(1, Lowest);
+}

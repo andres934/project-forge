@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ForgeCounter.h"
+#include "ForgeVillager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 namespace
@@ -585,6 +586,31 @@ void AForgeCharacter::ForgeAlmacen()
 	{
 		OpenCounter(Counter);
 	}
+}
+
+void AForgeCharacter::ForgeVecino(const FString& Id)
+{
+	const FString Wanted = Id.TrimStartAndEnd().ToLower();
+	for (TActorIterator<AForgeVillager> It(GetWorld()); It; ++It)
+	{
+		if (!It->VillagerId.StartsWith(Wanted))
+		{
+			continue;
+		}
+		InterruptGather();
+		SetMenuTab(EForgeMenuTab::None);
+		// Delante de él (su eje X lo orienta el script del mapa) y por el mismo camino que la tecla E.
+		const FVector Front = It->GetActorForwardVector().GetSafeNormal2D();
+		SetActorLocation(It->GetActorLocation() + Front * 170.f + FVector(0.f, 0.f, 105.f), false, nullptr, ETeleportType::TeleportPhysics);
+		SetActorRotation((-Front).Rotation());
+		if (Controller)
+		{
+			Controller->SetControlRotation((-Front).Rotation());
+		}
+		InteractPressed();
+		return;
+	}
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Vecinos: herrero, comerciante, almacen, carpintero, vigia"), DeniedColor, 1.2f);
 }
 
 void AForgeCharacter::ForgeMonedas(int32 Cantidad)

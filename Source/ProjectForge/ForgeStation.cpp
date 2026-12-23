@@ -64,7 +64,7 @@ FString AForgeStation::GetInteractPrompt() const
 	{
 	case forge::CraftStation::Furnace: return TEXT("fundir en el horno");
 	case forge::CraftStation::Anvil: return TEXT("forjar en el yunque");
-	case forge::CraftStation::Bench: return TEXT("trabajar en el banco de carpintero");
+	case forge::CraftStation::Bench: return PromptOr(TEXT("trabajar en el banco de carpintero"));
 	}
 	return TEXT("usar");
 }
@@ -74,6 +74,10 @@ void AForgeStation::Interact(AActor* User)
 	if (AForgeCharacter* Hero = Cast<AForgeCharacter>(User))
 	{
 		Hero->OpenStation(this);
+		if (Hero->GetMenuTab() != EForgeMenuTab::None)
+		{
+			AttendantTalks(*Hero);  // Al cerrar con E no repite la frase
+		}
 	}
 }
 
