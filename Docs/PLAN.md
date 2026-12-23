@@ -110,6 +110,8 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - PROVISIONAL (Claude): colores de `Config/DefaultGame.ini`, cuánto se tiñe la ropa al avisar, y que el élite Caudillo
   lleve de momento la ropa del raso.
 - Falta: lanzador, duelista, rompemuros, Caudillo y criaturas, cuando Paola dé por bueno el raso.
+- Al morir y caer, cualquier enemigo (también criaturas y jefe) se deshace en ceniza con el viento, como pidió Paola el 23 dic
+  (`FForgeAsh`, material `M_Ceniza`, del mismo script). PROVISIONAL: espera de 1,3 s, 2,8 s en deshacerse, dirección del viento.
 
 ## Elecciones provisionales del inventario y el comercio (hito 11)
 

@@ -11,6 +11,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 
+#include "ForgeAsh.h"
 #include "ForgeCombatant.h"
 #include "ForgeOutfitVisual.h"
 #include "forge/Defense.h"
@@ -164,6 +165,12 @@ public:
 	// pantalón y el arma del modelo en vez del cubo. Colores: «pieza|RRGGBB» (capucha, tunica, piedra…).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString Outfit;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") TArray<FString> OutfitColors;
+	// Al morir se deshace en ceniza (ForgeAsh.h). AshSeconds 0 = desaparece sin más, como antes.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshDelay = 1.3f;     // s desde que muere: el tiempo de caer
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshSeconds = 2.8f;   // s en deshacerse entero
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") int32 AshFlakes = 170;     // Puntos del cuerpo que sueltan ceniza
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float AshGrain = 13.f;     // cm de los trozos que se desprenden
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FVector AshWind = FVector(0.75, 0.6, 0.3);
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor = TEXT("A8765A");
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString PantsColor = TEXT("463A30");
 	// Animaciones (con maniquí). Ataques: «tipo|ruta|fracción del contacto», tipo N normal, R rápido, I imparable;
@@ -228,6 +235,7 @@ protected:
 	void Die();
 	void UpdateToken(bool bWants, int32 Cost);  // Pide o suelta su ficha de ataque
 	void UpdateDeath(float DeltaSeconds);
+	void LayWeaponDown();
 	bool IsHomeVisibleToPlayer() const;
 	void UpdateVisuals(float DeltaSeconds);
 	void SetColor(const FLinearColor& Color);
@@ -259,6 +267,7 @@ protected:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
 	UPROPERTY() FForgeOutfitVisual OutfitVisual;
+	UPROPERTY() FForgeAsh Ash;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LimbMaterials;  // Con ropa: una por ranura del maniquí
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAttackAnims;
 	TArray<char> AttackAnimKinds;
@@ -268,6 +277,7 @@ protected:
 	UPROPERTY() TObjectPtr<UAnimSequence> DeathAnim;
 	bool bHasMannequin = false;
 	bool bWeaponOnHand = false;
+	FTransform WeaponGrip;  // El arma en la mano, para devolverla al reaparecer
 	forge::EnemyMode LastAnimMode = forge::EnemyMode::Idle;
 	bool bSwingStarted = false;  // Ya suena la animación del golpe en curso
 	int32 AttackAnimCursor = 0;

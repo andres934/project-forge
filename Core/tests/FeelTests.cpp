@@ -212,3 +212,15 @@ TEST_CASE("Efectos: el mismo golpe con otro color conserva el núcleo blanco") {
     CHECK(core.from.r > 0.99 && core.from.g > 0.99 && core.from.b > 0.99);
     CHECK(core.to.r > core.to.b);
 }
+
+TEST_CASE("Efectos: la ceniza deja sitio para los golpes y se va con el viento hacia arriba") {
+    FxSystem fx(5, 100);
+    for (int i = 0; i < 200; ++i) fx.spawn(*findFx("ceniza"), {{0, 0, 10}, {1, 0, 0.3}, 1, 0, false, {}});
+    CHECK(fx.particles().size() == 60);
+    for (int i = 0; i < 30; ++i) fx.tick(1.0 / 60);
+    double x = 0, z = 0;
+    for (const FxParticle& p : fx.particles()) x += p.at.x, z += p.at.z - 10;
+    CHECK(x > 0 && z > 0);
+    fx.spawn(*findFx("golpe_ligero"), {});
+    CHECK(fx.particles().size() > 60);
+}

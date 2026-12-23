@@ -933,9 +933,29 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	{
 		DeathLean = FMath::FInterpTo(DeathLean, 85.f, DeltaSeconds, 5.f);  // Sin animación: cae de espaldas
 	}
-	if (DeadTime > 4.f && !IsHidden())
+	if (bWeaponOnHand)
 	{
-		SetActorHiddenInGame(true);
+		LayWeaponDown();
+	}
+	if (!IsHidden())
+	{
+		if (AshSeconds > 0.f && DeadTime >= AshDelay && !Ash.IsActive() && DeadTime < AshDelay + AshSeconds)
+		{
+			// Tumbado de espaldas, «arriba» apunta a la cabeza; las criaturas caen de lado y empiezan por la cola.
+			const bool bCreature = !bHasMannequin;
+			if (Ash.Begin(this, bCreature ? Visual->GetForwardVector() : Visual->GetUpVector(), AshWind, AshFlakes, AshGrain))
+			{
+				GetMesh()->bPauseAnims = true;  // Quieto: si respirase, los trozos bailarían sobre él
+			}
+		}
+		if (Ash.IsActive())
+		{
+			Ash.Advance((DeadTime - AshDelay) / FMath::Max(0.1f, AshSeconds));
+		}
+		if (DeadTime > (Ash.IsActive() ? AshDelay + AshSeconds : 4.f))
+		{
+			SetActorHiddenInGame(true);
+		}
 	}
 	// Reaparece tras un tiempo de juego, lejos y nunca a la vista (5.1). En un campamento decide el campamento.
 	const APawn* Hero = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -946,8 +966,28 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 	}
 }
 
+void AForgeEnemy::LayWeaponDown()
+{
+	// El arma cae de la mano y queda plana junto al cuerpo, con el filo hacia fuera.
+	const float Fall = FMath::InterpEaseIn(0.f, 1.f, FMath::Clamp(DeadTime / 0.7f, 0.f, 1.f), 2.f);
+	const FTransform Hand = GetMesh()->GetSocketTransform(TEXT("hand_r"));
+	const FTransform Held = FTransform(WeaponGrip.GetRotation(), WeaponGrip.GetLocation()) * Hand;
+	const FVector Side = Visual->GetRightVector();
+	const FVector Feet = -FVector::VectorPlaneProject(Visual->GetUpVector(), FVector::UpVector).GetSafeNormal();
+	const FQuat Flat = FRotationMatrix::MakeFromXZ((Side + Feet * 0.6).GetSafeNormal(UE_SMALL_NUMBER, Side), FVector::UpVector).ToQuat();
+	FVector Ground = Held.GetLocation() + Side * 8.f;
+	Ground.Z = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f;
+	ArmPivot->SetWorldLocationAndRotation(FMath::Lerp(Held.GetLocation(), Ground, Fall), FQuat::Slerp(Held.GetRotation(), Flat, Fall));
+}
+
 void AForgeEnemy::Respawn()
 {
+	Ash.Restore();
+	GetMesh()->bPauseAnims = false;
+	if (bWeaponOnHand)
+	{
+		ArmPivot->SetRelativeTransform(WeaponGrip);
+	}
 	bDormant = false;
 	SetActorEnableCollision(true);
 	Brain.reset();
@@ -1009,7 +1049,8 @@ bool AForgeEnemy::UseMannequin()
 	{
 		// El arma en la mano: la mueve la animación, no el brazo procedural.
 		ArmPivot->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
-		ArmPivot->SetRelativeTransform(FTransform(GripRotation, GripLocation));
+		WeaponGrip = FTransform(GripRotation, GripLocation);
+		ArmPivot->SetRelativeTransform(WeaponGrip);
 		bWeaponOnHand = true;
 	}
 	else

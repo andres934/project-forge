@@ -412,6 +412,26 @@ std::vector<FxRecipe> buildCatalog() {
     }
     r.push_back({"aterrizaje", {wave(C::DustRing, F::Ground, 50, 260, 0.36, FxColor{0.6, 0.55, 0.5}, Dust, 0.5),
         dust(9, 330, 90, 34, 0.55, Dust, 0.30)}, {}});
+
+    // ================= Cuerpos que se deshacen =================
+    {
+        // Láminas de ceniza: se desprenden despacio, el viento las lleva y se deshacen en el aire. El eje es el viento.
+        const FxColor ash{0.085, 0.07, 0.06}, pale{0.20, 0.185, 0.17};
+        FxEmitter flakes = shards(3, 150, 32, 4.2, 1.5, ash, pale, FxBlend::Alpha, 1);
+        flakes.grow = 0.25;
+        flakes.lift = 55;
+        flakes.drag = 0.35;
+        flakes.gravity = -25;
+        flakes.spin = 260;
+        flakes.radius = 5;
+        flakes.spread = 0.12;
+        flakes.erodeTo = 0.5;
+        r.push_back({"ceniza", {flakes}, {}, true});
+        FxEmitter veil = dust(1, 110, 25, 26, 1.3, FxColor{0.13, 0.115, 0.10}, 0.16);
+        veil.lift = 35;
+        veil.drag = 0.5;
+        r.push_back({"ceniza_velo", {veil}, {}, true});
+    }
     return r;
 }
 
@@ -440,10 +460,11 @@ void FxSystem::spawn(const FxRecipe& recipe, const FxSpawn& where) {
     const FxVec axis = unit(where.axis, {1, 0, 0});
     const FxVec side = sideOf(axis);
     const FxVec lift = cross(axis, side);
+    const int limit = recipe.ambient ? static_cast<int>(budget_ * kFxAmbientShare) : budget_;
     auto pick = [this](const FxRange& range) { return lerp(range.min, range.max, rng_.unit()); };
     for (const FxEmitter& e : recipe.emitters) {
         for (int i = 0; i < e.count; ++i) {
-            if (static_cast<int>(particles_.size()) >= budget_) return;
+            if (static_cast<int>(particles_.size()) >= limit) return;
             FxParticle p;
             // Dirección dentro del cono, repartida por igual en la esfera.
             const double open = std::cos(e.cone * kPi / 180), close = std::cos(e.coneMin * kPi / 180);
