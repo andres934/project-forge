@@ -37,8 +37,11 @@ public:
 	virtual bool IsBoss() const { return false; }
 	virtual bool CanBeHurt() const { return true; }
 	virtual bool IsWeakPointExposed() const { return false; }
-	// Lo que sobresale su cuerpo respecto a un enemigo normal: el jugador se planta y se acerca a su borde.
-	virtual float GetBulk() const { return 0.f; }
+	// Lo que sobresale su cuerpo hacia From (posición en el mundo) respecto a un enemigo normal: el jugador se planta y se
+	// acerca a su borde. Un animal sobresale mucho por el morro y nada por el costado.
+	virtual float GetBulk(const FVector& From) const { return 0.f; }
+	// Altura, sobre sus pies, a la que golpearle desde From (cabeza o costado). 0 = según lo alto que sea.
+	virtual float GetAimHeight(const FVector& From) const { return 0.f; }
 	// Nombre del último ataque que ha soltado, para las métricas (vacío: solo se apunta si era imparable).
 	virtual FString GetAttackLabel() const { return FString(); }
 

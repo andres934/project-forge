@@ -550,7 +550,11 @@ void AForgeCharacter::UpdateExhaustionBreathing(float DeltaSeconds)
 	const float Pant = FMath::Max(0.f, FMath::Sin(BreathPhase));  // Golpes de aire cortos
 	const float Lift = BreathBlend * BreathDepth * Pant;
 	const float Hunch = BreathBlend * (BreathHunchDegrees + 2.f * Pant);
-	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f + Lift));
+	// El movimiento de Unreal deja la cápsula unos 2 cm por encima del suelo; el cuerpo baja esos centímetros y pisa.
+	const FFindFloorResult& Floor = GetCharacterMovement()->CurrentFloor;
+	const float Gap = GetCharacterMovement()->IsMovingOnGround() && Floor.IsWalkableFloor() ? FMath::Clamp(Floor.GetDistanceToFloor(), 0.f, 3.f) : 0.f;
+	FloorGap = FMath::FInterpTo(FloorGap, Gap, DeltaSeconds, 15.f);
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f - FloorGap + Lift));
 	// Con yaw -90 la malla mira al +X del actor; un Roll positivo inclina la cabeza hacia delante
 	// (comprobado en el editor: Roll -10 la echaba hacia atrás).
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, Hunch));

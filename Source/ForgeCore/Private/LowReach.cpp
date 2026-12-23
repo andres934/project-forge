@@ -13,17 +13,32 @@ double length(const RigPoint& a) { return std::sqrt(dot(a, a)); }
 
 } // namespace
 
-LowReach lowReach(double bottom, double top, const LowReachConfig& cfg) {
+LowReach lowReach(double bottom, double top, const LowReachConfig& cfg, double aimAt) {
     LowReach out;
     if (top >= cfg.lowTop || top <= bottom) return out;
-    out.aim = std::max(10.0, bottom + (top - bottom) * cfg.aimShare);
+    out.aim = std::max(10.0, bottom + (aimAt > 0 ? aimAt : (top - bottom) * cfg.aimShare));
     const double lower = std::max(0.0, cfg.usualFist - out.aim);
     out.active = lower > 0;
-    out.drop = std::min(cfg.dropMax, lower * cfg.dropShare);
-    out.bend = std::min(cfg.bendMax, lower * cfg.bendPerCm);
+    const double body = std::max(0.0, lower - cfg.armShare);
+    out.drop = std::min(cfg.dropMax, body * cfg.dropShare);
+    out.bend = std::min(cfg.bendMax, body * cfg.bendPerCm);
     out.shift = out.drop * cfg.shiftShare;
-    out.hipMin = cfg.hipMin;
+    out.hipMin = cfg.hipMin + (cfg.dropMax - out.drop) * cfg.hipShare;
+    out.ankleAngle = cfg.ankleAngle;
     return out;
+}
+
+double bodyOverhang(const LongBody& body, double x, double y, double usual) {
+    if (!body.active()) return 0;
+    const double inside = std::clamp(x, -std::max(0.0, body.tail - body.half), std::max(0.0, body.nose - body.half));
+    return std::max(0.0, std::hypot(x, y) - (std::hypot(x - inside, y) - body.half) - usual);
+}
+
+double bodyAim(const LongBody& body, double x, double y) {
+    const double facing = x / std::max(1.0, std::hypot(x, y));
+    double share = std::clamp((facing - 0.35) / 0.45, 0.0, 1.0);
+    share = share * share * (3 - 2 * share);
+    return body.flankZ + (body.headZ - body.flankZ) * share;
 }
 
 double hipDrop(const LowReach& low, double hip) { return std::clamp(hip - low.hipMin, 0.0, std::max(0.0, low.drop)); }
@@ -64,6 +79,33 @@ RigPoint bentJoint(const RigPoint& root, const RigPoint& joint, const RigPoint& 
     const double at = (upper * upper - lower * lower + shut * shut) / (2 * shut);
     const double out = std::sqrt(std::max(0.0, upper * upper - at * at));
     return along(along(newRoot, dir, at), side, out / size);
+}
+
+
+FootLift footLift(const RigPoint& hip, const RigPoint& knee, const RigPoint& ankle, const RigPoint& ball, const RigPoint& newHip, double minAngle) {
+    FootLift out;
+    out.ankle = ankle;
+    const RigPoint foot = sub(ankle, ball);
+    const double flat = std::hypot(foot.x, foot.y);
+    if (flat < 0.5) return out;
+    out.axis = {foot.y / flat, -foot.x / flat, 0};  // El giro positivo sube el tobillo sobre la bola
+    const auto turned = [&](double degrees) {
+        const double a = degrees * 3.14159265358979323846 / 180, along0 = flat * std::cos(a) - foot.z * std::sin(a);
+        return RigPoint{ball.x + foot.x / flat * along0, ball.y + foot.y / flat * along0, ball.z + flat * std::sin(a) + foot.z * std::cos(a)};
+    };
+    const auto angle = [&](const RigPoint& at) {
+        const RigPoint shin = sub(bentJoint(hip, knee, ankle, newHip, at), at), toe = sub(ball, at);
+        return std::acos(std::clamp(dot(shin, toe) / std::max(1e-6, length(shin) * length(toe)), -1.0, 1.0)) * 180 / 3.14159265358979323846;
+    };
+    if (angle(ankle) >= minAngle) return out;
+    double low = 0, high = 70;
+    for (int i = 0; i < 12; ++i) {
+        const double half = (low + high) / 2;
+        (angle(turned(half)) < minAngle ? low : high) = half;
+    }
+    out.degrees = high;
+    out.ankle = turned(high);
+    return out;
 }
 
 } // namespace forge

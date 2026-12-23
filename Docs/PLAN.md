@@ -82,6 +82,13 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
   inclina y el puño baja hasta ellos; el hitbox va con el puño y no cambia de tamaño. Vale para el combo, el golpe cargado, el
   contraataque y la Ráfaga con su remate. La cadera avanza y nunca baja de 56 cm, y el puño llega tan lejos como en el golpe
   normal. Pendiente: contra lobo y jabalí de frente, su cabeza se mete en tu cuerpo (la distancia se mide a su centro). Alturas, grados y tiempos: PROVISIONAL.
+  Cada uno pide su postura (Paola, 23 dic, tras ver capturas): el brazo baja primero y el cuerpo solo pone lo que falte, así
+  que contra un lobo te inclinas poco y contra una larva, del todo. A los animales largos se les golpea en la cabeza desde
+  fuera de su cuerpo (`LongBody`): te plantas más lejos por el morro que por el costado, das un paso atrás si te lo han
+  metido encima y su zona de golpe va de la grupa al morro.
+- **Pies en el suelo** (Paola, 23 dic): la inclinación del pie iba con el signo al revés en `forge_pose.py` y en todas las
+  animaciones propias se levantaba la punta en vez del talón. Corregido ahí: hay que volver a generar las animaciones con
+  `create_fist_anims.py`. El cuerpo baja además los 2 cm que Unreal deja entre la cápsula y el suelo.
 - **Cada enemigo suena a lo que es** (Paola, 23 dic; `forge/EnemySounds.h`): voces propias de lobo, jabalí, ciervo y larva según
   lo que hacen (reposo, alerta, amenaza, ataque, furia y carga, dolor, muerte), pasos por pata sacados de la misma animación que
   se ve, y un golpe recibido distinto por arma o boca. La bestia gruñe antes de embestir y pisa con sus cuatro zarpas. Los

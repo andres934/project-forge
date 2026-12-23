@@ -82,7 +82,9 @@ bool AForgeCharacter::GetLowReach(forge::LowReach& Out) const
 	Settings.bendMax = LowReachMaxBend;
 	Settings.shiftShare = LowReachShift;
 	Settings.hipMin = LowReachMinHip;
-	Out = forge::lowReach(Middle - HalfHeight, Middle + HalfHeight, Settings);
+	Settings.armShare = LowReachArm;
+	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
+	Out = forge::lowReach(Middle - HalfHeight, Middle + HalfHeight, Settings, Combatant ? Combatant->GetAimHeight(GetActorLocation()) : 0.0);
 	return Out.active;
 }
 
@@ -227,7 +229,7 @@ double AForgeCharacter::DistanceTo2D(const AActor* Target) const
 {
 	// Al borde de su cuerpo: con un jefe, medir hasta el centro dejaría los golpes y acercamientos cortos.
 	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
-	return FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - (Combatant ? Combatant->GetBulk() : 0.f);
+	return FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) - (Combatant ? Combatant->GetBulk(GetActorLocation()) : 0.f);
 }
 
 AActor* AForgeCharacter::FaceAttackTarget()
@@ -484,6 +486,25 @@ void AForgeCharacter::HoldAttackSpacing()
 	}
 }
 
+void AForgeCharacter::StepBackFromBody(float DeltaSeconds)
+{
+	// Un animal largo que se te ha echado encima: durante la preparación el pie retrocede hasta donde el puño le da en el
+	// morro, en vez de golpear con su cabeza metida en tu cuerpo.
+	AActor* Target = AttackTarget.Get();
+	const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target);
+	if (!Combatant || Combatant->IsBoss() || ActiveFamily != forge::WeaponFamily::Gauntlets || AttackElapsed >= CurrentAttack.windup ||
+		Combatant->GetBulk(GetActorLocation()) <= 0.f)
+	{
+		return;
+	}
+	const float Missing = AttackStopDistance - static_cast<float>(DistanceTo2D(Target));
+	if (Missing > 2.f)
+	{
+		const FVector Away = (GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
+		AddActorWorldOffset(Away * FMath::Min(Missing, BodyStepBackSpeed * DeltaSeconds), true);
+	}
+}
+
 void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 {
 	if (bChanneling)
@@ -493,6 +514,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	}
 	AttackElapsed += DeltaSeconds;
 	HoldAttackSpacing();
+	StepBackFromBody(DeltaSeconds);
 	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
 	// Pequeño avance solo durante la preparación del golpe.
 	if (AttackElapsed < CurrentAttack.windup)

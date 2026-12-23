@@ -79,6 +79,11 @@ const std::array<CreatureJoint, kCreatureBones>& creatureJoints(CreatureKind kin
     return tables[static_cast<std::size_t>(kind)];
 }
 
+LongBody creatureBody(CreatureKind kind) {
+    static const LongBody kBodies[] = {{104, 57, 16, 80, 62}, {113, 73, 28, 66, 70}, {95, 59, 17, 130, 95}, {}};
+    return kBodies[static_cast<std::size_t>(kind)];
+}
+
 double creatureHalfWidth(CreatureKind kind) {
     static constexpr double kWide[] = {16, 31, 17, 17};
     return kWide[static_cast<std::size_t>(kind)];

@@ -91,7 +91,7 @@ void AForgeCharacter::FeelImpact(AActor* Victim, const forge::AttackAction& Hit,
 	// Punto de contacto: el puño o el pie más metido en el enemigo; en giros y ondas, la superficie de su cuerpo.
 	const FVector Center = Victim->GetActorLocation();
 	const FVector ToHero = (GetActorLocation() - Center).GetSafeNormal2D();
-	const float Bulk = 32.f + Target->GetBulk();
+	const float Bulk = 32.f + Target->GetBulk(GetActorLocation());
 	FVector Contact = Center + ToHero * Bulk + FVector(0.f, 0.f, 25.f);
 	if (!bFromProjectile && UsesWeaponHitbox())
 	{

@@ -76,6 +76,7 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 		Low.bend = FMath::Lerp(Low.bend, Wanted.bend, Step);
 		Low.shift = FMath::Lerp(Low.shift, Wanted.shift, Step);
 		Low.hipMin = Wanted.hipMin;
+		Low.ankleAngle = Wanted.ankleAngle;
 	}
 	LowWeight = FMath::Clamp(LowWeight + (bLow ? DeltaSeconds / FMath::Max(0.01f, LowBlendIn) : -DeltaSeconds / FMath::Max(0.01f, LowBlendOut)), 0.f, 1.f);
 
@@ -240,8 +241,8 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 	};
 	struct FLeg
 	{
-		FCompactPoseBoneIndex Thigh = FCompactPoseBoneIndex(INDEX_NONE), Calf = FCompactPoseBoneIndex(INDEX_NONE), Foot = FCompactPoseBoneIndex(INDEX_NONE);
-		FTransform Hip, Knee, Ankle;
+		FCompactPoseBoneIndex Thigh = FCompactPoseBoneIndex(INDEX_NONE), Calf = FCompactPoseBoneIndex(INDEX_NONE), Foot = FCompactPoseBoneIndex(INDEX_NONE), Ball = FCompactPoseBoneIndex(INDEX_NONE);
+		FTransform Hip, Knee, Ankle, Toes;
 	};
 	FArm Arms[2];
 	FLeg Legs[2];
@@ -262,15 +263,21 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 		Leg.Thigh = Find(bLeft ? TEXT("thigh_l") : TEXT("thigh_r"));
 		Leg.Calf = Find(bLeft ? TEXT("calf_l") : TEXT("calf_r"));
 		Leg.Foot = Find(bLeft ? TEXT("foot_l") : TEXT("foot_r"));
+		Leg.Ball = Find(bLeft ? TEXT("ball_l") : TEXT("ball_r"));
 		if (Has(Leg.Thigh) && Has(Leg.Calf) && Has(Leg.Foot))
 		{
+			if (Has(Leg.Ball))
+			{
+				Leg.Toes = ComponentSpaceOf(Pose, Leg.Ball);
+			}
 			Leg.Hip = ComponentSpaceOf(Pose, Leg.Thigh);
 			Leg.Knee = ComponentSpaceOf(Pose, Leg.Calf);
 			Leg.Ankle = ComponentSpaceOf(Pose, Leg.Foot);
 		}
 	}
 
-	// 1. La cadera baja y avanza hacia el enemigo, como un paso largo; los pies no se mueven.
+	// 1. La cadera baja y avanza hacia el enemigo, como un paso largo. Las bolas de los pies no se mueven del suelo; si la
+	// espinilla se tumba más de lo que da el tobillo, el talón se levanta.
 	const FTransform Root = ComponentSpaceOf(Pose, Bones.GetParentBoneIndex(Pelvis));
 	const double Drop = forge::hipDrop(Low, ComponentSpaceOf(Pose, Pelvis).GetLocation().Z);
 	Pose[Pelvis].AddToTranslation(Root.InverseTransformVector(FVector(0.0, Low.shift, -Drop) * Weight));
@@ -280,14 +287,28 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose) const
 		{
 			continue;
 		}
-		const FVector Hip = ComponentSpaceOf(Pose, Leg.Thigh).GetLocation(), Ankle = Leg.Ankle.GetLocation();
-		const forge::RigPoint Bent = forge::bentJoint(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Ankle), Core(Hip), Core(Ankle));
+		const FVector Hip = ComponentSpaceOf(Pose, Leg.Thigh).GetLocation();
+		FVector Ankle = Leg.Ankle.GetLocation();
+		FQuat Lift = FQuat::Identity;
+		if (Has(Leg.Ball))
+		{
+			const forge::FootLift Heel = forge::footLift(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Ankle), Core(Leg.Toes.GetLocation()), Core(Hip), Low.ankleAngle * Weight);
+			Ankle = FVector(Heel.ankle.y, Heel.ankle.x, Heel.ankle.z);
+			// El núcleo va en ejes cambiados (x ↔ y): el mismo giro tiene el signo contrario.
+			Lift = FQuat(FVector(Heel.axis.y, Heel.axis.x, Heel.axis.z), -FMath::DegreesToRadians(Heel.degrees));
+		}
+		const forge::RigPoint Bent = forge::bentJoint(Core(Leg.Hip.GetLocation()), Core(Leg.Knee.GetLocation()), Core(Leg.Ankle.GetLocation()), Core(Hip), Core(Ankle));
 		const FVector Knee(Bent.y, Bent.x, Bent.z);
 		Turn(Leg.Thigh, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Leg.Calf).GetLocation() - Hip, Knee - Hip));
 		const FVector Placed = ComponentSpaceOf(Pose, Leg.Calf).GetLocation();
 		Turn(Leg.Calf, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Leg.Foot).GetLocation() - Placed, Ankle - Placed));
 		const FQuat Shin = ComponentSpaceOf(Pose, Leg.Calf).GetRotation();
-		Pose[Leg.Foot].SetRotation((Shin.Inverse() * Leg.Ankle.GetRotation()).GetNormalized());
+		Pose[Leg.Foot].SetRotation((Shin.Inverse() * Lift * Leg.Ankle.GetRotation()).GetNormalized());
+		if (Has(Leg.Ball))
+		{
+			// Los dedos se quedan planos en el suelo aunque suba el talón.
+			Pose[Leg.Ball].SetRotation((ComponentSpaceOf(Pose, Leg.Foot).GetRotation().Inverse() * Leg.Toes.GetRotation()).GetNormalized());
+		}
 	}
 
 	// 2. El torso se inclina repartido por la columna y la cabeza sigue mirando al enemigo.

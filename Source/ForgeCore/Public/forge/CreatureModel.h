@@ -7,6 +7,7 @@
 
 #include "forge/BossRig.h"
 #include "forge/Export.h"
+#include "forge/LowReach.h"
 #include "forge/ModelMesh.h"
 
 #include <array>
@@ -51,6 +52,8 @@ struct CreaturePiece : ModelMesh {  // En el espacio del modelo, en reposo
 };
 FORGECORE_API std::vector<CreaturePiece> buildCreature(CreatureKind kind);
 FORGECORE_API double creatureHalfWidth(CreatureKind kind);  // cm; muerta, descansa sobre el costado
+// Hasta dónde llega en reposo, para que el jugador no se meta dentro de su cabeza. La larva, que es baja, no lo necesita.
+FORGECORE_API LongBody creatureBody(CreatureKind kind);
 
 // Lo que hace la criatura. Los valores 0–1 los suaviza quien llama.
 struct CreatureState {

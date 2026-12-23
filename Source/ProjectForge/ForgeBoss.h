@@ -47,7 +47,7 @@ public:
 	virtual bool IsBoss() const override { return true; }
 	virtual bool CanBeHurt() const override { return Beast.canBeHurt(); }
 	virtual bool IsWeakPointExposed() const override { return Beast.weakPointExposed(); }
-	virtual float GetBulk() const override { return FMath::Max(0.f, CapsuleRadius - 60.f); }
+	virtual float GetBulk(const FVector& From) const override { return FMath::Max(0.f, CapsuleRadius - 60.f); }
 	virtual FString GetAttackLabel() const override { return LastAttack; }
 
 	virtual void Respawn() override;

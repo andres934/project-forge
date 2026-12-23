@@ -946,6 +946,10 @@ void AForgeEnemy::Die()
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (LongHit)
+	{
+		LongHit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 	GiveLoot();
 	if (AForgeEnemyCamp* MyCamp = Camp.Get())
 	{
@@ -1090,6 +1094,10 @@ void AForgeEnemy::Respawn()
 	FacingYaw = HomeYaw;
 	SetActorHiddenInGame(false);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	if (LongHit)
+	{
+		LongHit->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	Tags.AddUnique(LockOnTag);
 	DeadTime = 0.f;
@@ -1478,6 +1486,23 @@ UStaticMeshComponent* AForgeEnemy::AddPart(USceneComponent* Parent, UStaticMesh*
 	return Part;
 }
 
+float AForgeEnemy::GetBulk(const FVector& From) const
+{
+	const double Scale = bElite ? EliteScale : 1.0;
+	const FVector Local = GetActorRotation().UnrotateVector(From - GetActorLocation()) / Scale;
+	return static_cast<float>(forge::bodyOverhang(LongBody, Local.X, Local.Y, (40.0 + LongBodyContact) / Scale) * Scale);
+}
+
+float AForgeEnemy::GetAimHeight(const FVector& From) const
+{
+	if (!LongBody.active())
+	{
+		return 0.f;
+	}
+	const FVector Local = GetActorRotation().UnrotateVector(From - GetActorLocation());
+	return static_cast<float>(forge::bodyAim(LongBody, Local.X, Local.Y)) * (bElite ? EliteScale : 1.f);
+}
+
 void AForgeEnemy::ApplyBodyShape()
 {
 	GetCapsuleComponent()->SetCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
@@ -1506,6 +1531,7 @@ void AForgeEnemy::ApplyBodyShape()
 		Top = CreatureVisual.GetTop();
 		CreatureMood.seed = EnemyId;
 		Species = Creature;
+		LongBody = forge::creatureBody(Species);
 		Voice = forge::CreatureVoice(Species, static_cast<std::uint64_t>(EnemyId) + 1);
 	}
 	else if (bQuadruped)
@@ -1591,6 +1617,25 @@ void AForgeEnemy::ApplyBodyShape()
 			CreatureSegments.Add(Segment);
 			X -= Size * 0.8f;
 		}
+	}
+
+	// Zona de golpe a lo largo de un animal, de la grupa al morro: la cápsula solo cubre el centro y los puños le dan en la
+	// cabeza. No choca con nada; solo la encuentran los golpes.
+	if (LongBody.active())
+	{
+		const float Scale = bElite ? EliteScale : 1.f, Half = static_cast<float>(LongBody.half);
+		const FVector Rump(-LongBody.tail, 0.0, LongBody.flankZ), Nose(LongBody.nose, 0.0, LongBody.headZ);
+		LongHit = NewObject<UCapsuleComponent>(this);
+		LongHit->SetupAttachment(RootComponent);
+		LongHit->SetCapsuleSize(Half * Scale, static_cast<float>((Nose - Rump).Size()) * 0.5f * Scale);
+		LongHit->SetRelativeLocation((Nose + Rump) * 0.5 * Scale - FVector(0.0, 0.0, CapsuleHalfHeight));
+		LongHit->SetRelativeRotation(FRotationMatrix::MakeFromZ(Nose - Rump).ToQuat());
+		LongHit->SetCollisionObjectType(ECC_WorldDynamic);
+		LongHit->SetCollisionResponseToAllChannels(ECR_Ignore);
+		LongHit->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		LongHit->SetGenerateOverlapEvents(false);
+		LongHit->SetCanEverAffectNavigation(false);
+		LongHit->RegisterComponent();
 	}
 
 	// Élite: algo más grande y con una marca dorada que gira sobre la cabeza (5.3: rasgos visibles).
