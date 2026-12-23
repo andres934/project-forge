@@ -92,11 +92,66 @@ TEST_CASE("Equipo: las propiedades repetidas se suman hasta su tope") {
     for (const char* d : {"yelmo_bronce", "grebas_bronce", "coraza_bronce"}) wear(bag, l, make(d, Rarity::Uncommon, {{PropertyType::Defence, 4}}));
     LoadoutStats s = loadoutStats(bag, l, WeaponFamily::Gauntlets);
     CHECK(std::abs(s[PropertyType::Defence] - 12) < 1e-9);
-    CHECK(std::abs(s.defence - (8 + 10 + 17 + 12)) < 1e-9);
-    CHECK(std::abs(s.armourWeight - 12) < 1e-9);
+    CHECK(std::abs(s.defence - (6 + 8 + 12 + 12)) < 1e-9);
+    CHECK(std::abs(s.armourWeight - 9) < 1e-9);
     for (const GearItem& i : bag.items()) bag.find(i.uid)->properties = {{PropertyType::Defence, 1000}};
     s = loadoutStats(bag, l, WeaponFamily::Gauntlets);
     CHECK(s[PropertyType::Defence] == propertyDef(PropertyType::Defence).cap);
+}
+
+namespace {
+Loadout fullSet(GearBag& bag, const std::string& metal, double quality = 0.5) {
+    Loadout l;
+    for (const char* piece : {"yelmo_", "hombreras_", "coraza_", "brazales_", "grebas_"}) wear(bag, l, make(piece + metal, Rarity::Common, {}, quality));
+    return l;
+}
+} // namespace
+
+TEST_CASE("Equipo base: el conjunto de bronce cubre las cinco ranuras y deja la clase media") {
+    GearBag bag;
+    Loadout l = fullSet(bag, "bronce");
+    int filled = 0;
+    for (std::size_t s = 0; s < kGearSlotCount; ++s) {
+        CHECK((l.slots[s] != 0) == isArmour(static_cast<GearSlot>(s)));
+        filled += l.slots[s] != 0;
+    }
+    CHECK(filled == 5);
+    wear(bag, l, make("guanteletes_bronce"));
+    const LoadoutStats s = loadoutStats(bag, l, WeaponFamily::Gauntlets);
+    CHECK(std::abs(s.defence - 35) < 1e-9);
+    CHECK(std::abs(s.armourWeight - 12) < 1e-9);
+    CHECK(weightClass(s.armourWeight + 1.0) == WeightClass::Medium);
+    CHECK(s[PropertyType::Health] == 20 && s[PropertyType::Stamina] == 10 && s[PropertyType::Poise] == 5);
+    // Impacto y bloqueo llegan al arma, sea cual sea.
+    const Weapon bare = makeGauntlets(), armed = buildWeapon(bag, l, WeaponFamily::Gauntlets);
+    CHECK(std::abs(armed.impact - bare.impact * 1.05) < 1e-9);
+    CHECK(std::abs(armed.profile.stability - (bare.profile.stability + 0.04)) < 1e-9);
+}
+
+TEST_CASE("Equipo base: suma a la estadistica y no toca la disciplina") {
+    Progression p(defaultProgressionConfig());
+    p.setLevel(Skill::Vitality, 10);
+    GearBag bag;
+    const LoadoutStats s = loadoutStats(bag, fullSet(bag, "bronce"), WeaponFamily::Gauntlets);
+    const StatValue skills = maxHealth(p), total = withGear(skills, s, PropertyType::Health);
+    CHECK(std::abs(total.value() - (skills.value() + 20)) < 1e-9);
+    CHECK(total.parts.size() == 2 && total.parts.back().source == "Equipo");
+    CHECK(p.level(Skill::Vitality) == 10);
+    // Sin equipo no aparece en el desglose.
+    CHECK(withGear(skills, LoadoutStats{}, PropertyType::Health).parts.size() == 1);
+}
+
+TEST_CASE("Equipo base: la calidad mueve la estadistica fija, el tope solo frena lo sorteado y el acero supera al bronce") {
+    GearBag bag;
+    const LoadoutStats low = loadoutStats(bag, fullSet(bag, "bronce", 0), WeaponFamily::Gauntlets);
+    const LoadoutStats high = loadoutStats(bag, fullSet(bag, "bronce", 1), WeaponFamily::Gauntlets);
+    const LoadoutStats steel = loadoutStats(bag, fullSet(bag, "acero", 0), WeaponFamily::Gauntlets);
+    CHECK(low[PropertyType::Health] < 20 && high[PropertyType::Health] > 20);
+    for (PropertyType t : {PropertyType::Health, PropertyType::Stamina, PropertyType::Poise, PropertyType::Impact, PropertyType::BlockStability}) CHECK(steel[t] > high[t]);
+    CHECK(steel.defence > high.defence);
+    Loadout l;
+    wear(bag, l, make("coraza_bronce", Rarity::Uncommon, {{PropertyType::Health, 1000}}));
+    CHECK(std::abs(loadoutStats(bag, l, WeaponFamily::Gauntlets)[PropertyType::Health] - (propertyDef(PropertyType::Health).cap + 20)) < 1e-9);
 }
 
 TEST_CASE("Equipo: solo cuenta el arma en la mano") {

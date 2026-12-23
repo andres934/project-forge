@@ -16,6 +16,7 @@ enum class OutfitBone {
     Pelvis, Waist, Chest, Shoulders, Head,
     ThighLeft, ThighRight, CalfLeft, CalfRight, FootLeft, FootRight, ToeLeft, ToeRight, ForearmLeft, ForearmRight,
     UpperarmLeft, UpperarmRight, HandLeft, HandRight,
+    ElbowLeft, ElbowRight,  // Solo la armadura del jugador
     Weapon,  // Sin hueso: x a lo largo del arma desde el pomo, y hacia el filo
     Count
 };

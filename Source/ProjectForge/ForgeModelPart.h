@@ -22,6 +22,6 @@ struct FForgeModelPiece
 FLinearColor ForgeModelTint(const char* Name, uint32 Rgb, const TArray<FString>& Colors);
 
 // Junta las piezas en una malla colgada de Parent (y de su Socket). Rest: dónde está ese punto en el modelo, en reposo.
-// nullptr si no hay ninguna pieza.
+// bWearOnly: el color de vértice lleva solo el desgaste, como pide M_Metal. nullptr si no hay ninguna pieza.
 UProceduralMeshComponent* ForgeMakeModelPart(AActor* Owner, USceneComponent* Parent, FName Socket, const TArray<FForgeModelPiece>& Pieces, const FTransform& Rest,
-	UMaterialInterface* Material);
+	UMaterialInterface* Material, bool bWearOnly = false);

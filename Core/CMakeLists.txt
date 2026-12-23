@@ -41,6 +41,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/SmithQuest.cpp
     ${FORGE_CORE_DIR}/Private/GauntletModel.cpp
     ${FORGE_CORE_DIR}/Private/EnemyOutfit.cpp
+    ${FORGE_CORE_DIR}/Private/ArmourModel.cpp
     ${FORGE_CORE_DIR}/Private/CreatureModel.cpp
     ${FORGE_CORE_DIR}/Private/EnemySounds.cpp
     ${FORGE_CORE_DIR}/Private/LowReach.cpp
@@ -79,6 +80,9 @@ target_link_libraries(forge_creature PRIVATE ForgeCore)
 add_executable(forge_outfit tools/forge_outfit.cpp)
 target_link_libraries(forge_outfit PRIVATE ForgeCore)
 
+add_executable(forge_armour tools/forge_armour.cpp)
+target_link_libraries(forge_armour PRIVATE ForgeCore)
+
 enable_testing()
 add_executable(ForgeCoreTests
     tests/TestMain.cpp
@@ -110,6 +114,7 @@ add_executable(ForgeCoreTests
     tests/VillageTests.cpp
     tests/GauntletModelTests.cpp
     tests/EnemyOutfitTests.cpp
+    tests/ArmourModelTests.cpp
     tests/CreatureTests.cpp
     tests/EnemySoundsTests.cpp
     tests/LowReachTests.cpp

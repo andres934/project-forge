@@ -219,7 +219,7 @@ void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
 
 double AForgeCharacter::GetMaxHealth() const
 {
-	return forge::maxHealth(ProgressionModel, AttributeSettings).value() + EquipStats[forge::PropertyType::Health];
+	return GetStatDetail(forge::PropertyType::Health).value();
 }
 
 forge::WeightClass AForgeCharacter::GetWeightClass() const

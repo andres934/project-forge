@@ -17,7 +17,8 @@
 
 namespace forge {
 
-enum class GearSlot { Gauntlets, Blade, Grip, Head, Chest, Legs, Count };
+// Cinco piezas de armadura (Paola, 23 dic). La de brazos cubre del codo hacia arriba: las manos son de los guanteletes.
+enum class GearSlot { Gauntlets, Blade, Grip, Head, Shoulders, Chest, Arms, Legs, Count };
 constexpr std::size_t kGearSlotCount = static_cast<std::size_t>(GearSlot::Count);
 FORGECORE_API const char* gearSlotName(GearSlot s);  // «Guanteletes», «Hoja»… (pantalla)
 FORGECORE_API const char* gearSlotKey(GearSlot s);   // «guanteletes», «hoja»… (guardado)
@@ -65,6 +66,7 @@ struct GearDef {
     int level = 1;       // Nivel que pide para equiparse: Ataque en armas y Defensa en armadura
     double defence = 0;  // Solo armadura
     double weight = 1;
+    std::vector<GearProperty> base;  // Lo que da siempre, aparte de las propiedades sorteadas
 };
 FORGECORE_API const std::vector<GearDef>& gearCatalog();
 FORGECORE_API const GearDef* findGear(const std::string& id);
@@ -107,12 +109,12 @@ struct GearDropSource {
 };
 
 struct GearDropConfig {
-    // La espada entera son sus dos piezas; la armadura pesada, una de las tres.
+    // La espada entera son sus dos piezas; la armadura pesada, una de las cinco.
     std::vector<GearDropSource> sources = {
         {"Espada corta de bronce", {"hoja_bronce", "empunadura_pino_una_mano"}, false},
         {"Espada de bronce", {"hoja_bronce", "empunadura_pino_una_mano"}, false},
         {"Guanteletes grandes de bronce", {"guanteletes_bronce"}, false},
-        {"Armadura pesada de bronce", {"yelmo_bronce", "grebas_bronce", "coraza_bronce"}, true},
+        {"Armadura pesada de bronce", {"yelmo_bronce", "hombreras_bronce", "coraza_bronce", "brazales_bronce", "grebas_bronce"}, true},
     };
     // Común a legendario, en pesos: lo que sueltan los enemigos rara vez trae propiedades.
     std::array<double, 5> rarity{95, 4, 0.8, 0.19, 0.01};
@@ -168,11 +170,14 @@ FORGECORE_API void sanitizeLoadout(const GearBag& bag, Loadout& loadout);
 // ---- Lo que suma el equipo ----
 
 struct LoadoutStats {
-    std::array<double, kPropertyCount> properties{};  // Suma con tope por tipo
+    std::array<double, kPropertyCount> properties{};  // Lo sorteado, con tope por tipo, más la base de cada pieza
     double defence = 0;       // Base de las armaduras más la propiedad de defensa
     double armourWeight = 0;  // Sin el arma
     double operator[](PropertyType t) const { return properties[static_cast<std::size_t>(t)]; }
 };
+// Suma a cada atributo lo que da el equipo, detrás de lo que dan las disciplinas y con su propio nombre en el desglose
+// (1.5.4). No toca niveles ni experiencia.
+FORGECORE_API StatValue withGear(StatValue fromSkills, const LoadoutStats& gear, PropertyType type);
 // Solo cuenta el arma activa (guanteletes, u hoja y empuñadura) más la armadura.
 FORGECORE_API LoadoutStats loadoutStats(const GearBag& bag, const Loadout& loadout, WeaponFamily active, const GearConfig& cfg = {});
 // Arma lista para usar: piezas equipadas con su calidad y las propiedades de velocidad, impacto y bloqueo.

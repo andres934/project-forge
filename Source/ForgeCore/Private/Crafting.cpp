@@ -48,15 +48,19 @@ const std::vector<RecipeDef>& recipeCatalog() {
         tool("pico_bronce", 1, 1, {{bronze, 2}, {pine, 1}});
         tool("hacha_bronce", 1, 1, {{bronze, 2}, {pine, 1}});
         gear("guanteletes_bronce", 1, {{bronze, 3}});
+        gear("brazales_bronce", 5, {{bronze, 2}});
         gear("yelmo_bronce", 8, {{bronze, 3}});
         gear("grebas_bronce", 10, {{bronze, 4}});
+        gear("hombreras_bronce", 12, {{bronze, 3}});
         gear("coraza_bronce", 14, {{bronze, 6}});
         tool("pico_acero", 2, 20, {{steel, 2}, {oak, 1}});
         tool("hacha_acero", 2, 20, {{steel, 2}, {oak, 1}});
         gear("guanteletes_acero", 22, {{steel, 3}});
         gear("hoja_acero", 24, {{steel, 4}});
+        gear("brazales_acero", 23, {{steel, 2}});
         gear("yelmo_acero", 26, {{steel, 3}});
         gear("grebas_acero", 28, {{steel, 4}});
+        gear("hombreras_acero", 30, {{steel, 3}});
         gear("coraza_acero", 32, {{steel, 6}});
         gear("hoja_anomalia", 30, {{steel, 4}, {"Nucleo de anomalia", 1}}, true);
 

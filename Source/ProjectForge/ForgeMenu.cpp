@@ -1372,6 +1372,16 @@ private:
 				Properties += (Properties.IsEmpty() ? TEXT("") : TEXT("   ")) + PropertyLine(P);
 			}
 		}
+		FString Base;
+		if (Def.defence > 0.0)
+		{
+			const double Quality = forge::baseMultiplier(Item, Hero.GetGearConfig());
+			Base = FString::Printf(TEXT("+%.1f Defensa"), Def.defence * Quality);
+			for (const forge::GearProperty& P : Def.base)
+			{
+				Base += TEXT("   ") + PropertyLine({P.type, P.value * Quality});
+			}
+		}
 		const int32 Uid = Item.uid;
 		TSharedRef<SVerticalBox> Texts = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
@@ -1382,6 +1392,13 @@ private:
 			[
 				SNew(STextBlock).Font(Font(8)).ColorAndOpacity(TextDim).Text(Txt(Detail))
 			];
+		if (!Base.IsEmpty())
+		{
+			Texts->AddSlot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(8)).AutoWrapText(true).ColorAndOpacity(Safe).Text(Txt(Base))
+			];
+		}
 		if (!Properties.IsEmpty())
 		{
 			Texts->AddSlot().AutoHeight()
@@ -1428,6 +1445,17 @@ private:
 		return Row;
 	}
 
+	// «Vida 130 = 110 tuya + 20 del equipo»: las disciplinas y el equipo suman por separado (1.5.1).
+	static FString StatLine(const TCHAR* Name, const forge::StatValue& Value)
+	{
+		double Gear = 0.0;
+		for (const forge::Contribution& Part : Value.parts)
+		{
+			Gear += Part.source == "Equipo" ? Part.flat : 0.0;
+		}
+		return FString::Printf(TEXT("%s %.0f = %.0f por ti + %.0f del equipo"), Name, Value.value(), Value.value() - Gear, Gear);
+	}
+
 	TSharedRef<SWidget> BuildEquipment(const AForgeCharacter& Hero)
 	{
 		const forge::Loadout& Worn = Hero.GetLoadout();
@@ -1450,7 +1478,11 @@ private:
 		}
 		const TCHAR* Weight = Hero.GetWeightClass() == forge::WeightClass::Heavy ? TEXT("pesada (salto corto)")
 			: Hero.GetWeightClass() == forge::WeightClass::Medium ? TEXT("media (rodada)") : TEXT("ligera (dash)");
-		const FString Totals = FString::Printf(TEXT("Defensa %.0f   |   Vida %.0f   |   Estamina %.0f   |   Clase %s"), Hero.GetTotalDefence(), Hero.GetMaxHealth(), Hero.GetMaxStamina(), Weight);
+		const FString Totals = StatLine(TEXT("Defensa"), Hero.GetStatDetail(forge::PropertyType::Defence)) + TEXT("\n")
+			+ StatLine(TEXT("Vida"), Hero.GetStatDetail(forge::PropertyType::Health)) + TEXT("\n")
+			+ StatLine(TEXT("Estamina"), Hero.GetStatDetail(forge::PropertyType::Stamina)) + TEXT("\n")
+			+ StatLine(TEXT("Aguante"), Hero.GetStatDetail(forge::PropertyType::Poise)) + TEXT("\n")
+			+ FString::Printf(TEXT("Clase %s"), Weight);
 
 		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 		List->AddSlot().AutoHeight().Padding(0.f, 4.f)[MakePresets(Hero)];
@@ -1592,6 +1624,10 @@ private:
 			if (Def->defence > 0.0)
 			{
 				Tip += FString::Printf(TEXT("\nDefensa %.0f, peso %.1f"), Def->defence, Def->weight);
+				for (const forge::GearProperty& P : Def->base)
+				{
+					Tip += TEXT("\n") + PropertyLine(P);
+				}
 			}
 			if (const forge::BladePart* Blade = Def->slot == forge::GearSlot::Blade ? forge::findBlade(forge::bladeCatalog(), Def->id) : nullptr)
 			{

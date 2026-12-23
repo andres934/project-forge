@@ -19,7 +19,7 @@ FLinearColor ForgeModelTint(const char* Name, uint32 Rgb, const TArray<FString>&
 }
 
 UProceduralMeshComponent* ForgeMakeModelPart(AActor* Owner, USceneComponent* Parent, FName Socket, const TArray<FForgeModelPiece>& Pieces, const FTransform& Rest,
-	UMaterialInterface* Material)
+	UMaterialInterface* Material, bool bWearOnly)
 {
 	TArray<FVector> Vertices, Normals;
 	TArray<FLinearColor> VertexColors;
@@ -36,7 +36,8 @@ UProceduralMeshComponent* ForgeMakeModelPart(AActor* Owner, USceneComponent* Par
 			const forge::ModelPoint& N = Mesh.normals[i];
 			Vertices.Add(Rest.InverseTransformPosition(FVector(P.x, P.y, P.z)));
 			Normals.Add(Rest.InverseTransformVectorNoScale(FVector(N.x, N.y, N.z)));
-			Tint.A = static_cast<float>(Mesh.wear[i]);
+			const float Wear = static_cast<float>(Mesh.wear[i]);
+			Tint = bWearOnly ? FLinearColor(Wear, Wear, Wear) : FLinearColor(Piece.Tint.R, Piece.Tint.G, Piece.Tint.B, Wear);
 			VertexColors.Add(Tint);
 			Surface.Add(FVector2D(Piece.Roughness, Piece.Glow));
 		}

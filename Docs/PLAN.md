@@ -138,6 +138,20 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Guantelete «Articulado» (10b):** solo se ve con los guanteletes en uso; los de inicio y los fabricados de bronce se ven igual.
   El metal lo crea `Tools/Editor/create_gear_assets.py` (cada PC). El «Conductor» queda para niveles más altos (Paola, 22 dic).
 
+## Equipo base de bronce (23 dic, en curso)
+
+- Cinco piezas de armadura (Paola, 23 dic): cabeza, hombros, torso, brazos y piernas. El arma va aparte. Las disciplinas no
+  cambian: el equipo suma a las mismas estadísticas que ellas, y el menú enseña qué viene de cada lado.
+- PROVISIONAL (Claude): brazos cubre del codo hacia arriba y el principio del antebrazo; manos y muñecas son del guantelete.
+  Las grebas incluyen el calzado, así que no hay ranura de pies.
+- PROVISIONAL (Claude), cifras en `forge/Gear.h`: yelmo 6 de defensa y 5 de aguante; hombreras 5 y 5 % de impacto; coraza 12 y
+  20 de vida; brazales 4 y 4 % de bloqueo; grebas 8 y 10 de estamina. El conjunto conserva los 35 de defensa y 12 de peso
+  que tenía con tres piezas. La calidad mueve estas cifras un ±8 % y el tope por propiedad no las cuenta.
+- Recetas: brazales 2 lingotes (Herrería 5), yelmo 3 (8), grebas 4 (10), hombreras 3 (12), coraza 6 (14): 18 en total.
+- El acero tiene las mismas cinco piezas (56 de defensa, 15 de peso) y comparte forma con el bronce.
+- Aspecto en `forge/ArmourModel.h`, vista previa con `forge_armour`, colgado por `FForgeArmourVisual`. Usa M_Metal y M_Ropa.
+- Pruebas: `ForgeArmadura bronce | acero | nada` (pasa a la ranura «Pruebas»).
+
 ## Aspecto de los enemigos (23 dic, en curso)
 
 - Estilo «Expoliadores» elegido por Paola (GDD 5.4). La banda entera en código: raso, lanzador, duelista, rompemuros y Caudillo

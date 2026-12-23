@@ -1,0 +1,27 @@
+// Armadura puesta en el personaje (23 dic): cuelga de cada hueso las láminas de forge/ArmourModel.h, ranura a ranura, para
+// que solo se vea lo que se lleva. Solo aspecto: no colisiona ni cambia el combate.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "forge/ArmourModel.h"
+
+#include "ForgeArmourVisual.generated.h"
+
+class UProceduralMeshComponent;
+class USkeletalMeshComponent;
+
+USTRUCT()
+struct FForgeArmourVisual
+{
+	GENERATED_BODY()
+
+	// Monta, cambia o quita cada pieza según lo que se lleva puesto.
+	void Refresh(USkeletalMeshComponent* Body, const forge::GearBag& Gear, const forge::Loadout& Worn);
+
+private:
+	bool Build(USkeletalMeshComponent* Body, forge::GearSlot Slot, int32 Tier);
+
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Parts;
+	TArray<int32> PartSlots;                    // Ranura de cada componente de Parts
+	int32 Tiers[forge::kGearSlotCount] = {};    // Tier montado en cada ranura; 0 = nada
+};

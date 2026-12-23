@@ -26,7 +26,7 @@ TEST_CASE("Ropa de los saqueadores: mallas bien formadas, con todos sus huesos y
     }
     CHECK(triangles > 3000 && triangles < 40000);  // Van en grupos de 4 a 6
     }
-    CHECK(static_cast<int>(bones.size()) == static_cast<int>(OutfitBone::Count));
+    CHECK(static_cast<int>(bones.size()) == static_cast<int>(OutfitBone::Count) - 2);  // Los codos son de la armadura
     CHECK(static_cast<int>(paints.size()) == static_cast<int>(OutfitPaint::Count));
 }
 
