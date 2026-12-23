@@ -443,8 +443,8 @@ std::vector<FxRecipe> buildCatalog() {
         r.push_back({"ceniza", {flakes, grains}, {}, true});
         // La misma, clara: para lugares oscuros como la mazmorra.
         for (FxEmitter* e : {&flakes, &grains}) {
-            e->from = FxColor{0.42, 0.39, 0.37};
-            e->to = FxColor{0.75, 0.72, 0.70};
+            e->from = FxColor{0.62, 0.58, 0.55};
+            e->to = FxColor{0.95, 0.92, 0.90};
         }
         r.push_back({"ceniza_clara", {flakes, grains}, {}, true});
         FxEmitter veil = dust(1, 110, 25, 26, 1.3, FxColor{0.13, 0.115, 0.10}, 0.16);

@@ -176,8 +176,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString AshEffect = TEXT("ceniza");  // «ceniza_clara» en sitios oscuros
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") float DressedDeathLift = 13.f;  // cm: tumbado sobre lo que lleva a la espalda
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FVector AshWind = FVector(0.75, 0.6, 0.3);
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString SkinColor = TEXT("A8765A");
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Aspecto") FString PantsColor = TEXT("463A30");
 	// Animaciones (con maniquí). Ataques: «tipo|ruta|fracción del contacto», tipo N normal, R rápido, I imparable;
 	// la animación se estira para que el contacto caiga justo al acabar el aviso (la preparación lenta es el aviso).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FString> AttackAnims;

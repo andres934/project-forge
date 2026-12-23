@@ -657,10 +657,12 @@ void dressStone(Outfit& o) {
             const P out = add(mul(f.y, std::sin(a)), mul(f.z, std::cos(a)));
             o.on(hand, OutfitPaint::Brass).rivet(add(f.at(-0.5, 0, 0), mul(out, 7.4)), out, 1.0);
         }
-        // Rodilleras.
-        const Frame knee = makeFrame({side * 12.8, 9.4, 38}, {side * 12.4, 12.0, 60}, {0, 1, 0}, {side, 0, 0});
+        // Rodilleras: pegadas a la espinilla, que es lo que las mueve, y atadas con dos correas.
+        const Frame knee = makeFrame({side * 12.8, 6.6, 36}, {side * 12.4, 9.7, 57}, {0, 1, 0}, {side, 0, 0});
         const auto calf = side > 0 ? OutfitBone::CalfLeft : OutfitBone::CalfRight;
-        o.slab(calf, OutfitPaint::Stone, knee, cutBlock(22, 7.6, 3.4), 1.8, 0.7);
+        const Frame shin = makeFrame({side * 12.3, 2.6, 50.3}, {side * 14.1, -1.0, 8.2}, {0, 1, 0}, {side, 0, 0});
+        for (const double x : {4.0, 10.5}) o.band(calf, OutfitPaint::Leather, shin, x, x + 2.2, 0, [](double at) { return std::array<double, 3>{6.9, 7.3 - 0.06 * at, -0.4 - 0.14 * at}; }, 0.5);
+        o.slab(calf, OutfitPaint::Stone, knee, cutBlock(21, 7.6, 3.4), 1.8, 0.7);
         o.spiral(calf, knee, 12, 0, 1.8, 3.6, 0.9);
     }
 }
