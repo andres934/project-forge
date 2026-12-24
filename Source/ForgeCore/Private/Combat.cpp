@@ -4,10 +4,13 @@
 
 namespace forge {
 
-WeaponMoveset gauntletMoveset() {
+namespace {
+constexpr double kFrame = 1.0 / 60 / 1.4;  // Un fotograma de animación en segundos del núcleo (AttackTimeScale = 1,4)
+}
+
+std::vector<AttackAction> needleCombo() {
     // Coeficientes de XP de la tabla de 1.3.1; daño, impacto y tiempos ilustrativos.
-    WeaponMoveset m;
-    m.combo = {
+    return {
         {"punetazo_rapido", "Punetazo rapido", 0.8, 12, 0.8, 0.35, 0.10, 0.18, 160, 55, 0.035, 0.20},
         // Aguja de brújula (aprobado por Paola el 20 dic): cara, estómago, cabeza y barbilla. Las patadas quedan
         // para las habilidades; el remate es un directo que sube en diagonal, más estrecho que la patada de antes.
@@ -15,6 +18,22 @@ WeaponMoveset gauntletMoveset() {
         {"gancho", "Gancho", 1.1, 20, 1.0, 0.50, 0.14, 0.24, 170, 65, 0.050, 0.35},
         {"directo_diagonal", "Directo diagonal", 1.5, 32, 0.8, 0.80, 0.19, 0.40, 175, 60, 0.080, 0.60},
     };
+}
+
+WeaponMoveset gauntletMoveset() {
+    WeaponMoveset m;
+    // Por segundo hace el mismo daño que el combo anterior (±5 %), repartido hacia el último golpe. Los tiempos van con las
+    // animaciones de Tools/Editor/combo_chains.py: si cambian aquí, cambian allí.
+    m.combo = {
+        {"relampago_uno", "Punos relampago", 0.55, 7, 0.8, 0.30, 8 * kFrame, 0.20, 160, 55, 0.012, 0.12},
+        {"relampago_dos", "Punos relampago", 0.55, 7, 0.8, 0.30, 5 * kFrame, 0.20, 165, 55, 0.012, 0.14},
+        {"relampago_tres", "Punos relampago", 0.60, 8, 0.8, 0.30, 5 * kFrame, 0.20, 165, 55, 0.012, 0.16},
+        {"relampago_costado", "Gancho al costado", 1.1, 18, 1.0, 0.50, 8 * kFrame, 0.22, 165, 60, 0.045, 0.35},
+        {"relampago_final", "Directo relampago", 2.5, 42, 0.8, 0.90, 32 * kFrame, 0.50, 175, 65, 0.150, 0.75},
+    };
+    const double chain[] = {2, 2, 2, 6, 20};  // Fotogramas entre el impacto y el golpe siguiente
+    for (std::size_t i = 0; i < m.combo.size(); ++i) m.combo[i].chain = chain[i] * kFrame;
+    m.combo.back().backstep = 45;
     // Mismo daño que un golpe del combo (el crítico por ejecución lo pone el contraataque) y coeficientes
     // de «contraataque perfecto» (1.3.1). Se lanza hasta 7 m hacia el objetivo.
     m.counter = {"uppercut_contraataque", "Uppercut (contraataque)", 1.0, 30, 1.5, 0.4, 0.20, 0.35, 190, 70, 0.070, 0.5, 700};

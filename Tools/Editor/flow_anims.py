@@ -564,7 +564,7 @@ STEP_PLANS = {
 
 def apply_steps(anim):
     """Sustituye los pies y la raíz de una animación por su plan de pasos (STEP_PLANS) y activa el movimiento raíz."""
-    entry = STEP_PLANS.get(anim.get("steps", anim["name"]))
+    entry = STEP_PLANS.get(anim["name"])
     if not entry:
         return anim
     from forge_pose import sample

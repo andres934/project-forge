@@ -174,6 +174,15 @@ void AForgeFeel::LightUp(const forge::FxLight& Light, const FVector& At, float S
 	Lamp->SetIntensity(Fades[Best].Strength);
 }
 
+void AForgeFeel::Lightning(const UObject* Context, const FVector& At, const FVector& Axis, float Reach)
+{
+	AForgeFeel* Feel = Get(Context);
+	if (Feel && Feel->HasVisuals() && !Feel->bFrozen)
+	{
+		forge::strikeLightning(Feel->System, ToFx(At), ToFx(Axis.GetSafeNormal()), Reach * Feel->EffectScale);
+	}
+}
+
 void AForgeFeel::Trail(const UObject* Context, const FVector& From, const FVector& To, float Width, float Life, const FLinearColor& Color, float Bright)
 {
 	AForgeFeel* Feel = Get(Context);

@@ -18,6 +18,7 @@ namespace
 {
 const FLinearColor FlowColor(0.10f, 0.72f, 1.f);
 const FLinearColor GoldColor(1.f, 0.66f, 0.14f);
+const FLinearColor VoltColor(1.f, 0.50f, 0.05f);
 const FLinearColor DodgeColor(0.25f, 1.f, 0.45f);
 constexpr float WhooshLead = 0.07f;   // s antes del impacto en que suena el silbido
 const TCHAR* const StrikeBones[] = {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")};
@@ -119,6 +120,10 @@ void AForgeCharacter::FeelImpact(AActor* Victim, const forge::AttackAction& Hit,
 	for (const std::string& Id : Out.effects)
 	{
 		AForgeFeel::Fx(this, Id, Contact, Axis, static_cast<float>(Out.scale) * Share);
+	}
+	if (Out.bolt > 0.0 && FeelHitsThisFrame <= 2)
+	{
+		AForgeFeel::Lightning(this, Contact, Axis, static_cast<float>(Out.bolt));
 	}
 	if (FeelHitsThisFrame <= 3)
 	{
@@ -306,6 +311,7 @@ void AForgeCharacter::FeelTrails()
 	}
 	const forge::ImpactInput In{CurrentAttack.id, CurrentAttack.impact / FMath::Max(0.1, ActiveWeapon.impact)};
 	const bool bHeavy = forge::impactTier(In) >= forge::ImpactTier::Heavy;
+	const bool bLightning = forge::isLightning(CurrentAttack.id);
 	for (int32 i = 0; i < static_cast<int32>(UE_ARRAY_COUNT(StrikeBones)); ++i)
 	{
 		const FVector At = FeelBone(StrikeBones[i]);
@@ -320,7 +326,7 @@ void AForgeCharacter::FeelTrails()
 		}
 		const float Force = FMath::Clamp((Speed - Slow) / 700.f, 0.25f, 1.f);
 		AForgeFeel::Trail(this, From, At, (bHeavy ? 26.f : 16.f) * (0.6f + 0.4f * Force), bHeavy ? 0.24f : 0.16f,
-			FMath::Lerp(FlowColor, GoldColor, bHeavy ? FeelChargeDone : 0.f), (bHeavy ? 3.2f : 2.2f) * Force);
+			bLightning ? VoltColor : FMath::Lerp(FlowColor, GoldColor, bHeavy ? FeelChargeDone : 0.f), (bHeavy ? 3.2f : 2.2f) * Force);
 	}
 }
 

@@ -19,12 +19,11 @@ Beat beatOf(const BeatInput& in, const DramaConfig& cfg) {
     return !in.channel && in.hits <= 1 && in.impact >= cfg.accentImpact ? Beat::Accent : Beat::Tap;
 }
 
-Staging stagingFor(Beat beat, const BeatInput& in, const DramaConfig& cfg) {
+Staging stagingFor(Beat beat, const DramaConfig& cfg) {
     Staging s;
     switch (beat) {
     case Beat::Tap:
-        // Varios impactos muy seguidos: parar en cada uno los convertiría en tirones.
-        s.freeze = in.channel || in.hits > 1 ? 0 : cfg.tapFreeze;
+        // Sin pausa añadida, solo la de la propia acción: pararse en cada puño corta el combo en trozos.
         s.ghosts = 1;
         break;
     case Beat::Accent:
@@ -59,17 +58,26 @@ AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg) {
     a.windup = cfg.finisherWindup;
     a.recovery = cfg.finisherRecovery;
     a.cameraShake = std::max(a.cameraShake, 0.6);
+    a.chain = -1;
+    a.backstep = 0;
     return a;
 }
 
-double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg) {
-    if (left <= 0 || windup <= 0 || room <= 0) return 0;
+double chaseSpeed(double left, double room, double away, double dt, const DramaConfig& cfg) {
+    if (left <= 0 || room <= 0) return 0;
+    return std::clamp(room / std::max({left, dt, 1e-3}) + std::max(0.0, away), 0.0, cfg.finisherDashSpeed);
+}
+
+double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg, double backstep) {
+    if (left <= 0 || windup <= 0) return 0;
     const double done = 1 - left / windup;
+    if (backstep > 0 && done < cfg.finisherStepUntil) return -backstep / (cfg.finisherStepUntil * windup);
+    if (room <= 0) return 0;
     const auto speed = [&](double seconds, double top) {
         return std::clamp(room / std::max({seconds, dt, 1e-3}) + std::max(0.0, away), 0.0, top);
     };
-    if (done < cfg.finisherStepUntil) return speed((cfg.finisherStepUntil - done) * windup, cfg.finisherStepSpeed);
-    return done < cfg.finisherDashFrom ? 0 : speed(left, cfg.finisherDashSpeed);
+    if (backstep <= 0 && done < cfg.finisherStepUntil) return speed((cfg.finisherStepUntil - done) * windup, cfg.finisherStepSpeed);
+    return done < cfg.finisherDashFrom ? 0 : chaseSpeed(left, room, away, dt, cfg);
 }
 
 std::vector<CameraKey> windupCamera(bool finisher, double windup) {

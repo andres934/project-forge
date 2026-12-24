@@ -299,9 +299,11 @@ AActor* AForgeCharacter::FaceAttackTarget()
 			}
 			const FVector To = Candidate->GetActorLocation() - GetActorLocation();
 			const float Dist = static_cast<float>(DistanceTo2D(Candidate));
-			if (Dist < Best && (To.GetSafeNormal2D() | Want) > 0.5f)
+			const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Candidate);
+			const float Score = Dist - (Combatant && Combatant->GetBreak().vulnerable() ? BrokenTargetBonus : 0.f);
+			if (Dist < AssistRange && Score < Best && (To.GetSafeNormal2D() | Want) > 0.5f)
 			{
-				Best = Dist;
+				Best = Score;
 				Target = Candidate;
 			}
 		}
@@ -430,6 +432,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	CurrentAttack.windup *= TimeScale;
 	CurrentAttack.recovery *= TimeScale;
 	CurrentAttack.hitInterval *= TimeScale;
+	CurrentAttack.chain *= TimeScale;
 	CurrentAbility = Ability;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
@@ -438,6 +441,11 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	HitboxPending.Reset();
 	bQueuedLight = false;
 	bFinisherStrike = false;
+	bLeftForDash = false;
+	ChaseAirRoom = 0.f;
+	Chase = EChase::None;
+	const bool bChained = bChainingHit;
+	bChainingHit = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
 	AActor* Faced = FaceAttackTarget();
@@ -475,6 +483,20 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		}
 		CounterTarget.Reset();
 	}
+	if (CurrentAttack.backstep > 0.0)
+	{
+		Chase = EChase::Cross;
+		ChaseAirRoom = static_cast<float>(CurrentAttack.backstep + DramaRules.airDash);
+		CurrentLungeSpeed = 0.f;
+	}
+	else if (!Ability && Action.id == Moveset.charged.id && !bAttackRootMotion && UsesDrama())
+	{
+		const IForgeCombatant* Broken = Cast<IForgeCombatant>(Faced);
+		if (Broken && Broken->GetBreak().vulnerable() && DistanceTo2D(Faced) <= StopDistance + ChargedFollowRange)
+		{
+			Chase = EChase::Follow;
+		}
+	}
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
 	SetAnimRootMotionTranslationScale(1.f);
@@ -497,7 +519,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 			const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery +
 				FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
 			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.3f, 3.f);
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, 0.05f, 0.1f, Rate);
+			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, bChained ? 0.12f : 0.05f, 0.1f, Rate);
 		}
 	}
 }
@@ -527,7 +549,8 @@ void AForgeCharacter::HoldAttackSpacing()
 	// Ya a la distancia del arma: ni el avance del golpe ni el de la animación acercan más.
 	const AActor* Target = AttackTarget.Get();
 	const float Stop = bAttackRootMotion ? FMath::Max(0.f, AttackStopDistance - AttackStepOverlap) : AttackStopDistance;
-	if (Target && DistanceTo2D(Target) <= Stop)
+	// Saltando hacia atrás no hay nada que frenar.
+	if (Target && CurrentLungeSpeed >= 0.f && DistanceTo2D(Target) <= Stop)
 	{
 		SetAnimRootMotionTranslationScale(0.f);
 		CurrentLungeSpeed = 0.f;
@@ -578,7 +601,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		return;
 	}
 	AttackElapsed += DeltaSeconds;
-	ChaseBrokenTarget(DeltaSeconds);
+	ChaseTarget(DeltaSeconds);
 	HoldAttackSpacing();
 	StepBackFromBody(DeltaSeconds);
 	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
@@ -617,8 +640,10 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	const float LastHit = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval);
 	const float Total = LastHit + static_cast<float>(CurrentAttack.recovery);
 	// Golpe ya pulsado: sale tras una parte de la recuperación, al ritmo de los clics (las habilidades acaban enteras).
-	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits &&
-		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	// Los golpes encadenados dicen ellos cuándo: su animación acaba justo en la pose en que empieza la siguiente.
+	const float Chain = CurrentAttack.chain >= 0.0 ? static_cast<float>(CurrentAttack.chain)
+		: static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits && AttackElapsed >= LastHit + Chain;
 	// Remate marcial: el Puño plantado que remató encadena el puño al suelo tras parte de la recuperación.
 	if (bGroundFinisherPending && HitsDone >= Hits &&
 		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f))
@@ -641,6 +666,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		UpdateSpeed();
 		if (bChain)
 		{
+			bChainingHit = Combo.step() == 0;  // Del último golpe al primero hay más cuerpo que recoger
 			StartComboHit();
 		}
 	}

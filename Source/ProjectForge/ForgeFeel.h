@@ -44,6 +44,8 @@ public:
 	static UAudioComponent* Sound(const UObject* Context, const std::string& Id, const FVector& At, float Volume = 1.f, float Pitch = 1.f);
 	// La voz de un cuerpo: va con él mientras suena.
 	static UAudioComponent* Voice(const AActor* Speaker, const forge::SoundPlay& Line);
+	// Rayos de un golpe: Reach, lo que salen por detrás del golpeado.
+	static void Lightning(const UObject* Context, const FVector& At, const FVector& Axis, float Reach);
 	static void Trail(const UObject* Context, const FVector& From, const FVector& To, float Width, float Life, const FLinearColor& Color, float Bright);
 	static void Flash(const UObject* Context, AActor* Victim, float Strength, const FLinearColor& Color = FLinearColor::White);
 

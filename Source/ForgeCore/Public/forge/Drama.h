@@ -1,7 +1,7 @@
 // Puesta en escena del combate (Paola, 24 dic: que se sienta como el combate de un anime). Decide cuánto se para el tiempo en
 // cada golpe, cuándo va el mundo a cámara lenta, qué hace la cámara y cuándo salta el fotograma de impacto.
 // La regla que lo ordena todo es el contraste: los golpes normales apenas se detienen para que el combo corra, y lo
-// grande se reserva a tres momentos (el cuarto golpe, romper la guardia y el remate). Si todo es especial, nada lo es.
+// grande se reserva a tres momentos (el último golpe del combo, romper la guardia y el remate). Si todo es especial, nada lo es.
 // No cambia daño, impacto ni experiencia. El remate sí tiene tiempos propios. Cifras PROVISIONALES.
 #pragma once
 
@@ -14,7 +14,7 @@ namespace forge {
 
 enum class Beat {
     Tap,       // Golpe normal del combo
-    Accent,    // Cuarto golpe del combo, cargado y habilidades pesadas
+    Accent,    // Último golpe del combo, cargado y habilidades pesadas
     Break,     // Rompe la guardia: «ahora»
     Finisher,  // Remate a un enemigo roto
 };
@@ -51,7 +51,6 @@ struct Staging {
 
 struct DramaConfig {
     double accentImpact = 30;     // Impacto desde el que un golpe es acento
-    double tapFreeze = 0.045;
     double accentFreeze = 0.11;
     double breakFreeze = 0.15;
     double finisherFreeze = 0.24;
@@ -71,16 +70,20 @@ struct DramaConfig {
     double finisherDashFrom = 0.84;
     double finisherStepSpeed = 350;   // cm/s
     double finisherDashSpeed = 2200;  // cm/s
+    double airDash = 60;              // cm que avanza sin enemigo delante un golpe que salta hacia atrás para cargar
 };
 
 FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
-FORGECORE_API Staging stagingFor(Beat beat, const BeatInput& in, const DramaConfig& cfg = {});
+FORGECORE_API Staging stagingFor(Beat beat, const DramaConfig& cfg = {});
 
 // El golpe ligero que tocaba, con el tiempo del remate: mismo daño, impacto, alcance y experiencia.
 FORGECORE_API AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg = {});
 // Velocidad del avance del remate (cm/s) a left segundos del impacto: room es lo que falta hasta la distancia del puño, away lo
-// deprisa que se aleja el enemigo y dt lo que dura este fotograma.
-FORGECORE_API double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg = {});
+// deprisa que se aleja el enemigo y dt lo que dura este fotograma. Con backstep, en vez de dar el paso salta esos cm hacia atrás.
+FORGECORE_API double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg = {},
+                                      double backstep = 0);
+// Golpe corto (Puño plantado) a un enemigo recién roto, que recula: lo sigue durante toda la preparación.
+FORGECORE_API double chaseSpeed(double left, double room, double away, double dt, const DramaConfig& cfg = {});
 // Cámara durante la preparación, de windup s reales: se cierra hacia la espalda. Vuelve sola si el golpe no da.
 FORGECORE_API std::vector<CameraKey> windupCamera(bool finisher, double windup);
 

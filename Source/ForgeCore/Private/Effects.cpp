@@ -224,6 +224,62 @@ std::vector<FxRecipe> buildCatalog() {
         }, light(Flow, 1.6, 500, 0.3)});
     }
 
+    // ================= Combo Relámpago =================
+    const FxColor pale{1.0, 0.86, 0.50};
+    {
+        // Puños repetidos: destellos alargados que salen a la vez alrededor del de verdad.
+        FxEmitter fists = sparks(5, 620, 5, 15, 0.13, pale, Volt, 4);
+        fists.radius = 24;
+        fists.stretch = 5;
+        fists.gravity = 0;
+        fists.along = -30;
+        r.push_back({"rayo_toque", {
+            flash(C::Star, 85, 0.07, pale, Volt, 2.6),
+            flash(C::Glow, 120, 0.11, Volt, Ember, 1.2),
+            fists,
+            sparks(9, 1250, 60, 6, 0.20, pale, Volt, 9),
+        }, light(Volt, 1.2, 340, 0.08)});
+        FxEmitter wide = fists;
+        wide.count = 7;
+        r.push_back({"rayo_costado", {
+            flash(C::Star, 120, 0.09, pale, Volt, 3),
+            flash(C::Splash, 130, 0.13, pale, Volt, 1.4),
+            flash(C::Glow, 180, 0.14, Volt, Ember, 1.4),
+            wave(C::Ring, F::Axis, 30, 140, 0.15, pale, Volt, 1.6),
+            wide,
+            sparks(18, 1500, 58, 8, 0.28, pale, Volt, 10),
+        }, light(Volt, 2.0, 460, 0.12)});
+        FxEmitter splash = flash(C::Splash, 200, 0.17, pale, Volt, 1.6);
+        splash.erodeTo = 0.8;
+        FxEmitter lance = sparks(12, 3400, 7, 15, 0.26, pale, Volt, 10);  // Lo que atraviesa al enemigo y sigue
+        lance.gravity = 0;
+        lance.stretch = 11;
+        r.push_back({"rayo_final", {
+            flash(C::Star, 180, 0.10, pale, Volt, 4),
+            splash,
+            flash(C::Speed, 380, 0.13, Volt, Ember, 1.3),
+            flash(C::Glow, 300, 0.20, Volt, Ember, 1.1),
+            wave(C::Ring, F::Axis, 45, 250, 0.20, pale, Volt, 2),
+            with(wave(C::Ring, F::Axis, 40, 210, 0.26, Volt, Ember, 2), 0.05, 110),
+            lance,
+            sparks(34, 1900, 60, 10, 0.42, pale, Volt, 11),
+            shards(8, 800, 75, 12, 0.6, Rock, Rock, FxBlend::Alpha, 1),
+            dust(9, 520, 88, 55, 0.6, Dust, 0.30),
+        }, light(Volt, 4.2, 800, 0.18)});
+        // El silencio: la luz acude al puño escondido.
+        FxEmitter in = sparks(5, 420, 180, 5, 0.20, Volt, pale, 7);
+        in.inward = true;
+        in.radius = 95;
+        in.gravity = in.drag = 0;
+        in.stretch = 9;
+        in.grow = 0.4;
+        r.push_back({"rayo_carga", {in}, {}});
+        r.push_back({"rayo_salida", {
+            wave(C::DustRing, F::Ground, 60, 420, 0.32, Volt, Ember, 0.9),
+            dust(8, 480, 88, 48, 0.5, Dust, 0.32),
+        }, light(Gold, 1.8, 460, 0.1)});
+    }
+
     // ================= Habilidades y acciones =================
     {
         // Brasas que acuden al puño mientras se carga.
@@ -547,6 +603,33 @@ void FxSystem::segment(const FxVec& a, const FxVec& b, double width, double life
     p.cell = FxCell::Trail;
     p.facing = FxFacing::Segment;
     particles_.push_back(p);
+}
+
+void FxSystem::bolt(const FxVec& a, const FxVec& b, double width, double life, double sway, const FxColor& color, double bright, double delay) {
+    const FxVec whole = sub(b, a);
+    const double reach = length(whole);
+    if (reach < 1) return;
+    const FxVec side = sideOf(mul(whole, 1 / reach)), lift = cross(mul(whole, 1 / reach), side);
+    const int parts = std::clamp(static_cast<int>(reach / 24), 3, 16);
+    FxVec from = a;
+    for (int i = 1; i <= parts; ++i) {
+        const double u = static_cast<double>(i) / parts;
+        FxVec to = b;
+        if (i < parts) {
+            // A un lado y a otro, no al azar puro: así se lee como un rayo y no como un hilo arrugado.
+            const double out = (i % 2 ? 1 : -1) * sway * lerp(0.35, 1.0, rng_.unit());
+            const double turn = rng_.unit() * 2 * kPi;
+            to = add(add(a, mul(whole, u)), add(mul(side, out * std::cos(turn)), mul(lift, out * std::abs(std::sin(turn)))));
+        }
+        const std::size_t before = particles_.size();
+        segment(from, to, width * lerp(1.0, 0.35, u), life, color, bright);
+        if (particles_.size() > before) {
+            FxParticle& p = particles_.back();
+            p.age = -delay;
+            p.from = {lerp(color.r, 1, 0.45), lerp(color.g, 1, 0.45), lerp(color.b, 1, 0.45)};  // Más color que la estela de un puño
+        }
+        from = to;
+    }
 }
 
 void FxSystem::tick(double dt) {

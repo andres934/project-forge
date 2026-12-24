@@ -39,6 +39,7 @@ void AForgeCharacter::SetupDrama()
 		AnimeComboAnims.Reset();  // A medias, mejor el combo de siempre entero
 		UE_LOG(LogTemp, Warning, TEXT("[Combate] Faltan las animaciones del combo anime: ejecuta Tools/Editor/create_fist_anims.py"));
 	}
+	RefreshComboStyle();
 	if (UMaterialInterface* Frame = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Local/Combate/M_FotogramaImpacto.M_FotogramaImpacto"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 	{
 		// Unos instantes encendido sin verse al empezar: si no, el primer remate daría un tirón al prepararlo.
@@ -76,6 +77,7 @@ void AForgeCharacter::StartComboHit()
 		{
 			StartAttack(Finisher, Final);
 			bFinisherStrike = true;
+			Chase = EChase::Cross;
 			DramaCamera.play(forge::windupCamera(true, CurrentAttack.windup));
 			AuraPulse = 0.8f;
 			AuraTint = GhostGold;
@@ -89,22 +91,38 @@ void AForgeCharacter::StartComboHit()
 	}
 }
 
-void AForgeCharacter::ChaseBrokenTarget(float DeltaSeconds)
+void AForgeCharacter::ChaseTarget(float DeltaSeconds)
 {
-	// Recién roto, el enemigo recula casi un metro mientras el remate se carga: con el avance fijado al empezar, el puño daba al aire.
-	// El paso va al principio y el resto en el latigazo; entre medias, los pies clavados.
+	// Recién roto, el enemigo recula casi un metro mientras el golpe se carga: con el avance fijado al empezar, el puño daba al aire.
 	const AActor* Target = AttackTarget.Get();
 	const float Left = static_cast<float>(CurrentAttack.windup) - AttackElapsed;
-	if (!bFinisherStrike || !Target || Left <= 0.f)
+	if (Chase == EChase::None || Left <= 0.f || (!Target && Chase == EChase::Follow))
 	{
 		return;
 	}
-	const FVector To = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-	const float Room = static_cast<float>(DistanceTo2D(Target)) - AttackStopDistance;
-	CurrentLungeSpeed = static_cast<float>(forge::finisherApproach(Left, CurrentAttack.windup, Room, Target->GetVelocity() | To, DeltaSeconds, DramaRules));
+	const FVector To = Target ? (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() : GetActorForwardVector();
+	const float Room = Target ? static_cast<float>(DistanceTo2D(Target)) - AttackStopDistance : ChaseAirRoom;
+	const double Away = Target ? Target->GetVelocity() | To : 0.0;
+	CurrentLungeSpeed = static_cast<float>(Chase == EChase::Follow ? forge::chaseSpeed(Left, Room, Away, DeltaSeconds, DramaRules)
+		: forge::finisherApproach(Left, CurrentAttack.windup, Room, Away, DeltaSeconds, DramaRules, CurrentAttack.backstep));
+	if (!Target && CurrentLungeSpeed > 0.f)
+	{
+		ChaseAirRoom -= CurrentLungeSpeed * DeltaSeconds;
+	}
 	// Que el límite de velocidad al andar no frene el avance; UpdateSpeed lo restaura al acabar.
-	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, FMath::Abs(CurrentLungeSpeed));
 	SetActorRotation(To.Rotation());
+}
+
+void AForgeCharacter::RefreshComboStyle()
+{
+	if (ActiveFamily == forge::WeaponFamily::Gauntlets)
+	{
+		// Sin sus animaciones (falta create_fist_anims.py) no hay combo Relámpago que valga: el de antes, entero.
+		const bool bLightning = bAnimeCombat && AnimeComboAnims.Num() > 0;
+		Moveset.combo = bLightning ? forge::movesetOf(ActiveFamily).combo : forge::needleCombo();
+	}
+	Combo.setMoveset(&Moveset);
 }
 
 bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit, const forge::HitOutcome& Outcome, const FVector& Direction, bool bFromProjectile)
@@ -120,7 +138,7 @@ bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit
 	In.hits = Hit.hits;
 	In.channel = bChanneling;
 	const forge::Beat Beat = forge::beatOf(In, DramaRules);
-	const forge::Staging Stage = forge::stagingFor(Beat, In, DramaRules);
+	const forge::Staging Stage = forge::stagingFor(Beat, DramaRules);
 
 	// Sale despedido, vivo o muerto. No si el golpe ya empuja por su cuenta ni si detrás viene el puño al suelo, que lo necesita cerca.
 	IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
@@ -292,7 +310,7 @@ void AForgeCharacter::UpdateGhosts(float RealDelta)
 		if (Before <= (bAccent ? 0.055f : 0.03f))
 		{
 			GhostTimer = 0.014f;
-			LeaveGhost(bFinisherStrike ? 0.40f : (bAccent ? 0.22f : 0.12f), bAccent ? 0.5f : 0.3f, bFinisherStrike ? GhostGold : GhostColor);
+			LeaveGhost(bFinisherStrike ? 0.40f : (bAccent ? 0.22f : 0.12f), bAccent ? 0.5f : 0.3f, bFinisherStrike || forge::isLightning(CurrentAttack.id) ? GhostGold : GhostColor);
 		}
 	}
 }
@@ -327,6 +345,36 @@ void AForgeCharacter::UpdateDrama()
 		}
 	}
 	UpdateGhosts(RealDelta);
+
+	// El silencio antes del último golpe: la escena se apaga un poco, la luz acude al puño y, al salir, todo vuelve de golpe.
+	const float Left = static_cast<float>(CurrentAttack.windup) - AttackElapsed;
+	const float Dash = static_cast<float>(CurrentAttack.windup * (1.0 - DramaRules.finisherDashFrom));
+	const bool bSilence = UsesDrama() && MoveState == EForgeMoveState::Attacking && CurrentAttack.backstep > 0.0 && Left > 0.f;
+	DimLevel = FMath::FInterpTo(DimLevel, bSilence ? 1.f : 0.f, RealDelta, bSilence ? 9.f : 22.f);
+	const float Gain = 1.f - DimLevel * FMath::Clamp(DramaDim, 0.f, 0.9f);
+	FollowCamera->PostProcessSettings.bOverride_ColorGain = DimLevel > 0.01f;
+	FollowCamera->PostProcessSettings.ColorGain = FVector4(Gain, Gain, Gain, 1.f);
+	if (!bSilence)
+	{
+		return;
+	}
+	if (Left > Dash)
+	{
+		ChargeSparkTimer -= RealDelta;
+		if (ChargeSparkTimer <= 0.f)
+		{
+			ChargeSparkTimer = 0.03f;
+			AuraPulse = FMath::Max(AuraPulse, 0.55f);
+			AuraTint = GhostGold;
+			AForgeFeel::Fx(this, "rayo_carga", FeelBone(TEXT("hand_r")));
+		}
+	}
+	else if (!bLeftForDash)
+	{
+		bLeftForDash = true;
+		AForgeFeel::Fx(this, "rayo_salida", FeelFeet() + FVector(0.f, 0.f, 4.f));
+		AForgeFeel::Sound(this, "embestida", GetActorLocation(), 0.8f, 1.15f);
+	}
 }
 
 void AForgeCharacter::StopSlowMotion()
@@ -341,6 +389,7 @@ void AForgeCharacter::StopSlowMotion()
 void AForgeCharacter::ForgeAnime(int32 Activo)
 {
 	bAnimeCombat = Activo != 0;
+	RefreshComboStyle();
 	if (!bAnimeCombat)
 	{
 		StopSlowMotion();
@@ -349,7 +398,7 @@ void AForgeCharacter::ForgeAnime(int32 Activo)
 	}
 	if (GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Cyan, bAnimeCombat ? TEXT("Combate anime") : TEXT("Combate de antes"));
+		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Cyan, bAnimeCombat ? TEXT("Combate anime: combo Relámpago") : TEXT("Combate de antes: Aguja de brújula"));
 	}
 }
 

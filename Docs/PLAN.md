@@ -36,7 +36,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 6d | Reglas del Flujo Roto: Flujo (0–3 por golpes seguidos), aviso de Lectura (ataque enemigo → contraataque leído) y Onda (golpes fuertes con onda corta en flujo 2–3; Plantar gasta el flujo). Perfil: https://claude.ai/artifact/9EszHJesxQRDMyhpoScRvK | Pendiente (Paola, 20 dic: en un hito posterior) |
 | 6e | Ajustes del mundo de la zona de pruebas: 7 × 7 casillas (312 m), fresnos europeos nuevos, bosques en arboledas con senderos entre medias, cerco de acantilados con montañas de roca detrás (con muro invisible), nubes sencillas y niebla suave | Hecho (aprobado por Paola el 20 dic; cerco de acantilados con montañas de roca, árboles con pose calculada al empezar) |
 | 6f | Puerta genérica con E en la entrada de la grieta de anomalía: forge::Door (abrir, cerrar, darse la vuelta a mitad, cierre automático opcional), base AForgeInteractable para todo lo que se use con E, aviso en el HUD, muro en tres piezas con hueco | Hecho (aprobado por Paola el 21 dic; queda como acceso provisional: lo que quiere a futuro es una forma de entrar a las mazmorras, no una puerta en sí; 250 cm, 0,8 s, 100°) |
-| 6h | Combate con sensación de anime (golpeador): ritmo de carga, quietud, latigazo y pose en el combo, remate propio, cámara, cámara lenta, fotograma de impacto y siluetas | En pruebas |
+| 6h | Combate con sensación de anime (golpeador): combo Relámpago de 5 golpes encadenados, remate propio, cámara, cámara lenta, fotograma de impacto y siluetas | En pruebas |
 | 6g | Efectos y sonidos del golpeador: impactos por niveles (ligero, medio, pesado, remate) con crítico, ruptura y contraataque, estelas, carga, habilidades, defensa, golpes recibidos, enemigos y jefe, pasos según el suelo, empujón de cámara; 38 efectos y 110 sonidos propios, sin nada de terceros | Hecho (aprobado por Paola el 22 dic; elecciones y cifras provisionales): compilado y comprobado en el editor; 114,6 FPS en el pueblo, 103,4 en combate (108,4 sin efectos) y 104,5 con el jefe. Las losas de piedra ya suenan a piedra y el remate de la Ráfaga acierta de 1,1 a 2,5 m (22 dic). Pendiente: la opinión de Paola sobre los sonidos |
 | 7 | Progresión por uso en juego, guardado, builds para balance: autoguardado continuo (Saved/Partidas, 3 copias rotativas, formato con versión y migración, se guarda la XP), avisos de subida de nivel, ranuras (ForgeRanura) y builds simuladas (ForgeBuild) en la ranura Pruebas. Interfaz básica en Slate: menú lateral con Tab (Inventario, Progreso, Habilidades) sin pausa, K con armas, afinidad y descripciones, barra 1–4 con arrastre | Hecho (aprobado por Paola el 20 dic; curva con 1,5 % lineal «suave»: nivel 2 ≈ 7–9 min, 5 ≈ 35 min, 10 ≈ 1,7 h, 99 sin cambios; ranuras 86 × 40) |
 | 8 | Plantel de enemigos (GDD 5.4): los 8 enemigos (rompemuros, lanzador de jabalinas, jabalí acorazado, lobo de la estepa, ciervo y larva de anomalía nuevos), cada tipo en su zona lejos del pueblo donde reaparece (AForgeEnemyCamp + forge::SpawnCamp; larvas en oleadas junto a la grieta), élites con rasgos (5.3), iconos de dificultad (5.2), un enemigo fuera de rango, botín según el equipo que llevan (3.8), animaciones de ataque propias (enemy_anims.py) y criaturas grises con animación procedural | Hecho (compilado y comprobado en el editor; Paola pidió subirlo a main el 21 dic sin probarlo aún; cifras y posiciones provisionales) |
@@ -79,27 +79,35 @@ estilo está aprobado por Paola para main (23 dic). PROVISIONAL (Claude): paleta
 
 Paola, 24 dic: que el combate se sienta como el de un anime, épico y que haga sentir poder; referencias Demon Slayer, Solo
 Leveling y Jujutsu Kaisen. El golpeador sienta las bases de los demás estilos. Es la sensación del combate: el aspecto sigue
-siendo el pictórico aprobado, y animaciones, nombres y efectos son propios. Muestra: el combo de 4 golpes y el remate.
+siendo el pictórico aprobado, y animaciones, nombres y efectos son propios. Muestra: el combo Relámpago y el remate.
 
-Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `Tools/Editor/anime_anims.py`):
+Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `Tools/Editor/combo_chains.py` y `anime_anims.py`):
 
 - **Carga, quietud, latigazo, pose.** El golpe dura lo mismo; cambia el reparto. Se llega a una pose muy marcada en 3–5
   fotogramas, se aguanta, se cruza al impacto en 2–3 y la pose del impacto se sostiene hasta el golpe siguiente.
-- **Contraste.** Los tres primeros golpes apenas paran el tiempo. Lo grande se guarda para el cuarto, romper la guardia y rematar.
+- **Encadenar.** El combo es un solo movimiento: el final de cada golpe es la carga del siguiente. Volver a la guardia entre
+  golpe y golpe era lo que cortaba el combo anterior. Cada golpe dice cuándo puede salir el otro (`AttackAction::chain`).
+- **Combo Relámpago** (elegido por Paola el 24 dic entre tres maquetas): tres puños seguidos a unos 0,12 s, gancho al costado,
+  silencio de medio segundo en el que salta 45 cm atrás, y un directo que cruza hasta el enemigo. Dorado, con rayos y dos
+  sonidos propios. Por segundo pega como el combo anterior, con más peso en el último golpe.
+- **Guardados para el futuro** (Paola, 24 dic): los combos Marea y Eco, en `combo_chains.py`. Idea: que el combo básico cambie
+  según el tipo de guantelete. Sin construir.
+- **Contraste.** Los primeros golpes apenas paran el tiempo. Lo grande se guarda para el último, romper la guardia y rematar.
 - **Romper la guardia** es un «ahora»: cámara lenta corta y la cámara se acerca.
 - **Remate propio** con el golpe ligero a un enemigo roto: se planta, un instante de calma y sale. Mismo daño y experiencia que
-  el golpe que tocaba; cambia el tiempo (0,24 s de preparación en vez de 0,10–0,19). Pausa de 0,24 s, fotograma de impacto de
+  el golpe que tocaba; cambia el tiempo (0,24 s de preparación). Pausa de 0,24 s, fotograma de impacto de
   0,085 s (dos dibujos), cámara lenta y el enemigo sale despedido (los jefes no).
   Recién roto, el enemigo recula casi un metro: el remate da el paso al principio, se queda clavado cargando y cruza lo que falte en el latigazo. Los
   efectos se libran en parte de la cámara lenta (`SlowMotionEscape`) para que se vea al enemigo salir despedido.
 - **Siluetas** del cuerpo en el latigazo y al esquivar.
-- `ForgeAnime 0|1` compara con el combate de antes; `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
+- Con varios enemigos delante, el golpe elige antes al que está roto, y el Puño plantado sigue al recién roto que recula.
+- `ForgeAnime 0|1` compara con el combate de antes (combo Aguja de brújula); `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
 
 ## Elecciones provisionales de los efectos y sonidos (hito 6g)
 
 Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efectos, sonidos y nombres son nuestros.
 
-- **Colores por contexto:** lo tuyo es turquesa y blanco; crítico, remate y bloqueo perfecto, dorado; lo que te daña, carmesí;
+- **Colores por contexto:** lo tuyo es turquesa y blanco (el combo Relámpago, dorado con rayos); crítico, remate y bloqueo perfecto, dorado; lo que te daña, carmesí;
   la ruptura, cristal azul; la esquiva perfecta, verde; la anomalía, morado.
 - **Cuatro niveles de golpe** según el impacto de la acción: ligero, medio (desde 18), pesado (desde 38) y remate. El remate
   dorado se reserva a los enemigos rotos para que siga siendo especial.

@@ -568,4 +568,6 @@ def all_anims():
     importlib.reload(flow_anims)  # En el editor el módulo queda cargado entre ejecuciones
     import anime_anims
     importlib.reload(anime_anims)
-    return [_snap_to_frames(flow_anims.apply_steps(f())) for f in ALL + flow_anims.ALL + anime_anims.ALL]
+    import combo_chains
+    importlib.reload(combo_chains)
+    return [_snap_to_frames(flow_anims.apply_steps(f())) for f in ALL + flow_anims.ALL + anime_anims.ALL + combo_chains.ALL]

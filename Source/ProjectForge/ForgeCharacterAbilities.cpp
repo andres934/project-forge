@@ -83,7 +83,7 @@ void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
 	ActiveWeapon = GetWeaponOf(Family);
 	Moveset = forge::movesetOf(Family);
 	Moveset.comboResetTime *= AttackTimeScale;
-	Combo.setMoveset(&Moveset);
+	RefreshComboStyle();
 	LastHitKind = -1;
 	SwordPivot->SetVisibility(Family == forge::WeaponFamily::Sword, true);
 	RefreshGauntletVisual();

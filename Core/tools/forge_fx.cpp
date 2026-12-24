@@ -31,15 +31,16 @@ int main(int argc, char** argv) {
         FxSpawn where;
         where.floor = 0;
         where.at = {85, 0, 125};  // Contacto del puño
-        for (const char* floor : {"pisoton", "suelo_roto", "suelo_enemigo", "aterrizaje", "paso", "embestida_enemigo", "muerte", "postura"}) {
+        for (const char* floor : {"pisoton", "suelo_roto", "suelo_enemigo", "aterrizaje", "paso", "embestida_enemigo", "muerte", "postura", "rayo_salida"}) {
             if (id.rfind(floor, 0) == 0) where.at = {0, 0, 4}, where.axis = {0, 0, 1};
         }
-        for (const char* body : {"torsion", "hacha", "mil_direcciones", "esquiva", "embestida", "carga"}) {
+        for (const char* body : {"torsion", "hacha", "mil_direcciones", "esquiva", "embestida", "carga", "rayo_carga"}) {
             if (id == body || (id.rfind(body, 0) == 0 && id != "embestida_enemigo")) where.at = {0, 0, 100};
         }
         if (id.rfind("recibido", 0) == 0) where.at = {15, 0, 125}, where.axis = {-1, 0, 0};
         FxSystem fx(20261222);
         fx.spawn(*recipe, where);
+        strikeLightning(fx, where.at, where.axis, id == "rayo_final" ? 330 : id == "rayo_costado" ? 110 : id == "rayo_toque" ? 45 : 0);
         for (double t = 0; t < at - 1e-9; t += 1.0 / 240) fx.tick(1.0 / 240);
         std::vector<FxQuad> quads;
         fx.layout({-330, 60, 235}, quads);

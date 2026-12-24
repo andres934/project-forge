@@ -405,6 +405,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float StatCritChance = 0.05f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float LungeSpeed = 350.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AssistRange = 350.f;  // Orientación suave sin fijar (2.9)
+	// Un enemigo roto cuenta como si estuviera estos cm más cerca: con varios delante, el golpe va a rematarlo.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float BrokenTargetBonus = 200.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float ChargedFollowRange = 120.f;  // cm que el Puño plantado persigue a un roto
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitstopScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackTimeScale = 1.4f;  // >1 = golpes más pausados
 	// Fracción de la recuperación tras el último impacto que debe pasar antes de que salga el golpe ya pulsado:
@@ -418,6 +421,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaCameraMove = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaImpactFrame = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGhosts = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaDim = 0.45f;  // Cuánto se oscurece la escena en el silencio
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") TArray<FSoftObjectPath> AnimeComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	// Pose mientras se carga (guanteletes): su tiempo, de 0 a 1 s, es la fracción de carga.
@@ -658,6 +662,7 @@ private:
 	void UpdateFeel(float DeltaSeconds);
 	// Puesta en escena (ForgeCharacterDrama.cpp)
 	void SetupDrama();
+	void RefreshComboStyle();    // Relámpago, o el combo anterior con «ForgeAnime 0»
 	bool UsesDrama() const;
 	void StartComboHit();        // Golpe ligero que toca, o el remate si el enemigo está roto
 	// true si ya ha puesto la micro-pausa del golpe.
@@ -881,7 +886,11 @@ private:
 	float AttackStopDistance = 0.f;
 	bool bAttackRootMotion = false;  // La animación del golpe trae sus pasos (el avance sale de ella)
 	void HoldAttackSpacing();
-	void ChaseBrokenTarget(float DeltaSeconds);  // El remate no pierde al enemigo roto que recula durante la carga
+	void ChaseTarget(float DeltaSeconds);  // Golpes cuyo avance lo lleva el código fotograma a fotograma (EChase)
+	// Cruce: salta o da el paso, se clava cargando y cruza en el latigazo. Seguir: Puño plantado a un enemigo recién roto que recula.
+	enum class EChase : uint8 { None, Cross, Follow };
+	EChase Chase = EChase::None;
+	float ChaseAirRoom = 0.f;  // cm que le quedan por cruzar sin enemigo delante
 	void StepBackFromBody(float DeltaSeconds);
 	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe
 	forge::AttackAction PendingDashStrike;
@@ -899,6 +908,7 @@ private:
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;
 	bool bQueuedLight = false;
+	bool bChainingHit = false;
 	double HitstopEndRealTime = 0.0;
 	TArray<TWeakObjectPtr<AActor>> HitstopActors;
 	float ShakeStrength = 0.f;
@@ -931,6 +941,9 @@ private:
 	double SlowStart = 0.0;
 	bool bSlowing = false;
 	bool bFinisherStrike = false;
+	bool bLeftForDash = false;  // Ya ha sonado y levantado polvo la salida del cruce
+	float ChargeSparkTimer = 0.f;
+	float DimLevel = 0.f;       // 0–1: la escena se apaga en el silencio del combo
 	float FrameLeft = 0.f;
 	float FrameTotal = 0.f;
 	float GhostTimer = 0.f;
