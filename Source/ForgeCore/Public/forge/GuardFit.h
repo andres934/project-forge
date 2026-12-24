@@ -23,13 +23,23 @@ struct HeadShape {
 FORGECORE_API HeadShape bareHeadShape();
 FORGECORE_API HeadShape headShape(ArmourStyle style);  // La cabeza con la pieza de ese peso puesta
 
+// Grosor (radio) de los brazales de ese peso donde se cruzan los antebrazos; 0 si no llegan hasta ahí.
+FORGECORE_API double armThickness(ArmourStyle style);
+
 struct GuardFitConfig {
     double fist = 5.5;       // Grosor (radio) del puño y del antebrazo con guantelete y brazal
     double forearm = 7;
     double gap = 0.6;        // Aire que queda entre el brazo y el casco
     double sideAngle = 55;   // Hacia dónde se aparta el brazo: 0 = delante, 90 = a su lado
     double maxMove = 24;     // cm que se aparta como mucho
-    double cross = 7;        // Grosor de cada antebrazo donde se cruzan los dos
+    double cross = 5.5;      // Grosor de cada antebrazo donde se cruzan los dos, con el guantelete y sin brazal grueso
+    double bracer = 0;       // El de los brazales que se llevan (armThickness), si es mayor
+    double bracerShare = 0.65; // Cuánto de lo que pasan de cross separa los brazos: se cruzan donde el brazal empieza y solo lo roza el borde
+    // La X de Cuerpo endurecido, en espejo (Paola, 24 dic): grados que suben los antebrazos y dónde van los codos
+    // (cm a su lado y altura).
+    double crossAngle = 43;
+    double crossElbowSide = 16;
+    double crossElbow = 151;
 };
 
 struct GuardArm {
@@ -46,7 +56,10 @@ struct GuardPair {
 };
 // cm entre los ejes de los dos antebrazos, contando los puños.
 FORGECORE_API double armGap(const GuardArm& a, const GuardArm& b);
-// Los dos brazos a la vez: si están cruzados en X, el de delante se adelanta y baja hasta no atravesar al otro.
+// Codo para esa muñeca con esas larguras, doblado hacia donde esté hint.
+FORGECORE_API RigPoint elbowToward(const RigPoint& shoulder, const RigPoint& wrist, double upper, double fore, const RigPoint& hint);
+// Los dos brazos a la vez. Cruzados, forman una X en espejo delante de la cara: uno pegado a la cabeza o al casco y el otro por
+// delante, a la distancia justa para que no se toquen.
 FORGECORE_API GuardPair fitGuards(const HeadShape& head, const GuardPair& arms, const GuardFitConfig& cfg = {});
 
 } // namespace forge

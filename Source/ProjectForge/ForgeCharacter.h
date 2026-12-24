@@ -112,6 +112,7 @@ public:
 	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
 	bool IsGuardPose() const { return MoveState == EForgeMoveState::Blocking && ActiveFamily == forge::WeaponFamily::Gauntlets && DrinkLeft <= 0.f; }
 	const TSharedPtr<const forge::HeadShape>& GetHeadShape() const { return ArmourVisual.GetHead(); }
+	double GetBracerThickness() const { return ArmourVisual.GetBracer(); }
 	bool IsPanelVisible() const { return bPanelVisible; }
 	AActor* GetLastHitTarget() const { return LastHitTarget.Get(); }
 	const forge::MetricsLog& GetMetrics() const { return Metrics; }

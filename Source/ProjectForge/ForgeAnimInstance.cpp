@@ -84,6 +84,11 @@ forge::GuardFitConfig UForgeAnimInstance::GetGuardConfig() const
 	Config.sideAngle = GuardSideAngle;
 	Config.maxMove = GuardMaxMove;
 	Config.cross = GuardCross;
+	Config.bracerShare = GuardBracerShare;
+	Config.crossAngle = GuardCrossAngle;
+	Config.crossElbowSide = GuardCrossElbowSide;
+	Config.crossElbow = GuardCrossElbowHeight;
+	Config.bracer = Bracer;
 	return Config;
 }
 
@@ -111,6 +116,7 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 	// La guardia entra y sale a la vez que su pose.
 	const bool bGuard = bFitGuard && bCharging && Character->IsGuardPose();
 	Head = Character ? Character->GetHeadShape() : nullptr;
+	Bracer = Character ? Character->GetBracerThickness() : 0.0;
 	GuardWeight = FMath::Clamp(GuardWeight + (bGuard ? DeltaSeconds / FMath::Max(0.01f, ChargeBlendIn) : -DeltaSeconds / FMath::Max(0.01f, ChargeBlendOut)), 0.f, 1.f);
 	// Golpe con pasos (animación con movimiento raíz): sus piernas mandan sobre el ajuste de pies del maniquí, si está puesto.
 	LegAnim = nullptr;
@@ -624,7 +630,8 @@ void FForgeAnimInstanceProxy::FitGuard(FCompactPose& Pose) const
 		const FVector Goal = FMath::Lerp(Arm.HandAt, FromHead((i == 0 ? Fit.left : Fit.right).wrist), Weight);
 		if (!Goal.Equals(Arm.HandAt, 0.01))
 		{
-			const forge::RigPoint Bent = forge::bentJoint(Core(Arm.ShoulderAt), Core(Arm.ElbowAt), Core(Arm.HandAt), Core(Arm.ShoulderAt), Core(Goal));
+			const FVector Hint = FMath::Lerp(Arm.ElbowAt, FromHead((i == 0 ? Fit.left : Fit.right).elbow), Weight);
+			const forge::RigPoint Bent = forge::elbowToward(Core(Arm.ShoulderAt), Core(Goal), FVector::Dist(Arm.ShoulderAt, Arm.ElbowAt), FVector::Dist(Arm.ElbowAt, Arm.HandAt), Core(Hint));
 			Rig.AimArm(Arm.Shoulder, Arm.Elbow, Arm.Hand, FVector(Bent.y, Bent.x, Bent.z), Goal);
 		}
 	}

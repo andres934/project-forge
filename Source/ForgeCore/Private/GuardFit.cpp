@@ -37,19 +37,27 @@ void cover(HeadShape& head, double x, double y, double z) {
     cell = std::max(cell, std::hypot(x - HeadShape::kAxis, y));
 }
 
+// El brazo con el codo y la muñeca en otro sitio. La mano sigue al antebrazo con los dos giros que hace el motor: el del brazo
+// y el del codo.
+GuardArm placed(const GuardArm& arm, const RigPoint& elbow, const RigPoint& wrist) {
+    const RigPoint upper = sub(arm.elbow, arm.shoulder), upperNow = sub(elbow, arm.shoulder);
+    const RigPoint fore = turned(sub(arm.wrist, arm.elbow), upper, upperNow), hand = turned(sub(arm.knuckles, arm.wrist), upper, upperNow);
+    return {arm.shoulder, elbow, wrist, add(wrist, turned(hand, fore, sub(wrist, elbow)))};
+}
+
 GuardArm moved(const GuardArm& arm, const RigPoint& dir, double cm) {
     if (cm <= 0) return arm;
-    GuardArm out = arm;
-    out.wrist = add(arm.wrist, dir, cm);
+    RigPoint wrist = add(arm.wrist, dir, cm);
     const double longest = (length(sub(arm.elbow, arm.shoulder)) + length(sub(arm.wrist, arm.elbow))) * 0.995;
-    const RigPoint reach = sub(out.wrist, arm.shoulder);
-    if (length(reach) > longest) out.wrist = add(arm.shoulder, reach, longest / length(reach));
-    out.elbow = bentJoint(arm.shoulder, arm.elbow, arm.wrist, arm.shoulder, out.wrist);
-    // La mano sigue al antebrazo con los dos giros que hace el motor: el del brazo y el del codo.
-    const RigPoint upper = sub(arm.elbow, arm.shoulder), upperNow = sub(out.elbow, arm.shoulder);
-    const RigPoint fore = turned(sub(arm.wrist, arm.elbow), upper, upperNow), hand = turned(sub(arm.knuckles, arm.wrist), upper, upperNow);
-    out.knuckles = add(out.wrist, turned(hand, fore, sub(out.wrist, out.elbow)));
-    return out;
+    const RigPoint reach = sub(wrist, arm.shoulder);
+    if (length(reach) > longest) wrist = add(arm.shoulder, reach, longest / length(reach));
+    return placed(arm, bentJoint(arm.shoulder, arm.elbow, arm.wrist, arm.shoulder, wrist), wrist);
+}
+
+// Punto a esa distancia del centro: across fija dos coordenadas (se acorta si no llega) y dir, hacia dónde va la que falta.
+RigPoint onSphere(const RigPoint& center, double radius, const RigPoint& dir, const RigPoint& across) {
+    const double wide = length(across), most = radius * 0.98, fit = wide > most ? most / wide : 1;
+    return add(add(center, across, fit), dir, std::sqrt(std::max(0.0, radius * radius - wide * wide * fit * fit)));
 }
 
 // Distancia entre dos segmentos.
@@ -125,6 +133,23 @@ HeadShape headShape(ArmourStyle style) {
     return head;
 }
 
+double armThickness(ArmourStyle style) {
+    // Muñeca y codo izquierdos del maniquí en reposo, como en ArmourModel.cpp: x a la izquierda e y delante.
+    constexpr RigPoint kWrist{47.8, 15.7, 104.5}, kElbow{35.0, -1.9, 120.9};
+    constexpr double kFrom = 4, kTo = 11;  // cm desde la muñeca: donde se cruzan los antebrazos
+    const RigPoint line = sub(kElbow, kWrist), dir = add({}, line, 1 / length(line));
+    double most = 0;
+    for (const OutfitPiece& piece : buildArmour(GearSlot::Arms, style)) {
+        if (piece.bone != OutfitBone::ElbowLeft && piece.bone != OutfitBone::ForearmLeft) continue;
+        for (const ModelPoint& v : piece.vertices) {
+            const RigPoint from = sub({v.x, v.y, v.z}, kWrist);
+            const double along = dot(from, dir);
+            if (along > kFrom && along < kTo) most = std::max(most, length(add(from, dir, -along)));
+        }
+    }
+    return most;
+}
+
 double guardClearance(const HeadShape& head, const GuardArm& arm, const GuardFitConfig& cfg) {
     double least = 1e9;
     const auto ball = [&](const RigPoint& p, double radius) {
@@ -154,21 +179,44 @@ double armGap(const GuardArm& a, const GuardArm& b) {
                      segmentGap(a.wrist, a.knuckles, b.elbow, b.wrist), segmentGap(a.wrist, a.knuckles, b.wrist, b.knuckles)});
 }
 
+RigPoint elbowToward(const RigPoint& shoulder, const RigPoint& wrist, double upper, double fore, const RigPoint& hint) {
+    const RigPoint line = sub(wrist, shoulder);
+    const double reach = length(line);
+    if (reach < 1 || upper < 1 || fore < 1) return hint;
+    const RigPoint dir = add({}, line, 1 / reach);
+    const double shut = std::clamp(reach, std::abs(upper - fore) + 0.01, upper + fore), at = (upper * upper - fore * fore + shut * shut) / (2 * shut);
+    RigPoint side = sub(hint, shoulder);
+    side = add(side, dir, -dot(side, dir));
+    const double size = length(side);
+    if (size < 1e-6) return add(shoulder, dir, at);
+    return add(add(shoulder, dir, at), side, std::sqrt(std::max(0.0, upper * upper - at * at)) / size);
+}
+
 GuardPair fitGuards(const HeadShape& head, const GuardPair& arms, const GuardFitConfig& cfg) {
     GuardPair out{fitGuard(head, arms.left, true, cfg), fitGuard(head, arms.right, false, cfg)};
     // Poco a poco según se cruzan las muñecas, para que no haya un salto al entrar en la postura.
     const double over = std::clamp((arms.right.wrist.y - arms.left.wrist.y) / 12, 0.0, 1.0), crossed = over * over * (3 - 2 * over);
     if (crossed <= 0) return out;
-    const bool leftAhead = arms.left.elbow.x + arms.left.wrist.x >= arms.right.elbow.x + arms.right.wrist.x;
-    GuardArm& front = leftAhead ? out.left : out.right;
-    const GuardArm& back = leftAhead ? out.right : out.left;
-    // Hacia delante y abajo: subir o ir solo hacia delante deja el brazo estirado sin llegar a separarlos.
-    const RigPoint dir{0.69, leftAhead ? 0.23 : -0.23, -0.69};
-    const double cm = leastMove(cfg.maxMove, [&](double d) {
-        const GuardArm arm = moved(front, dir, d);
-        return armGap(arm, back) >= 2 * cfg.cross && guardClearance(head, arm, cfg) >= cfg.gap;
-    });
-    front = moved(front, dir, cm * crossed);
+    // La X: vistos de frente, los dos antebrazos van en espejo con la misma inclinación, y uno por delante del otro. Los codos van
+    // abiertos: así se cruzan cerca de las muñecas, donde el brazo es más fino y hay más fondo entre los dos.
+    const double slope = cfg.crossAngle * kPi / 180, thick = cfg.cross + std::max(0.0, cfg.bracer - cfg.cross) * cfg.bracerShare;
+    const auto posed = [&](const GuardArm& arm, double side, double ahead) {
+        const double upper = length(sub(arm.elbow, arm.shoulder)), fore = length(sub(arm.wrist, arm.elbow));
+        const RigPoint elbow = onSphere(arm.shoulder, upper, {1, 0, 0}, {0, side * cfg.crossElbowSide - arm.shoulder.y, cfg.crossElbow - arm.shoulder.z});
+        return placed(arm, elbow, onSphere(elbow, fore, {0, -side * std::cos(slope), std::sin(slope)}, {ahead - elbow.x, 0, 0}));
+    };
+    // El izquierdo siempre delante, como en la guardia: si dependiera de la postura, un empate los haría cambiar de sitio.
+    const double nearest = HeadShape::kAxis + 10;
+    const double close = nearest + leastMove(cfg.maxMove, [&](double cm) { return guardClearance(head, posed(arms.right, -1, nearest + cm), cfg) >= cfg.gap; });
+    const GuardArm behind = posed(arms.right, -1, close);
+    const double far = close + leastMove(cfg.maxMove, [&](double cm) { return armGap(posed(arms.left, 1, close + cm), behind) >= 2 * thick; });
+    const GuardArm ahead = posed(arms.left, 1, far);
+    const auto blend = [&](const GuardArm& from, const GuardArm& to) {
+        const RigPoint wrist = add(from.wrist, sub(to.wrist, from.wrist), crossed), hint = add(from.elbow, sub(to.elbow, from.elbow), crossed);
+        return placed(from, elbowToward(from.shoulder, wrist, length(sub(from.elbow, from.shoulder)), length(sub(from.wrist, from.elbow)), hint), wrist);
+    };
+    out.left = blend(out.left, ahead);
+    out.right = blend(out.right, behind);
     return out;
 }
 

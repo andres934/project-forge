@@ -70,6 +70,29 @@ TEST_CASE("Guardia: cruzados en X, los antebrazos no se atraviesan ni tocan el c
     }
 }
 
+TEST_CASE("Guardia: la X queda en espejo con cualquier armadura") {
+    // Con los hombros de frente, como en la animación.
+    GuardPair arms{kCrossLeft, kCrossRight};
+    for (const auto& [arm, side] : {std::pair{&arms.left, 1.0}, std::pair{&arms.right, -1.0}}) {
+        const RigPoint to{2.4, side * 19, 145}, by{to.x - arm->shoulder.x, to.y - arm->shoulder.y, to.z - arm->shoulder.z};
+        for (RigPoint* p : {&arm->shoulder, &arm->elbow, &arm->wrist, &arm->knuckles}) p->x += by.x, p->y += by.y, p->z += by.z;
+    }
+    CHECK(armThickness(ArmourStyle::Medium) < 5.5 && armThickness(ArmourStyle::Light) > 6 && armThickness(ArmourStyle::Heavy) > 6);
+    const std::pair<HeadShape, double> worn[] = {{kHeads[0], 0}, {kHeads[1], armThickness(ArmourStyle::Light)}, {kHeads[2], armThickness(ArmourStyle::Medium)}, {kHeads[3], armThickness(ArmourStyle::Heavy)}};
+    for (const auto& [head, bracer] : worn) {
+        GuardFitConfig cfg;
+        cfg.bracer = bracer;
+        const GuardPair fit = fitGuards(head, arms, cfg);
+        // Vistos de frente: codos a la misma altura y separación, y antebrazos con la misma inclinación.
+        CHECK(std::abs(fit.left.elbow.y + fit.right.elbow.y) < 0.5 && std::abs(fit.left.elbow.z - fit.right.elbow.z) < 0.5);
+        CHECK(std::abs(fit.left.wrist.y + fit.right.wrist.y) < 2.5 && std::abs(fit.left.wrist.z - fit.right.wrist.z) < 2.5);
+        const auto slope = [](const GuardArm& a) { return (a.wrist.z - a.elbow.z) / std::abs(a.wrist.y - a.elbow.y); };
+        CHECK(std::abs(slope(fit.left) - slope(fit.right)) < 0.05);
+        CHECK(fit.left.wrist.y < 0 && fit.right.wrist.y > 0 && fit.left.wrist.x > fit.right.wrist.x + 8);
+        CHECK(armGap(fit.left, fit.right) > 2 * cfg.cross - 0.1 && guardClearance(head, fit.left, cfg) > 0.5 && guardClearance(head, fit.right, cfg) > 0.5);
+    }
+}
+
 TEST_CASE("Guardia: se aparta lo justo, más cuanto más ocupa el casco, y sin saltos") {
     const auto shift = [](const HeadShape& head) { return gap(fitGuard(head, kRight, false).wrist, kRight.wrist); };
     CHECK(shift(kHeads[0]) > 3);

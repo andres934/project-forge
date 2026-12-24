@@ -85,8 +85,13 @@ public:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardGap = 0.6f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardSideAngle = 55.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardMaxMove = 24.f;
-	// Grosor (radio, cm) de cada antebrazo donde se cruzan los dos en la guardia en X.
-	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCross = 7.f;
+	// La X de Cuerpo endurecido, en espejo: grosor (radio, cm) de cada antebrazo donde se cruzan, cuánto cuenta lo que pasen de ahí
+	// los brazales que se lleven (0–1), grados que suben los antebrazos y dónde van los codos (cm a su lado y altura).
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCross = 5.5f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardBracerShare = 0.65f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossAngle = 43.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossElbowSide = 16.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossElbowHeight = 151.f;
 
 	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador y en los enemigos al ajuste de pies del maniquí en todo lo que hace pisando.
 	// Hasta dónde se busca el suelo (cm por encima y por debajo de los pies), lo rápido que se adapta al cambiar (1/s) y lo
@@ -161,5 +166,6 @@ private:
 	forge::LowReach Low;
 	float LowWeight = 0.f;
 	TSharedPtr<const forge::HeadShape> Head;
+	double Bracer = 0.0;  // Grosor de los brazales puestos
 	float GuardWeight = 0.f;
 };

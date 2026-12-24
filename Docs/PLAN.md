@@ -160,6 +160,7 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
   El botín «Armadura pesada de bronce» sigue dando piezas medianas.
 - Guardia (Paola, 24 dic): al bloquear, los brazos se apartan de lo que ocupe el casco; sin casco, de la cabeza. El volumen se
   mide de la malla de cada pieza (`forge/GuardFit.h`), así que un casco nuevo no necesita nada más. No es colisión física.
+  La X de Cuerpo endurecido va en espejo (Paola, 24 dic): codos a la misma altura y un brazo por delante del otro sin tocarse.
 - Pruebas: `ForgeArmadura cuero | bronce | placas | acero | nada` (pasa a la ranura «Pruebas»).
 
 ## Aspecto de los enemigos (23 dic, en curso)

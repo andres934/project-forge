@@ -38,6 +38,10 @@ void FForgeArmourVisual::Refresh(USkeletalMeshComponent* Body, const forge::Gear
 		{
 			Head = MakeShared<forge::HeadShape>(Def ? forge::headShape(Def->style) : forge::bareHeadShape());
 		}
+		if (Slot == forge::GearSlot::Arms && Looks[s] != Wanted)
+		{
+			Bracer = Def ? forge::armThickness(Def->style) : 0.0;
+		}
 		if (Looks[s] == Wanted)
 		{
 			continue;

@@ -691,7 +691,7 @@ void buildPlateArms(Outfit& o) {
         plateRing(o, upper, arm, 13, 19.5, 2.4, 0.4);
         plateRing(o, upper, arm, 18.2, 24, 2.1, 0.3);
         lame(o, elbow, fore, 3.2, 10, -kPi, 1.05, 2.2, 0.2);  // El hueco de dentro del codo queda libre
-        plateRing(o, elbow, fore, 9, 19.5, 1.9, 0.9);
+        plateRing(o, elbow, fore, 9, 18, 1.6, 0.3);  // Ceñido: en la guardia en X se cruza con el otro
         const P tip = unit({side * 0.62, -0.74, -0.1}), at = add({side * 35.2, -2.6, 121}, mul(tip, 1.5));
         o.ball(elbow, kMetal, at, {8.7, 8.7, 8.4}, 12, 24);
         o.on(elbow, kTrim).rivet(add(at, mul(tip, 8.4)), tip, 2.2);
