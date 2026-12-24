@@ -90,6 +90,7 @@ Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `
 - **Remate propio** con el golpe ligero a un enemigo roto: se planta, un instante de calma y sale. Mismo daño y experiencia que
   el golpe que tocaba; cambia el tiempo (0,24 s de preparación en vez de 0,10–0,19). Pausa de 0,24 s, fotograma de impacto de
   0,085 s (dos dibujos), cámara lenta y el enemigo sale despedido (los jefes no).
+  Recién roto, el enemigo recula casi un metro: durante la carga el remate avanza con él (como mucho a `LungeSpeed`) para no dar al aire.
 - **Siluetas** del cuerpo en el latigazo y al esquivar.
 - `ForgeAnime 0|1` compara con el combate de antes; `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
 

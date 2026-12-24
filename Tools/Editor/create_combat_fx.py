@@ -197,7 +197,8 @@ float azar = frac(sin(floor(a) * 91.17 + Fase * 13.0) * 43758.5453);
 float filo = 1.0 - abs(frac(a) - 0.5) * 2.0;
 float raya = step(0.52, azar) * step(1.0 - saturate((r - 0.10 - azar * 0.16) * 1.9), filo);
 float3 fondo = Fase < 0.5 ? lerp(crema, noche, raya * 0.85) : lerp(noche, brillo, raya * 0.80);
-float3 figura = Fase < 0.5 ? lerp(noche, crema, smoothstep(0.55, 0.62, luz)) : lerp(crema, noche, smoothstep(0.30, 0.36, 1.0 - luz) * 0.35);
+// En el claro, silueta lisa: el destello del golpe ilumina a los dos y, con sus luces, desaparecerían sobre el crema.
+float3 figura = Fase < 0.5 ? noche : lerp(crema, noche, smoothstep(0.30, 0.36, 1.0 - luz) * 0.35);
 return lerp(Escena.rgb, lerp(fondo, figura, cuerpo), Fuerza);""",
                  Escena=(scene, "Color"), Fondo=(depth, "Color"), Propia=(own, "Color"),
                  UV=node(frame, unreal.MaterialExpressionScreenPosition, -1100, 550),

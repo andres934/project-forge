@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "ForgeCombatant.h"
 #include "ForgeFeel.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -71,7 +72,7 @@ void AForgeCharacter::StartComboHit()
 		// Tiene que seguir roto cuando llegue el puño y estar al alcance de un paso; si no, el golpe normal.
 		const double Arrives = Finisher.windup * AttackTimeScale + 0.1;
 		if (Broken && Broken->GetBreak().vulnerableLeft() > Arrives &&
-			DistanceTo2D(Target) <= StopDistanceFor(Finisher.reach, Target) + LungeSpeed * Finisher.windup)
+			DistanceTo2D(Target) <= StopDistanceFor(Finisher.reach, Target) + LungeSpeed * Finisher.windup * AttackTimeScale)
 		{
 			StartAttack(Finisher, Final);
 			bFinisherStrike = true;
@@ -86,6 +87,24 @@ void AForgeCharacter::StartComboHit()
 	{
 		DramaCamera.play(forge::windupCamera(false, CurrentAttack.windup));
 	}
+}
+
+void AForgeCharacter::ChaseBrokenTarget()
+{
+	// Recién roto, el enemigo recula casi un metro mientras el remate se carga: con el avance fijado al empezar, el puño daba al aire.
+	const AActor* Target = AttackTarget.Get();
+	const float Left = static_cast<float>(CurrentAttack.windup) - AttackElapsed;
+	if (!bFinisherStrike || !Target || Left <= 0.f)
+	{
+		return;
+	}
+	const FVector To = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	const float Room = static_cast<float>(DistanceTo2D(Target)) - AttackStopDistance;
+	const float Away = FMath::Max(0.f, static_cast<float>(Target->GetVelocity() | To));
+	CurrentLungeSpeed = FMath::Clamp(Room / FMath::Max(0.03f, Left) + Away, 0.f, LungeSpeed);
+	// Que el límite de velocidad al andar no frene el avance; UpdateSpeed lo restaura al acabar.
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
+	SetActorRotation(To.Rotation());
 }
 
 bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit, const forge::HitOutcome& Outcome, const FVector& Direction, bool bFromProjectile)

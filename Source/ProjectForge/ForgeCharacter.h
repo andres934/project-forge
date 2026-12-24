@@ -881,6 +881,7 @@ private:
 	float AttackStopDistance = 0.f;
 	bool bAttackRootMotion = false;  // La animación del golpe trae sus pasos (el avance sale de ella)
 	void HoldAttackSpacing();
+	void ChaseBrokenTarget();  // El remate no pierde al enemigo roto que recula durante la carga
 	void StepBackFromBody(float DeltaSeconds);
 	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe
 	forge::AttackAction PendingDashStrike;
