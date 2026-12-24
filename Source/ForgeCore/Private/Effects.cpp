@@ -472,8 +472,8 @@ std::vector<FxRecipe> buildCatalog() {
     // ================= Cuerpos que se deshacen =================
     {
         // Láminas de ceniza: se desprenden despacio, el viento las lleva y se deshacen en el aire. El eje es el viento.
-        const FxColor ash{0.11, 0.092, 0.08}, pale{0.25, 0.23, 0.21};
-        FxEmitter flakes = shards(2, 200, 24, 3.6, 1.7, ash, pale, FxBlend::Alpha, 1);
+        const FxColor ash{0.11, 0.092, 0.08}, paleAsh{0.25, 0.23, 0.21};
+        FxEmitter flakes = shards(2, 200, 24, 3.6, 1.7, ash, paleAsh, FxBlend::Alpha, 1);
         flakes.facing = FxFacing::Velocity;  // Alargadas: de cara a la cámara y tan pequeñas parecían cuadrados
         flakes.stretch = 1.9;
         flakes.grow = 0.25;
