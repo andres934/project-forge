@@ -130,6 +130,10 @@ UAnimSequence* AForgeCharacter::ComboAnimFor(int32 Step) const
 	{
 		return SwordComboAnims[Step].Get();
 	}
+	if (UsesDrama() && AnimeComboAnims.IsValidIndex(Step))
+	{
+		return AnimeComboAnims[Step].Get();
+	}
 	return ComboAnims.IsValidIndex(Step) ? ComboAnims[Step].Get() : nullptr;
 }
 

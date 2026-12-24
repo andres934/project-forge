@@ -1,0 +1,97 @@
+// Puesta en escena del combate (Paola, 24 dic: que se sienta como el combate de un anime). Decide cuánto se para el tiempo en
+// cada golpe, cuándo va el mundo a cámara lenta, qué hace la cámara y cuándo salta el fotograma de impacto.
+// La regla que lo ordena todo es el contraste: los golpes normales apenas se detienen para que el combo corra, y lo
+// grande se reserva a tres momentos (el cuarto golpe, romper la guardia y el remate). Si todo es especial, nada lo es.
+// No cambia daño, impacto ni experiencia. El remate sí tiene tiempos propios. Cifras PROVISIONALES.
+#pragma once
+
+#include "forge/Combat.h"
+#include "forge/Export.h"
+
+#include <vector>
+
+namespace forge {
+
+enum class Beat {
+    Tap,       // Golpe normal del combo
+    Accent,    // Cuarto golpe del combo, cargado y habilidades pesadas
+    Break,     // Rompe la guardia: «ahora»
+    Finisher,  // Remate a un enemigo roto
+};
+
+struct BeatInput {
+    bool finisher = false;
+    bool brokeGuard = false;
+    double impact = 0;    // De la acción, sin el arma
+    int hits = 1;         // Impactos de la acción: las ráfagas no se paran en cada puño
+    bool channel = false; // Puños de la Ráfaga
+};
+
+// Posición de la cámara respecto a la de siempre.
+struct CameraPose {
+    double dolly = 0;  // cm que se acerca (negativo: se aleja)
+    double roll = 0;   // grados que se ladea
+};
+
+struct CameraKey {
+    double t = 0;  // s reales
+    CameraPose pose;
+};
+
+struct Staging {
+    double freeze = 0;        // s reales con atacante y golpeado parados (0: la micro-pausa de la propia acción)
+    double slowScale = 1;     // Velocidad del mundo al empezar la cámara lenta (1 = sin ella)
+    double slowSeconds = 0;   // s reales hasta volver a la velocidad normal
+    double impactFrame = 0;   // s reales de fotograma de impacto (0 = sin él)
+    double throwSpeed = 0;    // cm/s: sale despedido
+    double throwLift = 0;     // cm/s hacia arriba
+    int ghosts = 0;           // Siluetas que deja el latigazo
+    std::vector<CameraKey> camera;
+};
+
+struct DramaConfig {
+    double accentImpact = 30;     // Impacto desde el que un golpe es acento
+    double tapFreeze = 0.045;
+    double accentFreeze = 0.11;
+    double breakFreeze = 0.15;
+    double finisherFreeze = 0.24;
+    double breakSlow = 0.35;
+    double breakSlowSeconds = 0.40;
+    double finisherSlow = 0.18;
+    double finisherSlowSeconds = 0.75;
+    double impactFrame = 0.085;
+    double finisherThrow = 420;
+    double finisherLift = 260;
+    // Remate de un golpe normal a un enemigo roto: se planta, un instante de calma y sale. Segundos del núcleo.
+    double finisherWindup = 0.24;
+    double finisherRecovery = 0.46;
+};
+
+FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
+FORGECORE_API Staging stagingFor(Beat beat, const BeatInput& in, const DramaConfig& cfg = {});
+
+// El golpe ligero que tocaba, con el tiempo del remate: mismo daño, impacto, alcance y experiencia.
+FORGECORE_API AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg = {});
+// Cámara durante la preparación, de windup s reales: se cierra hacia la espalda. Vuelve sola si el golpe no da.
+FORGECORE_API std::vector<CameraKey> windupCamera(bool finisher, double windup);
+
+// Velocidad del mundo a los t segundos reales del impacto: lenta durante la pausa y acelerando hasta 1.
+FORGECORE_API double worldSpeed(const Staging& s, double t);
+
+// Recorre una lista de claves partiendo de donde esté la cámara: un golpe a mitad de otro no da saltos.
+class FORGECORE_API CameraTrack {
+public:
+    void play(std::vector<CameraKey> keys);
+    const CameraPose& tick(double dt);
+    const CameraPose& pose() const { return now_; }
+    bool active() const { return !keys_.empty(); }
+    void reset();
+
+private:
+    std::vector<CameraKey> keys_;
+    CameraPose from_;
+    CameraPose now_;
+    double time_ = 0;
+};
+
+} // namespace forge

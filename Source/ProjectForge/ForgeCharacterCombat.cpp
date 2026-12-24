@@ -239,9 +239,7 @@ void AForgeCharacter::AttackReleased()
 		bQueuedLight = true;
 		return;
 	}
-	const int32 Step = Combo.step();
-	const forge::AttackAction& Action = Combo.nextLight();
-	StartAttack(Action, ComboAnimFor(Step));
+	StartComboHit();
 }
 
 void AForgeCharacter::TogglePanel()
@@ -439,6 +437,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	HitboxIndex = -1;
 	HitboxPending.Reset();
 	bQueuedLight = false;
+	bFinisherStrike = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
 	AActor* Faced = FaceAttackTarget();
@@ -641,9 +640,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		UpdateSpeed();
 		if (bChain)
 		{
-			const int32 Step = Combo.step();
-			const forge::AttackAction& Next = Combo.nextLight();
-			StartAttack(Next, ComboAnimFor(Step));
+			StartComboHit();
 		}
 	}
 }
@@ -995,7 +992,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	}
 
 	// Sensación de fuerza (2.2): micro-pausa y sacudida proporcionales al golpe. Las ondas lejanas no paran al jugador.
-	if (!bFromProjectile)
+	if (!StageImpact(Victim, Hit, Outcome, Direction, bFromProjectile) && !bFromProjectile)
 	{
 		const float Hitstop = static_cast<float>(Hit.hitstop) * HitstopScale * (Outcome.finisher ? 2.f : 1.f);
 		StartHitstop(Hitstop, Victim);
@@ -1105,7 +1102,7 @@ void AForgeCharacter::UpdateHitstop()
 void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 {
 	// Tiempo real para que la sacudida se vea también durante la micro-pausa.
-	const float RealDelta = CustomTimeDilation > 0.f ? DeltaSeconds / CustomTimeDilation : DeltaSeconds;
+	const float RealDelta = FMath::Min(static_cast<float>(GetWorld()->DeltaRealTimeSeconds), 0.1f);
 	ShakeStrength = FMath::Max(0.f, ShakeStrength - RealDelta * 4.f);
 	const float Amount = ShakeStrength * ShakeStrength * 12.f;
 	// Empujón hacia donde va el golpe (o el que se recibe) y golpe de campo de visión: vuelven solos muy deprisa.
@@ -1114,6 +1111,9 @@ void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 	HurtGlow = FMath::Max(0.f, HurtGlow - RealDelta * 1.7f);
 	CameraBoom->SocketOffset = BaseSocketOffset + CameraKickOffset + FVector(0.f, FMath::FRandRange(-Amount, Amount), FMath::FRandRange(-Amount, Amount));
 	FollowCamera->SetFieldOfView(BaseFov - FovPunchLeft);
+	const forge::CameraPose& Pose = DramaCamera.pose();
+	CameraBoom->TargetArmLength = CameraDistance - static_cast<float>(Pose.dolly) * DramaCameraMove;
+	FollowCamera->SetRelativeRotation(FRotator(0.f, 0.f, static_cast<float>(Pose.roll) * DramaCameraMove));
 }
 
 // ---------------------------------------------------------------- Panel de pruebas

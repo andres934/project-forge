@@ -13,6 +13,7 @@
 #include "forge/Crafting.h"
 #include "forge/Death.h"
 #include "forge/Defense.h"
+#include "forge/Drama.h"
 #include "forge/DungeonRun.h"
 #include "forge/LowReach.h"
 #include "forge/Metrics.h"
@@ -50,6 +51,7 @@ class AForgeRift;
 class USceneComponent;
 class UAudioComponent;
 class UMaterialInstanceDynamic;
+class UPoseableMeshComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
 enum class EForgeMenuTab : uint8
@@ -317,6 +319,8 @@ public:
 	UFUNCTION(Exec) void ForgeEfecto(const FString& Id, float Segundo);     // Sin segundo lo reproduce; con él, lo deja congelado
 	UFUNCTION(Exec) void ForgeSonido(const FString& Id);
 	UFUNCTION(Exec) void ForgeEfectos(int32 Activos);
+	UFUNCTION(Exec) void ForgeAnime(int32 Activo);                          // 1: combate anime; 0: el de antes
+	UFUNCTION(Exec) void ForgeRomper();                                     // Rompe la guardia del enemigo de delante
 	UFUNCTION(Exec) void ForgeVolumen(float Volumen);                       // 0 a 2
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
@@ -408,6 +412,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float ComboCancelFraction = 0.3f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
+	// Puesta en escena de anime (forge/Drama.h), solo con guanteletes. Cada parte va de 0 (sin ella) a 1.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") bool bAnimeCombat = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaSlowMotion = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaCameraMove = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaImpactFrame = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGhosts = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") TArray<FSoftObjectPath> AnimeComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	// Pose mientras se carga (guanteletes): su tiempo, de 0 a 1 s, es la fracción de carga.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargePoseAnimPath;
@@ -645,6 +656,18 @@ private:
 	void FeelTrails();
 	void FeelAura(float DeltaSeconds);
 	void UpdateFeel(float DeltaSeconds);
+	// Puesta en escena (ForgeCharacterDrama.cpp)
+	void SetupDrama();
+	bool UsesDrama() const;
+	void StartComboHit();        // Golpe ligero que toca, o el remate si el enemigo está roto
+	// true si ya ha puesto la micro-pausa del golpe.
+	bool StageImpact(AActor* Victim, const forge::AttackAction& Hit, const forge::HitOutcome& Outcome, const FVector& Direction, bool bFromProjectile);
+	void ShowImpactFrame(AActor* Victim, float Seconds);
+	void HideImpactFrame();
+	void LeaveGhost(float Life, float Strength, const FLinearColor& Color);
+	void UpdateGhosts(float RealDelta);
+	void UpdateDrama();
+	void StopSlowMotion();
 	void KickCamera(const FVector& Direction, float Centimeters);
 	FVector FeelFeet() const;    // Punto del suelo entre los pies
 	FVector FeelBone(const TCHAR* Bone) const;
@@ -806,6 +829,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> SkillMenuAction;
 	UPROPERTY() TObjectPtr<UInputAction> InventoryMenuAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> AnimeComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargePoseAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> CounterAnim;
@@ -883,6 +907,33 @@ private:
 	// Efectos y sonidos
 	FVector CameraKickOffset = FVector::ZeroVector;  // En ejes de la cámara
 	float FovPunchLeft = 0.f;
+
+	// Puesta en escena
+	struct FGhost
+	{
+		UPoseableMeshComponent* Body = nullptr;     // Los guardan GhostBodies y GhostPaints
+		UMaterialInstanceDynamic* Paint = nullptr;
+		float Life = 0.f;
+		float Left = 0.f;
+		float Strength = 0.f;
+	};
+	TArray<FGhost> Ghosts;
+	UPROPERTY() TArray<TObjectPtr<UPoseableMeshComponent>> GhostBodies;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GhostPaints;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FramePaint;  // Fotograma de impacto
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> FrameParts;
+	forge::DramaConfig DramaRules;
+	forge::CameraTrack DramaCamera;
+	forge::Staging SlowStage;
+	forge::Beat DramaBeat = forge::Beat::Tap;
+	uint64 DramaFrame = 0;
+	double SlowStart = 0.0;
+	bool bSlowing = false;
+	bool bFinisherStrike = false;
+	float FrameLeft = 0.f;
+	float FrameTotal = 0.f;
+	float GhostTimer = 0.f;
+	int32 NextGhost = 0;
 	float BaseFov = 90.f;
 	float HurtGlow = 0.f;
 	float FeelChargeDone = 0.f;    // Carga del golpe que está saliendo

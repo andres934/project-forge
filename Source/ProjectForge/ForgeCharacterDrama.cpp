@@ -1,0 +1,342 @@
+// Puesta en escena de los golpes con guanteletes (Paola, 24 dic: combate con la sensación de un anime): pausa, cámara lenta, cámara,
+// fotograma de impacto, siluetas del latigazo y remate. Cuánto y cuándo lo decide el núcleo (forge/Drama.h); aquí se aplica.
+// «ForgeAnime 0» devuelve el combate de antes para comparar.
+#include "ForgeCharacter.h"
+
+#include "Animation/AnimSequence.h"
+#include "Camera/CameraComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "ForgeCombatant.h"
+#include "ForgeFeel.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+
+namespace
+{
+constexpr int32 GhostCount = 8;
+constexpr float WarmUpSeconds = 0.3f;
+const FLinearColor GhostColor(0.10f, 0.72f, 1.f);
+const FLinearColor GhostGold(1.f, 0.66f, 0.14f);
+} // namespace
+
+void AForgeCharacter::SetupDrama()
+{
+	for (const FSoftObjectPath& Path : AnimeComboAnimPaths)
+	{
+		if (UAnimSequence* Anim = Cast<UAnimSequence>(Path.TryLoad()))
+		{
+			AnimeComboAnims.Add(Anim);
+		}
+	}
+	if (AnimeComboAnims.Num() != AnimeComboAnimPaths.Num())
+	{
+		AnimeComboAnims.Reset();  // A medias, mejor el combo de siempre entero
+		UE_LOG(LogTemp, Warning, TEXT("[Combate] Faltan las animaciones del combo anime: ejecuta Tools/Editor/create_fist_anims.py"));
+	}
+	if (UMaterialInterface* Frame = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Local/Combate/M_FotogramaImpacto.M_FotogramaImpacto"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		// Unos instantes encendido sin verse al empezar: si no, el primer remate daría un tirón al prepararlo.
+		FramePaint = UMaterialInstanceDynamic::Create(Frame, this);
+		FramePaint->SetScalarParameterValue(TEXT("Fuerza"), 0.f);
+		FollowCamera->PostProcessSettings.AddBlendable(FramePaint.Get(), 1.f);
+		FrameLeft = WarmUpSeconds;
+		FrameTotal = 0.f;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Combate] Falta M_FotogramaImpacto: ejecuta Tools/Editor/create_combat_fx.py"));
+	}
+}
+
+bool AForgeCharacter::UsesDrama() const
+{
+	return bAnimeCombat && FeelsFists();
+}
+
+void AForgeCharacter::StartComboHit()
+{
+	const int32 Step = Combo.step();
+	const forge::AttackAction& Light = Combo.nextLight();
+	UAnimSequence* Final = UsesDrama() ? NamedAnim(TEXT("remate_combo")) : nullptr;
+	if (Final)
+	{
+		const AActor* Target = FaceAttackTarget();
+		const IForgeCombatant* Broken = Cast<IForgeCombatant>(Target);
+		const forge::AttackAction Finisher = forge::finisherAction(Light, DramaRules);
+		// Tiene que seguir roto cuando llegue el puño y estar al alcance de un paso; si no, el golpe normal.
+		const double Arrives = Finisher.windup * AttackTimeScale + 0.1;
+		if (Broken && Broken->GetBreak().vulnerableLeft() > Arrives &&
+			DistanceTo2D(Target) <= StopDistanceFor(Finisher.reach, Target) + LungeSpeed * Finisher.windup)
+		{
+			StartAttack(Finisher, Final);
+			bFinisherStrike = true;
+			DramaCamera.play(forge::windupCamera(true, CurrentAttack.windup));
+			AuraPulse = 0.8f;
+			AuraTint = GhostGold;
+			return;
+		}
+	}
+	StartAttack(Light, ComboAnimFor(Step));
+	if (UsesDrama() && Light.impact >= DramaRules.accentImpact)
+	{
+		DramaCamera.play(forge::windupCamera(false, CurrentAttack.windup));
+	}
+}
+
+bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit, const forge::HitOutcome& Outcome, const FVector& Direction, bool bFromProjectile)
+{
+	if (!UsesDrama() || bFromProjectile)
+	{
+		return false;
+	}
+	forge::BeatInput In;
+	In.finisher = Outcome.finisher;
+	In.brokeGuard = Outcome.brokeGuard;
+	In.impact = Hit.impact / FMath::Max(0.1, ActiveWeapon.impact);
+	In.hits = Hit.hits;
+	In.channel = bChanneling;
+	const forge::Beat Beat = forge::beatOf(In, DramaRules);
+	const forge::Staging Stage = forge::stagingFor(Beat, In, DramaRules);
+
+	// Sale despedido, vivo o muerto. No si el golpe ya empuja por su cuenta ni si detrás viene el puño al suelo, que lo necesita cerca.
+	IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
+	if (Target && Stage.throwSpeed > 0.0 && Hit.knockback <= 0.0 && Hit.launch <= 0.0 && !bGroundFinisherPending)
+	{
+		Target->ApplyKnock(Direction.GetSafeNormal2D() * Stage.throwSpeed + FVector(0.0, 0.0, Stage.throwLift));
+	}
+
+	// Varios alcanzados a la vez: una sola puesta en escena, la del más importante.
+	const bool bLesser = DramaFrame == GFrameCounter && Beat <= DramaBeat;
+	if (!bLesser)
+	{
+		DramaFrame = GFrameCounter;
+		DramaBeat = Beat;
+		DramaCamera.play(Stage.camera);
+		if (Stage.slowSeconds > 0.0 && DramaSlowMotion > 0.f)
+		{
+			SlowStage = Stage;
+			SlowStart = GetWorld()->GetRealTimeSeconds();
+			bSlowing = true;
+		}
+		if (Stage.impactFrame > 0.0 && DramaImpactFrame > 0.f)
+		{
+			ShowImpactFrame(Victim, static_cast<float>(Stage.impactFrame));
+		}
+	}
+	if (Stage.freeze <= 0.0)
+	{
+		return false;  // Ráfagas: la pausa de la propia acción
+	}
+	StartHitstop(FMath::Max(static_cast<float>(Stage.freeze), static_cast<float>(Hit.hitstop)) * HitstopScale, Victim);
+	return true;
+}
+
+// ---------------------------------------------------------------- Fotograma de impacto
+
+void AForgeCharacter::ShowImpactFrame(AActor* Victim, float Seconds)
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!FramePaint || !PC || !Victim)
+	{
+		return;
+	}
+	HideImpactFrame();
+	// Las siluetas salen de la profundidad propia: solo la escriben los dos que se enfrentan, y solo este instante.
+	for (AActor* Actor : {static_cast<AActor*>(this), Victim})
+	{
+		TInlineComponentArray<UPrimitiveComponent*> Parts(Actor);
+		for (UPrimitiveComponent* Part : Parts)
+		{
+			if (Part->IsVisible() && !Part->bRenderCustomDepth && !Ghosts.ContainsByPredicate([Part](const FGhost& G) { return G.Body == Part; }))
+			{
+				Part->SetRenderCustomDepth(true);
+				FrameParts.Add(Part);
+			}
+		}
+	}
+	int32 Width = 0, Height = 0;
+	PC->GetViewportSize(Width, Height);
+	FVector2D At(Width * 0.5, Height * 0.5);
+	PC->ProjectWorldLocationToScreen(FMath::Lerp(GetActorLocation(), Victim->GetActorLocation(), 0.75) + FVector(0.0, 0.0, 30.0), At);
+	FramePaint->SetVectorParameterValue(TEXT("Centro"), FLinearColor(static_cast<float>(At.X / FMath::Max(1, Width)), static_cast<float>(At.Y / FMath::Max(1, Height)), 0.f));
+	FramePaint->SetScalarParameterValue(TEXT("Fuerza"), FMath::Clamp(DramaImpactFrame, 0.f, 1.f));
+	FramePaint->SetScalarParameterValue(TEXT("Fase"), 0.f);
+	FollowCamera->PostProcessSettings.AddBlendable(FramePaint.Get(), 1.f);
+	FrameLeft = FrameTotal = Seconds;
+}
+
+void AForgeCharacter::HideImpactFrame()
+{
+	for (const TWeakObjectPtr<UPrimitiveComponent>& Part : FrameParts)
+	{
+		if (Part.IsValid())
+		{
+			Part->SetRenderCustomDepth(false);
+		}
+	}
+	FrameParts.Reset();
+	if (FramePaint)
+	{
+		FollowCamera->PostProcessSettings.RemoveBlendable(FramePaint.Get());
+	}
+	FrameLeft = 0.f;
+}
+
+// ---------------------------------------------------------------- Siluetas
+
+void AForgeCharacter::LeaveGhost(float Life, float Strength, const FLinearColor& Color)
+{
+	const AForgeFeel* Feel = AForgeFeel::Get(this);
+	USkeletalMeshComponent* Body = GetMesh();
+	if (!Feel || !Feel->HasVisuals() || !Feel->GetAuraMaterial() || !Body->GetSkeletalMeshAsset() || DramaGhosts <= 0.f)
+	{
+		return;
+	}
+	if (Ghosts.Num() < GhostCount)
+	{
+		FGhost New;
+		New.Body = NewObject<UPoseableMeshComponent>(this);
+		New.Body->SetupAttachment(GetRootComponent());
+		New.Body->SetUsingAbsoluteLocation(true);
+		New.Body->SetUsingAbsoluteRotation(true);
+		New.Body->SetUsingAbsoluteScale(true);
+		New.Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		New.Body->SetCanEverAffectNavigation(false);
+		New.Body->SetCastShadow(false);
+		New.Body->SetReceivesDecals(false);
+		New.Body->SetSkinnedAssetAndUpdate(Body->GetSkeletalMeshAsset());
+		New.Body->RegisterComponent();
+		New.Paint = UMaterialInstanceDynamic::Create(Feel->GetAuraMaterial(), this);
+		New.Paint->SetScalarParameterValue(TEXT("Borde"), 0.7f);
+		for (int32 i = 0; i < New.Body->GetNumMaterials(); ++i)
+		{
+			New.Body->SetMaterial(i, New.Paint);
+		}
+		GhostBodies.Add(New.Body);
+		GhostPaints.Add(New.Paint);
+		Ghosts.Add(New);
+		NextGhost = Ghosts.Num() - 1;
+	}
+	else
+	{
+		NextGhost = (NextGhost + 1) % Ghosts.Num();
+	}
+	FGhost& Ghost = Ghosts[NextGhost];
+	Ghost.Left = Ghost.Life = FMath::Max(0.02f, Life);
+	Ghost.Strength = Strength * DramaGhosts;
+	Ghost.Body->SetWorldTransform(Body->GetComponentTransform());
+	Ghost.Body->CopyPoseFromSkeletalComponent(Body);
+	Ghost.Body->SetVisibility(true);
+	Ghost.Paint->SetVectorParameterValue(TEXT("Color"), Color * 1.4f);
+	Ghost.Paint->SetScalarParameterValue(TEXT("Fuerza"), Ghost.Strength);
+}
+
+void AForgeCharacter::UpdateGhosts(float RealDelta)
+{
+	for (FGhost& Ghost : Ghosts)
+	{
+		if (Ghost.Left <= 0.f)
+		{
+			continue;
+		}
+		Ghost.Left -= RealDelta;
+		const float Share = FMath::Max(0.f, Ghost.Left / Ghost.Life);
+		Ghost.Paint->SetScalarParameterValue(TEXT("Fuerza"), Ghost.Strength * Share);
+		if (Share <= 0.f)
+		{
+			Ghost.Body->SetVisibility(false);
+		}
+	}
+	GhostTimer -= RealDelta;
+	if (!UsesDrama() || IsDead() || GhostTimer > 0.f || CustomTimeDilation < 0.5f)
+	{
+		return;
+	}
+	if (MoveState == EForgeMoveState::Dodging)
+	{
+		GhostTimer = 0.045f;
+		LeaveGhost(0.20f, 0.35f, GhostColor);
+	}
+	else if (MoveState == EForgeMoveState::Attacking && !bChanneling && HitsDone == 0)
+	{
+		// Solo en el latigazo: los últimos fotogramas antes del impacto, cuando el cuerpo cruza de la carga al golpe.
+		const float Before = static_cast<float>(CurrentAttack.windup) - AttackElapsed;
+		const bool bAccent = bFinisherStrike || CurrentAttack.impact / FMath::Max(0.1, ActiveWeapon.impact) >= DramaRules.accentImpact;
+		if (Before <= (bAccent ? 0.055f : 0.03f))
+		{
+			GhostTimer = 0.014f;
+			LeaveGhost(bFinisherStrike ? 0.40f : (bAccent ? 0.22f : 0.12f), bAccent ? 0.5f : 0.3f, bFinisherStrike ? GhostGold : GhostColor);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- Cada fotograma
+
+void AForgeCharacter::UpdateDrama()
+{
+	const float RealDelta = FMath::Min(static_cast<float>(GetWorld()->DeltaRealTimeSeconds), 0.1f);
+	DramaCamera.tick(RealDelta);
+	if (bSlowing)
+	{
+		const double Since = GetWorld()->GetRealTimeSeconds() - SlowStart;
+		const double Speed = forge::worldSpeed(SlowStage, Since);
+		UGameplayStatics::SetGlobalTimeDilation(this, FMath::Lerp(1.f, static_cast<float>(Speed), FMath::Clamp(DramaSlowMotion, 0.f, 1.f)));
+		if (Since >= SlowStage.slowSeconds)
+		{
+			StopSlowMotion();
+		}
+	}
+	if (FrameLeft > 0.f)
+	{
+		FrameLeft -= RealDelta;
+		if (FrameLeft <= 0.f)
+		{
+			HideImpactFrame();
+		}
+		else if (FrameTotal > 0.f)
+		{
+			// Dos dibujos: claro con las siluetas oscuras y, al revés, oscuro con las siluetas claras.
+			FramePaint->SetScalarParameterValue(TEXT("Fase"), FrameLeft < FrameTotal * 0.55f ? 1.f : 0.f);
+		}
+	}
+	UpdateGhosts(RealDelta);
+}
+
+void AForgeCharacter::StopSlowMotion()
+{
+	if (bSlowing)
+	{
+		bSlowing = false;
+		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	}
+}
+
+void AForgeCharacter::ForgeAnime(int32 Activo)
+{
+	bAnimeCombat = Activo != 0;
+	if (!bAnimeCombat)
+	{
+		StopSlowMotion();
+		HideImpactFrame();
+		DramaCamera.reset();
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Cyan, bAnimeCombat ? TEXT("Combate anime") : TEXT("Combate de antes"));
+	}
+}
+
+void AForgeCharacter::ForgeRomper()
+{
+	// Pruebas: deja roto al enemigo que tienes delante, para ver el remate sin tener que llenar la barra.
+	AActor* Target = FaceAttackTarget();
+	if (IForgeCombatant* Combatant = Cast<IForgeCombatant>(Target))
+	{
+		Combatant->ReceiveParry(1000.0, GetActorForwardVector());
+	}
+}

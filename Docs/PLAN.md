@@ -36,6 +36,7 @@ entrenamiento, bosquecillo, montaña baja, montaña alta, pradera de enemigos y 
 | 6d | Reglas del Flujo Roto: Flujo (0–3 por golpes seguidos), aviso de Lectura (ataque enemigo → contraataque leído) y Onda (golpes fuertes con onda corta en flujo 2–3; Plantar gasta el flujo). Perfil: https://claude.ai/artifact/9EszHJesxQRDMyhpoScRvK | Pendiente (Paola, 20 dic: en un hito posterior) |
 | 6e | Ajustes del mundo de la zona de pruebas: 7 × 7 casillas (312 m), fresnos europeos nuevos, bosques en arboledas con senderos entre medias, cerco de acantilados con montañas de roca detrás (con muro invisible), nubes sencillas y niebla suave | Hecho (aprobado por Paola el 20 dic; cerco de acantilados con montañas de roca, árboles con pose calculada al empezar) |
 | 6f | Puerta genérica con E en la entrada de la grieta de anomalía: forge::Door (abrir, cerrar, darse la vuelta a mitad, cierre automático opcional), base AForgeInteractable para todo lo que se use con E, aviso en el HUD, muro en tres piezas con hueco | Hecho (aprobado por Paola el 21 dic; queda como acceso provisional: lo que quiere a futuro es una forma de entrar a las mazmorras, no una puerta en sí; 250 cm, 0,8 s, 100°) |
+| 6h | Combate con sensación de anime (golpeador): ritmo de carga, quietud, latigazo y pose en el combo, remate propio, cámara, cámara lenta, fotograma de impacto y siluetas | En pruebas |
 | 6g | Efectos y sonidos del golpeador: impactos por niveles (ligero, medio, pesado, remate) con crítico, ruptura y contraataque, estelas, carga, habilidades, defensa, golpes recibidos, enemigos y jefe, pasos según el suelo, empujón de cámara; 38 efectos y 110 sonidos propios, sin nada de terceros | Hecho (aprobado por Paola el 22 dic; elecciones y cifras provisionales): compilado y comprobado en el editor; 114,6 FPS en el pueblo, 103,4 en combate (108,4 sin efectos) y 104,5 con el jefe. Las losas de piedra ya suenan a piedra y el remate de la Ráfaga acierta de 1,1 a 2,5 m (22 dic). Pendiente: la opinión de Paola sobre los sonidos |
 | 7 | Progresión por uso en juego, guardado, builds para balance: autoguardado continuo (Saved/Partidas, 3 copias rotativas, formato con versión y migración, se guarda la XP), avisos de subida de nivel, ranuras (ForgeRanura) y builds simuladas (ForgeBuild) en la ranura Pruebas. Interfaz básica en Slate: menú lateral con Tab (Inventario, Progreso, Habilidades) sin pausa, K con armas, afinidad y descripciones, barra 1–4 con arrastre | Hecho (aprobado por Paola el 20 dic; curva con 1,5 % lineal «suave»: nivel 2 ≈ 7–9 min, 5 ≈ 35 min, 10 ≈ 1,7 h, 99 sin cambios; ranuras 86 × 40) |
 | 8 | Plantel de enemigos (GDD 5.4): los 8 enemigos (rompemuros, lanzador de jabalinas, jabalí acorazado, lobo de la estepa, ciervo y larva de anomalía nuevos), cada tipo en su zona lejos del pueblo donde reaparece (AForgeEnemyCamp + forge::SpawnCamp; larvas en oleadas junto a la grieta), élites con rasgos (5.3), iconos de dificultad (5.2), un enemigo fuera de rango, botín según el equipo que llevan (3.8), animaciones de ataque propias (enemy_anims.py) y criaturas grises con animación procedural | Hecho (compilado y comprobado en el editor; Paola pidió subirlo a main el 21 dic sin probarlo aún; cifras y posiciones provisionales) |
@@ -73,6 +74,24 @@ estilo está aprobado por Paola para main (23 dic). PROVISIONAL (Claude): paleta
 - El herrero solo regala la herramienta de bronce si no te queda ninguna y no puedes pagarla (hito 11, PROVISIONAL).
 - El estado de vetas y árboles no se guarda: al cargar la partida están todos enteros.
 - Los fresnos no se talan (PROVISIONAL): el catálogo solo tiene pino y roble.
+
+## Combate con sensación de anime (hito 6h, en pruebas)
+
+Paola, 24 dic: que el combate se sienta como el de un anime, épico y que haga sentir poder; referencias Demon Slayer, Solo
+Leveling y Jujutsu Kaisen. El golpeador sienta las bases de los demás estilos. Es la sensación del combate: el aspecto sigue
+siendo el pictórico aprobado, y animaciones, nombres y efectos son propios. Muestra: el combo de 4 golpes y el remate.
+
+Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `Tools/Editor/anime_anims.py`):
+
+- **Carga, quietud, latigazo, pose.** El golpe dura lo mismo; cambia el reparto. Se llega a una pose muy marcada en 3–5
+  fotogramas, se aguanta, se cruza al impacto en 2–3 y la pose del impacto se sostiene hasta el golpe siguiente.
+- **Contraste.** Los tres primeros golpes apenas paran el tiempo. Lo grande se guarda para el cuarto, romper la guardia y rematar.
+- **Romper la guardia** es un «ahora»: cámara lenta corta y la cámara se acerca.
+- **Remate propio** con el golpe ligero a un enemigo roto: se planta, un instante de calma y sale. Mismo daño y experiencia que
+  el golpe que tocaba; cambia el tiempo (0,24 s de preparación en vez de 0,10–0,19). Pausa de 0,24 s, fotograma de impacto de
+  0,085 s (dos dibujos), cámara lenta y el enemigo sale despedido (los jefes no).
+- **Siluetas** del cuerpo en el latigazo y al esquivar.
+- `ForgeAnime 0|1` compara con el combate de antes; `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
 
 ## Elecciones provisionales de los efectos y sonidos (hito 6g)
 

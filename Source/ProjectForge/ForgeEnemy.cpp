@@ -770,6 +770,11 @@ void AForgeEnemy::ReceiveParry(double BreakImpact, const FVector& FromDirection)
 
 void AForgeEnemy::ApplyKnock(const FVector& Velocity)
 {
+	if (!Brain.alive())
+	{
+		BodyThrow = FVector(Velocity.X, Velocity.Y, 0.0);  // Cayó con ese golpe: el cuerpo sale despedido
+		return;
+	}
 	// Habilidades que lanzan al aire o empujan (hito 6): el enemigo flota un poco para seguir el combo.
 	if (Velocity.Z > 0.f)
 	{
@@ -955,6 +960,7 @@ void AForgeEnemy::Die()
 	Tags.Remove(LockOnTag);
 	DeadTime = 0.f;
 	DeathLean = 0.f;
+	BodyThrow = FVector::ZeroVector;
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1030,9 +1036,38 @@ bool AForgeEnemy::IsHomeVisibleToPlayer() const
 	return !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Home + FVector(0.f, 0.f, 50.f), ECC_Visibility, Params);
 }
 
+void AForgeEnemy::SlideBody(float DeltaSeconds)
+{
+	if (BodyThrow.SizeSquared() < 400.0 || Ash.IsActive())
+	{
+		BodyThrow = FVector::ZeroVector;
+		return;
+	}
+	const FVector Step = BodyThrow * DeltaSeconds;
+	BodyThrow *= FMath::Exp(-DeltaSeconds / FMath::Max(0.05f, BodyThrowSeconds));
+	const FVector From = GetActorLocation();
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeBody), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, From, From + Step + BodyThrow.GetSafeNormal() * 45.0, ECC_WorldStatic, Params))
+	{
+		BodyThrow = FVector::ZeroVector;  // Una pared lo para
+		return;
+	}
+	// Muerto no tiene colisión: sigue el suelo a mano y no se cae por un borde.
+	const FVector Ahead = From + Step;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Ahead, Ahead - FVector(0.0, 0.0, HalfHeight + 60.0), ECC_WorldStatic, Params))
+	{
+		BodyThrow = FVector::ZeroVector;
+		return;
+	}
+	SetActorLocation(FVector(Ahead.X, Ahead.Y, Hit.ImpactPoint.Z + HalfHeight));
+}
+
 void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 {
 	DeadTime += DeltaSeconds;
+	SlideBody(DeltaSeconds);
 	if (!(bHasMannequin && DeathAnim))
 	{
 		DeathLean = FMath::FInterpTo(DeathLean, 85.f, DeltaSeconds, 5.f);  // Sin animación: cae de espaldas

@@ -22,6 +22,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/Combat.cpp
     ${FORGE_CORE_DIR}/Private/Effects.cpp
     ${FORGE_CORE_DIR}/Private/Feel.cpp
+    ${FORGE_CORE_DIR}/Private/Drama.cpp
     ${FORGE_CORE_DIR}/Private/Defense.cpp
     ${FORGE_CORE_DIR}/Private/Metrics.cpp
     ${FORGE_CORE_DIR}/Private/Enemy.cpp
@@ -96,6 +97,7 @@ add_executable(ForgeCoreTests
     tests/StaminaTests.cpp
     tests/CombatTests.cpp
     tests/FeelTests.cpp
+    tests/DramaTests.cpp
     tests/DefenseTests.cpp
     tests/EnemyTests.cpp
     tests/BossTests.cpp

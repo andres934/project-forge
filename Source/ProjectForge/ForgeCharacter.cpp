@@ -167,6 +167,7 @@ void AForgeCharacter::BeginPlay()
 	{
 		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
 	}
+	SetupDrama();
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
 	ChargePoseAnim = Cast<UAnimSequence>(ChargePoseAnimPath.TryLoad());
 	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
@@ -214,6 +215,7 @@ void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		ExportMetrics();
 	}
+	StopSlowMotion();
 	Super::EndPlay(Reason);
 }
 
@@ -464,6 +466,7 @@ void AForgeCharacter::ShiftReleased()
 void AForgeCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateDrama();
 
 	// Muerte, bolsa y puntos seguros (hito 5). Caído, solo corre el tiempo hasta reaparecer.
 	UpdateDeathAndOuting(DeltaSeconds);

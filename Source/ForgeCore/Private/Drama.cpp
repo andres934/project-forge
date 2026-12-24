@@ -1,0 +1,107 @@
+#include "forge/Drama.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace forge {
+
+namespace {
+double smooth(double u) {
+    u = std::clamp(u, 0.0, 1.0);
+    return u * u * (3 - 2 * u);
+}
+double mix(double a, double b, double u) { return a + (b - a) * u; }
+} // namespace
+
+Beat beatOf(const BeatInput& in, const DramaConfig& cfg) {
+    if (in.finisher) return Beat::Finisher;
+    if (in.brokeGuard) return Beat::Break;
+    return !in.channel && in.hits <= 1 && in.impact >= cfg.accentImpact ? Beat::Accent : Beat::Tap;
+}
+
+Staging stagingFor(Beat beat, const BeatInput& in, const DramaConfig& cfg) {
+    Staging s;
+    switch (beat) {
+    case Beat::Tap:
+        // Varios impactos muy seguidos: parar en cada uno los convertiría en tirones.
+        s.freeze = in.channel || in.hits > 1 ? 0 : cfg.tapFreeze;
+        s.ghosts = 1;
+        break;
+    case Beat::Accent:
+        s.freeze = cfg.accentFreeze;
+        s.ghosts = 3;
+        s.camera = {{0.04, {-22, 1.6}}, {0.16, {-16, 1.2}}, {0.50, {0, 0}}};
+        break;
+    case Beat::Break:
+        s.freeze = cfg.breakFreeze;
+        s.slowScale = cfg.breakSlow;
+        s.slowSeconds = cfg.breakSlowSeconds;
+        s.ghosts = 3;
+        s.camera = {{0.05, {55, -2.5}}, {0.35, {48, -2}}, {0.80, {0, 0}}};  // Se acerca: ha quedado abierto
+        break;
+    case Beat::Finisher:
+        s.freeze = cfg.finisherFreeze;
+        s.slowScale = cfg.finisherSlow;
+        s.slowSeconds = cfg.finisherSlowSeconds;
+        s.impactFrame = cfg.impactFrame;
+        s.throwSpeed = cfg.finisherThrow;
+        s.throwLift = cfg.finisherLift;
+        s.ghosts = 4;
+        s.camera = {{0.05, {-55, 5}}, {0.55, {-70, 4}}, {1.20, {0, 0}}};  // Se abre de golpe para ver cómo sale volando
+        break;
+    }
+    return s;
+}
+
+AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg) {
+    AttackAction a = light;
+    a.windup = cfg.finisherWindup;
+    a.recovery = cfg.finisherRecovery;
+    a.cameraShake = std::max(a.cameraShake, 0.6);
+    return a;
+}
+
+std::vector<CameraKey> windupCamera(bool finisher, double windup) {
+    const CameraPose close = finisher ? CameraPose{95, -3.5} : CameraPose{28, -1};
+    return {{windup * 0.6, close}, {windup + 0.10, close}, {windup + 0.45, {0, 0}}};
+}
+
+double worldSpeed(const Staging& s, double t) {
+    if (s.slowSeconds <= 0 || t < 0 || t >= s.slowSeconds) return 1;
+    if (t <= s.freeze) return s.slowScale;
+    // Al cubo: casi toda la cámara lenta va al principio y luego recupera deprisa.
+    const double u = (t - s.freeze) / std::max(1e-6, s.slowSeconds - s.freeze);
+    return mix(s.slowScale, 1, u * u * u);
+}
+
+void CameraTrack::play(std::vector<CameraKey> keys) {
+    if (keys.empty()) return;
+    keys_ = std::move(keys);
+    from_ = now_;
+    time_ = 0;
+}
+
+const CameraPose& CameraTrack::tick(double dt) {
+    if (keys_.empty()) return now_;
+    time_ += std::max(0.0, dt);
+    CameraKey before{0, from_};
+    for (const CameraKey& next : keys_) {
+        if (time_ < next.t) {
+            const double u = smooth((time_ - before.t) / std::max(1e-6, next.t - before.t));
+            now_ = {mix(before.pose.dolly, next.pose.dolly, u), mix(before.pose.roll, next.pose.roll, u)};
+            return now_;
+        }
+        before = next;
+    }
+    now_ = keys_.back().pose;
+    keys_.clear();
+    return now_;
+}
+
+void CameraTrack::reset() {
+    keys_.clear();
+    now_ = {};
+    time_ = 0;
+}
+
+} // namespace forge

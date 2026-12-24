@@ -1,0 +1,91 @@
+#include "Test.h"
+
+#include "forge/Combat.h"
+#include "forge/Drama.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace forge;
+
+namespace {
+Staging stage(bool finisher, bool broke, double impact, int hits = 1, bool channel = false) {
+    const BeatInput in{finisher, broke, impact, hits, channel};
+    return stagingFor(beatOf(in), in);
+}
+} // namespace
+
+TEST_CASE("Puesta en escena: el combo corre y solo el cuarto golpe se acentúa") {
+    const WeaponMoveset m = gauntletMoveset();
+    for (int i = 0; i < 4; ++i) {
+        BeatInput in;
+        in.impact = m.combo[static_cast<std::size_t>(i)].impact;
+        CHECK(beatOf(in) == (i == 3 ? Beat::Accent : Beat::Tap));
+    }
+    BeatInput charged;
+    charged.impact = m.charged.impact;
+    CHECK(beatOf(charged) == Beat::Accent);
+}
+
+TEST_CASE("Puesta en escena: cada momento pesa más que el anterior y lo exclusivo del remate es solo suyo") {
+    const Staging tap = stage(false, false, 12), accent = stage(false, false, 32), broke = stage(false, true, 12), finisher = stage(true, false, 12);
+    CHECK(tap.freeze < accent.freeze && accent.freeze < broke.freeze && broke.freeze < finisher.freeze);
+    CHECK(tap.camera.empty() && tap.slowSeconds == 0 && accent.slowSeconds == 0);
+    CHECK(finisher.slowScale < broke.slowScale && finisher.slowSeconds > broke.slowSeconds);
+    CHECK(finisher.impactFrame > 0 && finisher.throwSpeed > 0);
+    for (const Staging& s : {tap, accent, broke}) CHECK(s.impactFrame == 0 && s.throwSpeed == 0);
+}
+
+TEST_CASE("Puesta en escena: las ráfagas no se paran en cada puño, pero romper o rematar con una sí se nota") {
+    CHECK(stage(false, false, 40, 5).freeze == 0);
+    CHECK(stage(false, false, 40, 1, true).freeze == 0);
+    CHECK(stage(false, true, 5, 1, true).freeze > 0);
+    CHECK(stage(true, false, 5, 5).impactFrame > 0);
+}
+
+TEST_CASE("Puesta en escena: el remate solo cambia los tiempos del golpe, no lo que vale") {
+    const AttackAction light = gauntletMoveset().combo[1];
+    const AttackAction f = finisherAction(light);
+    CHECK(f.windup > light.windup && f.recovery > light.recovery);
+    CHECK(f.id == light.id && f.damageMultiplier == light.damageMultiplier && f.impact == light.impact && f.reach == light.reach);
+    CHECK(f.technicalCoef == light.technicalCoef && f.powerCoef == light.powerCoef);
+    // La preparación cabe de sobra en el tiempo que el enemigo queda roto.
+    CHECK(f.windup * 1.4 < BreakConfig{}.vulnerableSeconds * 0.25);
+}
+
+TEST_CASE("Puesta en escena: la cámara lenta arranca de golpe, no acelera hacia atrás y siempre acaba") {
+    const Staging s = stage(true, false, 12);
+    CHECK(worldSpeed(s, 0) == s.slowScale);
+    double last = 0;
+    for (double t = 0; t < 2; t += 0.01) {
+        const double v = worldSpeed(s, t);
+        CHECK(v >= last && v > 0 && v <= 1);
+        last = v;
+    }
+    CHECK(worldSpeed(s, s.slowSeconds) == 1);
+    CHECK(worldSpeed(stage(false, false, 12), 0) == 1);
+}
+
+TEST_CASE("Puesta en escena: la cámara sigue suave aunque un golpe pise a otro y acaba donde siempre") {
+    CameraTrack track;
+    track.play(windupCamera(true, 0.336));
+    double last = 0, biggest = 0;
+    auto run = [&](double seconds) {
+        for (double t = 0; t < seconds; t += 1.0 / 60) {
+            const double d = track.tick(1.0 / 60).dolly;
+            biggest = std::max(biggest, std::abs(d - last));
+            last = d;
+        }
+    };
+    run(0.336);
+    CHECK(last > 90);
+    track.play(stage(true, false, 12).camera);
+    CHECK(track.pose().dolly == last);  // Empezar la siguiente no mueve la cámara
+    run(2);
+    CHECK(!track.active() && track.pose().dolly == 0 && track.pose().roll == 0);
+    CHECK(biggest < 80);
+    // Un golpe al aire también devuelve la cámara a su sitio.
+    track.play(windupCamera(false, 0.27));
+    run(2);
+    CHECK(track.pose().dolly == 0 && track.pose().roll == 0);
+}
