@@ -433,17 +433,17 @@ void buildHood(Outfit& o) {
     // Pegada a la cabeza: en guardia, el puño queda a la altura de la sien y una capucha más honda lo cortaba.
     const auto cloth = [=](double u, double v) {
         const P rim = arch(v, 11.4, 154.5);
-        const double t = 0.5 * kPi * std::max(0.0, u - 0.35) / 0.65, keep = std::cos(t), top = smooth((rim.z - 172) / 12), middle = 167;
+        const double back = std::max(0.0, u - 0.35) / 0.65, t = 0.5 * kPi * (1 - std::pow(1 - back, 1.5)), keep = std::cos(t), top = smooth((rim.z - 172) / 12), middle = 167;
         const double y = u < 0.35 ? 12.0 + 1.5 * top - 11.0 * u / 0.35 : 1.0 + 1.5 * top - 13.5 * std::sin(t);
-        return P{rim.x * keep * (0.95 + 0.05 * smooth(u * 3)), y, middle + (rim.z - middle) * (rim.z > middle ? keep : 0.72 + 0.28 * keep)};
+        return P{rim.x * keep * (0.95 + 0.05 * smooth(u * 3)), y, middle + (rim.z - middle) * (rim.z > middle ? keep : 1.08 - 0.08 * keep)};
     };
-    o.on(OutfitBone::Head, kHood).plate(cloth, 20, 48, 0.8, false, [](double u) { return P{0, 8 - 14 * u, 166}; });
+    o.on(OutfitBone::Head, kHood).plate(cloth, 30, 48, 0.8, false, [](double u) { return P{0, 8 - 14 * u, 166}; });
     o.rope(OutfitBone::Head, kHood, [=](double v) { return add(cloth(0, v), {0, 0.1, 0}); }, [](double) { return 0.8; }, 40, 8);
     // Esclavina corta y cuello enrollado: van con el pecho, no con la cabeza.
     const auto axis = [](double u) { return middleOf(157 - 14 * u); };
     o.on(OutfitBone::Chest, kHood).plate([](double u, double v) {
-        const double a = 2 * kPi * v, z = 157.5 - (8 + 6 * std::pow(std::cos(a), 2)) * std::pow(u, 1.25);
-        return onSection(sectionAt({{158, 9.8, 9.0, -9.8}, {155, 11.8, 9.8, -11.6}, {152.5, 17.8, 11.0, -13.6}, {149, 21.0, 13.8, -15.8}, {144, 22.0, 17.2, -17.6}, {136, 22.0, 19.0, -18.0}}, z), a, 1.0 + 0.35 * std::sin(a * 9) * u, 0.88);
+        const double a = 2 * kPi * v, z = 157.5 - (7 + 7 * std::pow(std::abs(std::cos(a)), 3)) * std::pow(u, 1.25);
+        return onSection(sectionAt({{158, 9.8, 9.0, -9.8}, {155, 11.8, 9.8, -11.6}, {152.5, 17.8, 11.0, -13.6}, {149, 21.0, 13.8, -15.8}, {144, 22.0, 17.2, -17.6}, {136, 22.0, 19.0, -18.0}}, z), a, 1.0 + 1.3 * u + 0.35 * std::sin(a * 9) * u, 0.88);
     }, 12, 60, 0.6, true, axis);
     o.rope(OutfitBone::Chest, kHood, [](double u) { const double a = 2 * kPi * u; return onSection({156.5 + 0.8 * std::cos(a), 11.0, 10.0, -11.0}, a, 1.0, 0.9); }, [](double) { return 1.8; }, 36, 9);
 }
@@ -473,16 +473,18 @@ void buildVest(Outfit& o) {
     for (int i = 0; i < 2; ++i) {
         o.on(OutfitBone::Waist, kWrap).plate([=](double u, double v) {
             const double a = 2 * kPi * v;
-            return around(109.5 - 3.6 * i - 4.8 * u + 0.5 * std::sin(a + i * 2), a, 2.7 + 0.45 * std::sin(kPi * u) + 0.15 * i, 0.9);
+            return around(109.5 - 3.6 * i - 4.8 * u + 0.5 * std::sin(a + i * 2), a, 2.3 + 0.45 * std::sin(kPi * u) + 0.15 * i, 0.9);
         }, 3, 40, 0.4, true, axis(109 - 4 * i, 104 - 4 * i));
     }
-    o.on(OutfitBone::Pelvis, kTrousers).plate([](double u, double v) { return around(105.2 - 3.4 * u, 2 * kPi * v, 3.9, 0.9); }, 2, 36, 0.6, true, axis(105, 101));
-    const double front = around(103.5, 0, 4.4, 0.9).y;
+    o.on(OutfitBone::Pelvis, kTrousers).plate([](double u, double v) { return around(105.2 - 3.4 * u, 2 * kPi * v, 5.0, 0.9); }, 2, 36, 0.6, true, axis(105, 101));
+    const double front = around(103.5, 0, 5.5, 0.9).y;
     o.stroke(OutfitBone::Pelvis, kTrim, {{-2.4, front, 101.4}, {-2.4, front, 105.6}, {2.4, front, 105.6}, {2.4, front, 101.4}, {-2.4, front, 101.4}}, {0, 1, 0}, 0.8, 0.5);
     const P pouch = around(98.5, 2.2, 5.6);
     o.ball(OutfitBone::Pelvis, kHide, pouch, {3.4, 2.6, 3.6}, 10, 14);
     o.ball(OutfitBone::Pelvis, kTrim, add(pouch, {1.2, -2.2, 0.6}), {0.7, 0.7, 0.7});
-    // Faldón abierto por delante, cada mitad con su muslo. Por detrás una monta sobre la otra: al correr no se abre.
+    // Detrás del faldón, un paño de cuero fijo a la cadera: al correr las dos mitades se separan y se veía el pantalón.
+    o.on(OutfitBone::Pelvis, kHide).plate([](double u, double v) { return around(104 - 21 * u, kPi + 2.1 * (2 * v - 1), 2.4 + 0.8 * u, 0.9); }, 8, 32, 0.5, false, axis(104, 83));
+    // Faldón abierto por delante, cada mitad con su muslo. Por detrás una monta sobre la otra.
     for (const double side : {1.0, -1.0}) {
         const auto thigh = side > 0 ? OutfitBone::ThighLeft : OutfitBone::ThighRight;
         const auto skirt = [=](double u, double v, double extra) {
@@ -509,8 +511,8 @@ void buildShoulderCaps(Outfit& o) {
             return arm.f.at(x, 1.4 * along + c * ((c > 0 ? out + 2.6 : in) * (0.55 + 0.45 * round) + extra), s * ((s > 0 ? front : back) + 1.9) * (0.30 + 0.70 * round) + s * extra);
         };
         const auto centre = [=](double u) { return arm.f.at(-6 + 12 * u, -2, 0); };
-        o.on(bone, kLinen).plate([=](double u, double v) {
-            const P rim = cap(0.04, v, -0.5), core = arm.f.at(-7.6, 1.0, 0);
+        o.on(bone, kHide).plate([=](double u, double v) {
+            const P rim = cap(0.04, v, -0.5), core = arm.f.at(-9.6, 1.0, 0);
             return add(rim, mul(sub(core, rim), 0.97 * u));
         }, 4, 28, 0.2, false, [=](double) { return arm.f.at(6, 0, 0); });
         o.on(bone, kHide).plate([=](double u, double v) { return cap(u, v, 0); }, 14, 30, 0.6, false, centre);
@@ -546,13 +548,14 @@ void buildBoots(Outfit& o) {
         // Pantalón con algo de vuelo, metido en la bota.
         o.on(thigh, kTrousers).plate([=](double u, double v) {
             const double a = 2 * kPi * v;
-            return leg.at(4 + 41 * u, a, 0.3 + 1.9 * smooth((u - 0.3) / 0.35) * (1 - 0.7 * smooth((u - 0.8) / 0.2)) + 0.25 * std::sin(a * 6 + u * 3) * u);
-        }, 14, 40, 0.4, true, [=](double u) { return leg.f.at(4 + 41 * u, 0, 2); });
+            return leg.at(-3 + 48 * u, a, 0.3 + 1.9 * smooth((u - 0.3) / 0.35) * (1 - 0.7 * smooth((u - 0.8) / 0.2)) + 0.25 * std::sin(a * 6 + u * 3) * u);
+        }, 14, 40, 0.4, true, [=](double u) { return leg.f.at(-3 + 48 * u, 0, 2); });
         o.on(calf, kTrousers).plate([=](double u, double v) {
             const double a = 2 * kPi * v;
-            return shin.at(-5 + 15 * u, a, 2.2 * std::sqrt(std::max(0.0, 1 - std::pow(std::abs(2 * u - 0.9) / 1.12, 2.6))) + 0.3 + 0.25 * std::sin(a * 6));
-        }, 9, 40, 0.4, true, [=](double u) { return shin.f.at(-5 + 15 * u, 0, -1); });
-        o.ball(calf, kHide, {side * 12.4, 8.4, 51.0}, {6.2, 5.6, 7.0}, 10, 18);  // Rodillera cosida
+            return shin.at(1 + 9 * u, a, 1.0 * std::sqrt(std::max(0.0, 1 - std::pow(std::abs(2 * u - 0.9) / 1.12, 2.6))) + 0.3 + 0.25 * std::sin(a * 6));
+        }, 9, 40, 0.4, true, [=](double u) { return shin.f.at(1 + 9 * u, 0, -1); });
+        o.ball(calf, kTrousers, {side * 12.4, 1.8, 50.5}, {7.9, 9.4, 8.6}, 12, 22);  // Con la rodilla doblada se veía hueco
+        o.ball(calf, kHide, {side * 12.4, 8.0, 50.5}, {6.2, 4.8, 6.8}, 10, 18);      // Rodillera cosida
         // Bota hasta media pantorrilla, vendas que asoman por arriba y espinillera pequeña.
         o.on(calf, kWrap).plate([=](double u, double v) { return shin.at(6.5 + 9 * u, 2 * kPi * v, 1.9); }, 3, 28, 0.3, true, [=](double) { return shin.f.at(11, 0, -2); });
         wraps(o, calf, shin, 7.5, 17, 4, 2.1);
@@ -624,6 +627,12 @@ void buildPlate(Outfit& o) {
         o.on(OutfitBone::Waist, kMetal).plate([=](double u, double v) { return around(z0 + (z1 - z0) * u, 2 * kPi * v, 2.9 + 0.3 * i + 0.4 * u, 0.88); }, 3, 44, 0.5, true, axis(z0, z1));
         o.on(OutfitBone::Waist, kTrim).plate([=](double u, double v) { return around(z1 + 0.9 - 1.1 * u, 2 * kPi * v, 3.5 + 0.3 * i, 0.88); }, 1, 44, 0.5, true, axis(z1 + 1, z1));
     }
+    // Detrás del faldón, láminas fijas a la cadera: al correr las dos mitades se separan y se veía la tela.
+    for (int i = 0; i < 4; ++i) {
+        const double z0 = 104.5 - 5.2 * i, z1 = z0 - 6.2;
+        o.on(OutfitBone::Pelvis, kMetal).plate([=](double u, double v) { return around(z0 + (z1 - z0) * u, kPi + 2.1 * (2 * v - 1), 2.3 + 0.2 * i + 0.4 * u, 0.9); }, 3, 32, 0.5, false, axis(z0, z1));
+        o.on(OutfitBone::Pelvis, kTrim).plate([=](double u, double v) { return around(z1 + 0.9 - 1.1 * u, kPi + 2.1 * (2 * v - 1), 2.9 + 0.2 * i, 0.9); }, 1, 32, 0.5, false, axis(z1 + 1, z1));
+    }
     // Faldón de cinco láminas por muslo.
     for (const double side : {1.0, -1.0}) {
         const auto thigh = side > 0 ? OutfitBone::ThighLeft : OutfitBone::ThighRight;
@@ -663,10 +672,12 @@ void buildGreatPauldrons(Outfit& o) {
         lame(o, bone, arm, 9.2, 15, -1.85, 1.85, 3.2, 0.4);
         // Guardacuello: va con el pecho para no girar hacia la cara al levantar el brazo.
         const auto guard = [=](double u, double v) {
-            const double a = -1.25 + 2.5 * v, tall = 6.4 * std::pow(std::cos(a * 1.12), 0.8), up = -5.0 + (tall + 5.0) * u;
-            return add(dome(0.16, 0.5 + a / 4.6, 0.2), {-side * 0.24 * std::max(0.0, up), 0, up});
+            const double a = -1.25 + 2.5 * v, tall = 5.0 * std::pow(std::cos(a * 1.12), 0.8), up = -9.0 + (tall + 9.0) * u, low = std::max(0.0, -up);
+            P p = add(dome(0.16, 0.5 + a / 4.6, -0.5), {-side * (0.24 * std::max(0.0, up) + 0.15 * low), 0, up});
+            p.y = -2.5 + (p.y + 2.5) * (0.93 - 0.03 * low);  // La base entra en la hombrera; si no, asomaba dentada
+            return p;
         };
-        o.on(OutfitBone::Chest, kMetal).plate(guard, 4, 20, 0.7, false, [=](double) { return P{side * 34, -2, 150}; });
+        o.on(OutfitBone::Chest, kMetal).plate(guard, 8, 20, 0.7, false, [=](double) { return P{side * 34, -2, 150}; });
         o.rope(OutfitBone::Chest, kTrim, [=](double u) { return guard(1, u); }, [](double) { return 0.6; }, 22, 7);
     }
 }
