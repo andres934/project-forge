@@ -29,7 +29,7 @@ struct GuardFitConfig {
     double gap = 0.6;        // Aire que queda entre el brazo y el casco
     double sideAngle = 55;   // Hacia dónde se aparta el brazo: 0 = delante, 90 = a su lado
     double maxMove = 24;     // cm que se aparta como mucho
-    double cross = 5.5;      // Grosor de cada antebrazo donde se cruzan los dos
+    double cross = 7;        // Grosor de cada antebrazo donde se cruzan los dos
 };
 
 struct GuardArm {
