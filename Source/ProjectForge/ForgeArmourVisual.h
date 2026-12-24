@@ -19,9 +19,9 @@ struct FForgeArmourVisual
 	void Refresh(USkeletalMeshComponent* Body, const forge::GearBag& Gear, const forge::Loadout& Worn);
 
 private:
-	bool Build(USkeletalMeshComponent* Body, forge::GearSlot Slot, int32 Tier);
+	bool Build(USkeletalMeshComponent* Body, forge::GearSlot Slot, int32 Tier, forge::ArmourStyle Style);
 
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Parts;
 	TArray<int32> PartSlots;                    // Ranura de cada componente de Parts
-	int32 Tiers[forge::kGearSlotCount] = {};    // Tier montado en cada ranura; 0 = nada
+	int32 Looks[forge::kGearSlotCount] = {};    // Tier y peso montados en cada ranura; 0 = nada
 };

@@ -618,7 +618,8 @@ void AForgeCharacter::ForgeDar(const FString& Id, int32 Cantidad)
 	EnsureTestSlot();
 	FString Given;
 	std::string Material;
-	if (Wanted == TEXT("hueso")) Material = "Hueso";
+	if (Wanted == TEXT("cuero")) Material = "Cuero curtido";
+	else if (Wanted == TEXT("hueso")) Material = "Hueso";
 	else if (Wanted == TEXT("resina")) Material = "Resina";
 	else if (Wanted == TEXT("cuarzo")) Material = "Esquirla de cuarzo";
 	else if (Wanted == TEXT("restos")) Material = "Restos de bronce";
@@ -702,7 +703,7 @@ void AForgeCharacter::ForgeArmadura(const FString& Metal)
 	}
 	RefreshEquipment();
 	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f),
-		bAny ? FString::Printf(TEXT("Defensa %.0f, vida %.0f, estamina %.0f"), GetTotalDefence(), GetMaxHealth(), GetMaxStamina()) : FString(TEXT("ForgeArmadura bronce | acero | nada")), CraftColor, 1.4f);
+		bAny ? FString::Printf(TEXT("Defensa %.0f, vida %.0f, estamina %.0f"), GetTotalDefence(), GetMaxHealth(), GetMaxStamina()) : FString(TEXT("ForgeArmadura cuero | bronce | placas | acero | nada")), CraftColor, 1.4f);
 }
 
 void AForgeCharacter::ForgePlano(const FString& Id)

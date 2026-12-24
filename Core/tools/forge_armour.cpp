@@ -1,5 +1,5 @@
 // Dibuja la armadura del jugador sin el motor: de frente, a tres cuartos, de lado y de espaldas, y el busto de cerca.
-// Uso: forge_armour <bronce|acero> <salida.ppm> [maniqui.obj] [cabeza|hombros|torso|brazos|piernas]
+// Uso: forge_armour <bronce|acero|cuero|placas> <salida.ppm> [maniqui.obj] [cabeza|hombros|torso|brazos|piernas]
 // Sin pieza, el conjunto entero. El .obj es el maniquí de Epic (nunca va al repositorio); «-» para no usarlo.
 #include "ModelView.h"
 #include "forge/ArmourModel.h"
@@ -17,10 +17,11 @@ using namespace view;
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::printf("Uso: forge_armour <bronce|acero> <salida.ppm> [maniqui.obj] [cabeza|hombros|torso|brazos|piernas]\n");
+        std::printf("Uso: forge_armour <bronce|acero|cuero|placas> <salida.ppm> [maniqui.obj] [cabeza|hombros|torso|brazos|piernas]\n");
         return 1;
     }
     const int tier = std::strcmp(argv[1], "acero") == 0 ? 2 : 1;
+    const ArmourStyle style = std::strcmp(argv[1], "cuero") == 0 ? ArmourStyle::Light : std::strcmp(argv[1], "placas") == 0 ? ArmourStyle::Heavy : ArmourStyle::Medium;
     std::vector<Triangle> scene;
     if (argc > 3) {
         std::ifstream in(argv[3]);
@@ -50,7 +51,7 @@ int main(int argc, char** argv) {
     for (std::size_t s = 0; s < kGearSlotCount; ++s) {
         const GearSlot slot = static_cast<GearSlot>(s);
         if (argc > 4 && std::strcmp(argv[4], gearSlotKey(slot)) != 0) continue;
-        for (const OutfitPiece& piece : buildArmour(slot)) {
+        for (const OutfitPiece& piece : buildArmour(slot, style)) {
             triangles += piece.triangles.size() / 3;
             for (std::size_t i = 0; i < piece.triangles.size(); i += 3) {
                 Triangle t{};
@@ -60,7 +61,7 @@ int main(int argc, char** argv) {
                     t.n[k] = piece.normals[id];
                     t.wear[k] = piece.wear[id];
                 }
-                t.color = linear(armourLook(tier, piece.paint).rgb);
+                t.color = linear(armourLook(tier, piece.paint, style).rgb);
                 scene.push_back(t);
             }
         }

@@ -289,7 +289,7 @@ public:
 	// Fabricación (hito 10)
 	UFUNCTION(Exec) void ForgeDar(const FString& Id, int32 Cantidad);       // cobre 10 | lingote_acero 5 | hoja_acero...
 	UFUNCTION(Exec) void ForgeEquipar(const FString& Id);                   // hoja_acero | coraza_bronce...
-	UFUNCTION(Exec) void ForgeArmadura(const FString& Metal);               // bronce | acero: da y pone las cinco piezas; nada: se las quita
+	UFUNCTION(Exec) void ForgeArmadura(const FString& Metal);               // cuero | bronce | placas | acero: da y pone las cinco piezas; nada: se las quita
 	UFUNCTION(Exec) void ForgePlano(const FString& Id);                     // hoja_anomalia | empunadura_ancestral
 	UFUNCTION(Exec) void ForgeFabricar(const FString& Id, int32 Cantidad);  // Va a su estación y empieza
 	UFUNCTION(Exec) void ForgePrimerArma(const FString& Arma);              // guanteletes | espada: elegirla en el encargo

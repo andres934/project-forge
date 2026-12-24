@@ -33,8 +33,8 @@ void FForgeArmourVisual::Refresh(USkeletalMeshComponent* Body, const forge::Gear
 		}
 		const forge::GearItem* Item = Gear.find(Worn[Slot]);
 		const forge::GearDef* Def = Item ? forge::findGear(Item->def) : nullptr;
-		const int32 Wanted = Def ? Def->tier : 0;
-		if (Tiers[s] == Wanted)
+		const int32 Wanted = Def ? Def->tier * 10 + static_cast<int32>(Def->style) : 0;
+		if (Looks[s] == Wanted)
 		{
 			continue;
 		}
@@ -50,11 +50,11 @@ void FForgeArmourVisual::Refresh(USkeletalMeshComponent* Body, const forge::Gear
 				PartSlots.RemoveAt(i);
 			}
 		}
-		Tiers[s] = Wanted == 0 || Build(Body, Slot, Wanted) ? Wanted : 0;
+		Looks[s] = Wanted == 0 || Build(Body, Slot, Def->tier, Def->style) ? Wanted : 0;
 	}
 }
 
-bool FForgeArmourVisual::Build(USkeletalMeshComponent* Body, forge::GearSlot Slot, int32 Tier)
+bool FForgeArmourVisual::Build(USkeletalMeshComponent* Body, forge::GearSlot Slot, int32 Tier, forge::ArmourStyle Style)
 {
 	// El metal, el mismo de los guanteletes; correas y acolchado, la tela de la ropa.
 	UMaterialInterface* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Local/Equipo/M_Metal.M_Metal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -65,7 +65,7 @@ bool FForgeArmourVisual::Build(USkeletalMeshComponent* Body, forge::GearSlot Slo
 		return false;
 	}
 	const FReferenceSkeleton& Ref = Body->GetSkeletalMeshAsset()->GetRefSkeleton();
-	const std::vector<forge::OutfitPiece> Model = forge::buildArmour(Slot);
+	const std::vector<forge::OutfitPiece> Model = forge::buildArmour(Slot, Style);
 	UMaterialInstanceDynamic* Paints[2] = {};
 	// Primero se comprueban los huesos, para no dejar una pieza a medias.
 	for (const forge::OutfitPiece& Piece : Model)
@@ -97,7 +97,7 @@ bool FForgeArmourVisual::Build(USkeletalMeshComponent* Body, forge::GearSlot Slo
 			{
 				continue;
 			}
-			const forge::OutfitLook Look = forge::armourLook(Tier, Piece.paint);
+			const forge::OutfitLook Look = forge::armourLook(Tier, Piece.paint, Style);
 			const FLinearColor Tint = ForgeModelTint(Look.name, Look.rgb, {});
 			if (!IsMetal(Piece.paint))
 			{

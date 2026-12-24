@@ -39,7 +39,7 @@ TEST_CASE("Fabricacion: todas las recetas apuntan a algo que existe y se puede c
         if (r.output == CraftOutput::Gear) CHECK(findGear(r.outputId) != nullptr);
         if (r.output == CraftOutput::Tool) CHECK(findTool(r.outputId) != nullptr);
         for (const MaterialStack& m : r.inputs) {
-            bool source = m.id == "Restos de bronce" || m.id == "Nucleo de anomalia";  // Enemigos y jefe
+            bool source = m.id == "Restos de bronce" || m.id == "Nucleo de anomalia" || m.id == "Cuero curtido";  // Enemigos, jefe y comerciante
             for (const ResourceDef& d : resourceCatalog()) source = source || d.material == m.id || d.rareMaterial == m.id;
             for (const RecipeDef& other : recipeCatalog()) source = source || (other.output == CraftOutput::Material && other.outputId == m.id);
             CHECK(source);

@@ -87,6 +87,18 @@ const std::vector<GearDef>& gearCatalog() {
             {"coraza_bronce", "Coraza de bronce", GearSlot::Chest, 1, 1, 12, 4.5, {{T::Health, 20}}},
             {"brazales_bronce", "Brazales de bronce", GearSlot::Arms, 1, 1, 4, 1.2, {{T::BlockStability, 0.04}}},
             {"grebas_bronce", "Grebas de bronce", GearSlot::Legs, 1, 1, 8, 2.5, {{T::Stamina, 10}}},
+            // Ligera: 18 de defensa y 5 de peso, con guanteletes o espada queda en clase ligera. Destaca en estamina.
+            {"capucha_cuero", "Capucha ligera", GearSlot::Head, 1, 1, 3, 0.6, {{T::StaminaRegen, 1}}, ArmourStyle::Light},
+            {"hombreras_cuero", "Hombreras de cuero", GearSlot::Shoulders, 1, 1, 3, 0.8, {{T::Stamina, 6}}, ArmourStyle::Light},
+            {"chaleco_cuero", "Chaleco de cuero", GearSlot::Chest, 1, 1, 6, 1.8, {{T::Stamina, 12}}, ArmourStyle::Light},
+            {"brazales_cuero", "Brazales de cuero", GearSlot::Arms, 1, 1, 2, 0.6, {{T::StaminaRegen, 0.5}}, ArmourStyle::Light},
+            {"botas_cuero", "Botas de cuero", GearSlot::Legs, 1, 1, 4, 1.2, {{T::StaminaRegen, 1.5}}, ArmourStyle::Light},
+            // Pesada: 50 de defensa y 18 de peso, clase pesada ya sin arma. Destaca en vida, aguante y bloqueo.
+            {"yelmo_placas", "Yelmo de placas", GearSlot::Head, 1, 1, 9, 3.0, {{T::Poise, 8}}, ArmourStyle::Heavy},
+            {"hombreras_placas", "Hombreras de placas", GearSlot::Shoulders, 1, 1, 8, 2.8, {{T::Health, 15}}, ArmourStyle::Heavy},
+            {"coraza_placas", "Coraza de placas", GearSlot::Chest, 1, 1, 16, 6.6, {{T::Health, 35}}, ArmourStyle::Heavy},
+            {"brazales_placas", "Brazales de placas", GearSlot::Arms, 1, 1, 6, 1.8, {{T::BlockStability, 0.06}}, ArmourStyle::Heavy},
+            {"grebas_placas", "Grebas de placas", GearSlot::Legs, 1, 1, 11, 3.8, {{T::Poise, 6}}, ArmourStyle::Heavy},
             {"yelmo_acero", "Yelmo de acero", GearSlot::Head, 2, 20, 10, 2.5, {{T::Poise, 8}}},
             {"hombreras_acero", "Hombreras de acero", GearSlot::Shoulders, 2, 20, 8, 2.25, {{T::Impact, 0.08}}},
             {"coraza_acero", "Coraza de acero", GearSlot::Chest, 2, 20, 19, 5.6, {{T::Health, 35}}},

@@ -128,6 +128,36 @@ TEST_CASE("Equipo base: el conjunto de bronce cubre las cinco ranuras y deja la 
     CHECK(std::abs(armed.profile.stability - (bare.profile.stability + 0.04)) < 1e-9);
 }
 
+TEST_CASE("Equipo ligero: cubre las cinco ranuras, deja la clase ligera con cualquier arma y da mas estamina que el de bronce") {
+    GearBag bag;
+    Loadout l;
+    for (const char* d : {"capucha_cuero", "hombreras_cuero", "chaleco_cuero", "brazales_cuero", "botas_cuero"}) {
+        CHECK(findGear(d)->style == ArmourStyle::Light);
+        wear(bag, l, make(d));
+    }
+    for (std::size_t s = 0; s < kGearSlotCount; ++s) CHECK((l.slots[s] != 0) == isArmour(static_cast<GearSlot>(s)));
+    const LoadoutStats light = loadoutStats(bag, l, WeaponFamily::Gauntlets), medium = loadoutStats(bag, fullSet(bag, "bronce"), WeaponFamily::Gauntlets);
+    CHECK(std::abs(light.defence - 18) < 1e-9);
+    CHECK(std::abs(light.armourWeight - 5) < 1e-9);
+    CHECK(light.defence < medium.defence);
+    CHECK(light[PropertyType::Stamina] > medium[PropertyType::Stamina] && light[PropertyType::StaminaRegen] > medium[PropertyType::StaminaRegen]);
+    wear(bag, l, make("guanteletes_acero"));
+    wear(bag, l, make("hoja_bronce"));
+    wear(bag, l, make("empunadura_pino_una_mano"));
+    for (WeaponFamily f : {WeaponFamily::Gauntlets, WeaponFamily::Sword}) CHECK(weightClass(light.armourWeight + buildWeapon(bag, l, f).weight) == WeightClass::Light);
+}
+
+TEST_CASE("Equipo pesado: el conjunto pesa como clase pesada y supera al de bronce en defensa, vida, aguante y bloqueo") {
+    GearBag bag;
+    const LoadoutStats heavy = loadoutStats(bag, fullSet(bag, "placas"), WeaponFamily::Gauntlets), medium = loadoutStats(bag, fullSet(bag, "bronce"), WeaponFamily::Gauntlets);
+    CHECK(std::abs(heavy.defence - 50) < 1e-9);
+    CHECK(std::abs(heavy.armourWeight - 18) < 1e-9);
+    CHECK(weightClass(heavy.armourWeight) == WeightClass::Heavy);
+    for (PropertyType t : {PropertyType::Health, PropertyType::Poise, PropertyType::BlockStability}) CHECK(heavy[t] > medium[t]);
+    CHECK(heavy[PropertyType::Stamina] < medium[PropertyType::Stamina]);
+    for (const GearDef& d : gearCatalog()) CHECK((d.style == ArmourStyle::Heavy) == d.id.ends_with("_placas"));
+}
+
 TEST_CASE("Equipo base: suma a la estadistica y no toca la disciplina") {
     Progression p(defaultProgressionConfig());
     p.setLevel(Skill::Vitality, 10);

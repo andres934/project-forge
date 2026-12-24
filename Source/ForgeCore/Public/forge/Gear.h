@@ -58,6 +58,9 @@ struct GearProperty {
 
 // ---- Objetos ----
 
+// Peso de la armadura (Paola, 24 dic): decide el aspecto. La clase de peso sigue saliendo del peso sumado (1.5.4).
+enum class ArmourStyle { Medium, Light, Heavy };
+
 struct GearDef {
     std::string id;    // Las hojas y empuñaduras usan el mismo id que su pieza de forge/Weapons.h
     std::string name;
@@ -67,6 +70,7 @@ struct GearDef {
     double defence = 0;  // Solo armadura
     double weight = 1;
     std::vector<GearProperty> base;  // Lo que da siempre, aparte de las propiedades sorteadas
+    ArmourStyle style = ArmourStyle::Medium;  // Solo armadura
 };
 FORGECORE_API const std::vector<GearDef>& gearCatalog();
 FORGECORE_API const GearDef* findGear(const std::string& id);

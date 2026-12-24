@@ -21,7 +21,7 @@ const std::vector<RecipeDef>& recipeCatalog() {
     // con los niveles del catálogo la espada pedía unos 100 lingotes.
     static const std::vector<RecipeDef> catalog = [] {
         std::vector<RecipeDef> c;
-        const std::string bronze = "Lingote de bronce", steel = "Lingote de acero", pine = "Tablon de pino", oak = "Tablon de roble";
+        const std::string bronze = "Lingote de bronce", steel = "Lingote de acero", leather = "Cuero curtido", pine = "Tablon de pino", oak = "Tablon de roble";
         auto material = [&](const char* id, const char* name, CraftStation st, Skill sk, int tier, int level, MaterialList in, const std::string& out, int count,
                             bool plan = false) {
             c.push_back({id, name, st, sk, CraftKind::Processing, tier, level, std::move(in), CraftOutput::Material, out, count, plan});
@@ -53,6 +53,17 @@ const std::vector<RecipeDef>& recipeCatalog() {
         gear("grebas_bronce", 10, {{bronze, 4}});
         gear("hombreras_bronce", 12, {{bronze, 3}});
         gear("coraza_bronce", 14, {{bronze, 6}});
+        // Armadura ligera: cuero del comerciante y un poco de bronce, en el yunque, hasta que llegue la artesanía (MVP1.1).
+        gear("brazales_cuero", 2, {{leather, 2}, {bronze, 1}});
+        gear("capucha_cuero", 3, {{leather, 2}});
+        gear("botas_cuero", 4, {{leather, 3}, {bronze, 1}});
+        gear("hombreras_cuero", 5, {{leather, 2}, {bronze, 1}});
+        gear("chaleco_cuero", 6, {{leather, 5}, {bronze, 1}});
+        gear("brazales_placas", 10, {{bronze, 3}});
+        gear("yelmo_placas", 12, {{bronze, 5}});
+        gear("grebas_placas", 14, {{bronze, 6}});
+        gear("hombreras_placas", 16, {{bronze, 5}});
+        gear("coraza_placas", 18, {{bronze, 9}});
         tool("pico_acero", 2, 20, {{steel, 2}, {oak, 1}});
         tool("hacha_acero", 2, 20, {{steel, 2}, {oak, 1}});
         gear("guanteletes_acero", 22, {{steel, 3}});

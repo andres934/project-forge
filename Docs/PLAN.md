@@ -150,7 +150,15 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - Recetas: brazales 2 lingotes (Herrería 5), yelmo 3 (8), grebas 4 (10), hombreras 3 (12), coraza 6 (14): 18 en total.
 - El acero tiene las mismas cinco piezas (56 de defensa, 15 de peso) y comparte forma con el bronce.
 - Aspecto en `forge/ArmourModel.h`, vista previa con `forge_armour`, colgado por `FForgeArmourVisual`. Usa M_Metal y M_Ropa.
-- Pruebas: `ForgeArmadura bronce | acero | nada` (pasa a la ranura «Pruebas»).
+- Tres pesos (Paola, 24 dic): lo de arriba es la mediana. Eligió la ligera «1. Más cuero» (mezcla de luchador y explorador, para
+  que la ropa no apunte a un estilo) y la pesada «D. Baluarte» (placas completas). La esquiva sale del peso sumado, así que las
+  piezas se mezclan. `ArmourStyle` solo decide el aspecto.
+- PROVISIONAL (Claude), ligera: 18 de defensa, 5 de peso, 18 de estamina y 3 de recuperación. Pide cuero curtido (lo vende el
+  comerciante a 14, 15 por reposición) y algo de bronce, Herrería 2 a 6 en el yunque, hasta que llegue la artesanía (MVP1.1).
+- PROVISIONAL (Claude), pesada: 50 de defensa, 18 de peso, 50 de vida, 14 de aguante y 6 % de bloqueo. 28 lingotes, Herrería 10 a 18.
+- Solo hay ligera y pesada de bronce. Por decidir: la mediana de acero pesa 15 y con guanteletes ya es clase pesada (propuesta: 12).
+  El botín «Armadura pesada de bronce» sigue dando piezas medianas.
+- Pruebas: `ForgeArmadura cuero | bronce | placas | acero | nada` (pasa a la ranura «Pruebas»).
 
 ## Aspecto de los enemigos (23 dic, en curso)
 
