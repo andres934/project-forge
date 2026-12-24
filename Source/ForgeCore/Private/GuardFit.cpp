@@ -37,12 +37,16 @@ void cover(HeadShape& head, double x, double y, double z) {
     cell = std::max(cell, std::hypot(x - HeadShape::kAxis, y));
 }
 
+bool hasThumb(const GuardArm& arm) { return arm.thumb.z > 0; }
+
 // El brazo con el codo y la muñeca en otro sitio. La mano sigue al antebrazo con los dos giros que hace el motor: el del brazo
 // y el del codo.
 GuardArm placed(const GuardArm& arm, const RigPoint& elbow, const RigPoint& wrist) {
     const RigPoint upper = sub(arm.elbow, arm.shoulder), upperNow = sub(elbow, arm.shoulder);
-    const RigPoint fore = turned(sub(arm.wrist, arm.elbow), upper, upperNow), hand = turned(sub(arm.knuckles, arm.wrist), upper, upperNow);
-    return {arm.shoulder, elbow, wrist, add(wrist, turned(hand, fore, sub(wrist, elbow)))};
+    const RigPoint fore = turned(sub(arm.wrist, arm.elbow), upper, upperNow), foreNow = sub(wrist, elbow);
+    // La mano entera gira con el antebrazo.
+    const auto held = [&](const RigPoint& p) { return add(wrist, turned(turned(sub(p, arm.wrist), upper, upperNow), fore, foreNow)); };
+    return {arm.shoulder, elbow, wrist, held(arm.knuckles), hasThumb(arm) ? held(arm.thumb) : RigPoint{}};
 }
 
 GuardArm moved(const GuardArm& arm, const RigPoint& dir, double cm) {
@@ -161,6 +165,7 @@ double guardClearance(const HeadShape& head, const GuardArm& arm, const GuardFit
     };
     for (int i = 3; i <= 8; ++i) ball(add(arm.elbow, sub(arm.wrist, arm.elbow), i / 8.0), cfg.forearm);
     for (const double t : {0.5, 1.0}) ball(add(arm.wrist, sub(arm.knuckles, arm.wrist), t), cfg.fist);
+    if (hasThumb(arm)) ball(arm.thumb, cfg.thumb);
     return least;
 }
 

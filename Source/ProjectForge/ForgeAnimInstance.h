@@ -81,6 +81,7 @@ public:
 	// se aparta el brazo (0 delante, 90 a su lado) y cm como mucho.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") bool bFitGuard = true;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardFist = 5.5f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardThumb = 2.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardForearm = 7.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardGap = 0.6f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardSideAngle = 55.f;
@@ -88,7 +89,7 @@ public:
 	// La X de Cuerpo endurecido, en espejo: grosor (radio, cm) de cada antebrazo donde se cruzan, cuánto cuenta lo que pasen de ahí
 	// los brazales que se lleven (0–1), grados que suben los antebrazos y dónde van los codos (cm a su lado y altura).
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCross = 5.5f;
-	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardBracerShare = 0.65f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardBracerShare = 0.9f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossAngle = 43.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossElbowSide = 16.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossElbowHeight = 151.f;

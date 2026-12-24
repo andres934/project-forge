@@ -29,12 +29,13 @@ FORGECORE_API double armThickness(ArmourStyle style);
 struct GuardFitConfig {
     double fist = 5.5;       // Grosor (radio) del puño y del antebrazo con guantelete y brazal
     double forearm = 7;
+    double thumb = 2;        // Grosor del pulgar en su última articulación: cruzado el brazo, es lo que más se acerca a la cara
     double gap = 0.6;        // Aire que queda entre el brazo y el casco
     double sideAngle = 55;   // Hacia dónde se aparta el brazo: 0 = delante, 90 = a su lado
     double maxMove = 24;     // cm que se aparta como mucho
     double cross = 5.5;      // Grosor de cada antebrazo donde se cruzan los dos, con el guantelete y sin brazal grueso
     double bracer = 0;       // El de los brazales que se llevan (armThickness), si es mayor
-    double bracerShare = 0.65; // Cuánto de lo que pasan de cross separa los brazos: se cruzan donde el brazal empieza y solo lo roza el borde
+    double bracerShare = 0.9; // Cuánto de lo que pasan de cross separa los brazos: se cruzan donde el brazal empieza y solo lo roza el borde
     // La X de Cuerpo endurecido, en espejo (Paola, 24 dic): grados que suben los antebrazos y dónde van los codos
     // (cm a su lado y altura).
     double crossAngle = 43;
@@ -44,6 +45,7 @@ struct GuardFitConfig {
 
 struct GuardArm {
     RigPoint shoulder, elbow, wrist, knuckles;
+    RigPoint thumb{};  // Última articulación del pulgar. Sin poner, no cuenta
 };
 // Lo que falta (negativo) o sobra para que el brazo no toque la cabeza.
 FORGECORE_API double guardClearance(const HeadShape& head, const GuardArm& arm, const GuardFitConfig& cfg = {});

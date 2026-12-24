@@ -253,6 +253,7 @@ DEFAULTS = {
     "palm_l": V(0, 1, 0), "palm_r": V(0, -1, 0),                # Hacia dónde mira la palma
     "knuckle_l": None, "knuckle_r": None,                        # Hacia dónde apuntan los nudillos (None: recto con el antebrazo)
     "fist_l": 1.0, "fist_r": 1.0,                                # Cierre de la mano: 0 abierta, 1 puño
+    "thumb_l": 0.0, "thumb_r": 0.0,                              # Pulgar del puño: 0 suelto, 1 recogido encima de los dedos
     # Estirar el brazo hacia el punto pedido: 0 = la mano va donde se pide, 1 = la mano se aleja del hombro en esa
     # dirección hasta dejar el codo recto (golpes rectos); valores intermedios lo estiran a medias (gancho).
     "extend_l": 0.0, "extend_r": 0.0,
@@ -270,6 +271,9 @@ SPINE = (("spine_01", 0.15), ("spine_02", 0.2), ("spine_03", 0.2), ("spine_04", 
 NECK = (("neck_01", 0.3), ("neck_02", 0.3), ("head", 0.4))
 FIST_CURL = {"01": 85.0, "02": 100.0, "03": 70.0}
 THUMB_CURL = {"01": 25.0, "02": 35.0, "03": 45.0}
+# Recogido: la base gira hacia la palma y el pulgar cruza por encima de los dedos doblados, sin meterse en ellos.
+THUMB_TUCK = {"01": 5.0, "02": 55.0, "03": 42.0}
+THUMB_TUCK_TURN = 45.0
 
 
 def _scale_rot(r, s):
@@ -317,7 +321,11 @@ def solve(rig, prm):
             for j in ("01", "02", "03"):
                 local_delta[f"{f}_{j}_{side}"] = qaxis(rig.finger_axis[side], FIST_CURL[j] * curl)
         for j in ("01", "02", "03"):
-            local_delta[f"thumb_{j}_{side}"] = qaxis(rig.finger_axis["thumb_" + side], THUMB_CURL[j] * curl)
+            tuck = p["thumb_" + side]
+            bend = qaxis(rig.finger_axis["thumb_" + side], (THUMB_CURL[j] + (THUMB_TUCK[j] - THUMB_CURL[j]) * tuck) * curl)
+            if j == "01" and tuck > 0.0:
+                bend = qmul(qaxis(rig.knuckles[side], -sign * THUMB_TUCK_TURN * tuck * curl), bend)
+            local_delta[f"thumb_{j}_{side}"] = bend
 
     order = s.names
 

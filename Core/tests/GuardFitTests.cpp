@@ -93,6 +93,23 @@ TEST_CASE("Guardia: la X queda en espejo con cualquier armadura") {
     }
 }
 
+TEST_CASE("Guardia: el pulgar del brazo de atrás tampoco toca el casco") {
+    for (const HeadShape& head : kHeads) {
+        const GuardFitConfig cfg;
+        GuardPair arms{kCrossLeft, kCrossRight};
+        const GuardPair without = fitGuards(head, arms, cfg);
+        // Con la palma hacia la cara, el pulgar sale del puño hacia el casco.
+        for (GuardArm* arm : {&arms.left, &arms.right}) arm->thumb = {arm->knuckles.x - 9, arm->knuckles.y, arm->knuckles.z};
+        const GuardPair fit = fitGuards(head, arms, cfg);
+        CHECK(guardClearance(head, fit.left, cfg) > cfg.gap - 0.1 && guardClearance(head, fit.right, cfg) > cfg.gap - 0.1);
+        CHECK(fit.right.wrist.x > without.right.wrist.x + 0.5);
+        // Va con la mano: ni se estira ni se queda atrás.
+        CHECK(std::abs(gap(fit.right.thumb, fit.right.wrist) - gap(arms.right.thumb, arms.right.wrist)) < 0.05);
+        CHECK(std::abs(gap(fit.right.thumb, fit.right.knuckles) - 9) < 0.05);
+        CHECK(armGap(fit.left, fit.right) > 2 * cfg.cross - 0.1);
+    }
+}
+
 TEST_CASE("Guardia: se aparta lo justo, más cuanto más ocupa el casco, y sin saltos") {
     const auto shift = [](const HeadShape& head) { return gap(fitGuard(head, kRight, false).wrist, kRight.wrist); };
     CHECK(shift(kHeads[0]) > 3);

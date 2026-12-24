@@ -79,6 +79,7 @@ forge::GuardFitConfig UForgeAnimInstance::GetGuardConfig() const
 {
 	forge::GuardFitConfig Config;
 	Config.fist = GuardFist;
+	Config.thumb = GuardThumb;
 	Config.forearm = GuardForearm;
 	Config.gap = GuardGap;
 	Config.sideAngle = GuardSideAngle;
@@ -612,15 +613,16 @@ void FForgeAnimInstanceProxy::FitGuard(FCompactPose& Pose) const
 		Arm.Shoulder = Rig.Find(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r"));
 		Arm.Elbow = Rig.Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
 		Arm.Hand = Rig.Find(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
-		const FCompactPoseBoneIndex Knuckles = Rig.Find(bLeft ? TEXT("middle_01_l") : TEXT("middle_01_r"));
-		if (!FPoseRig::Has(Arm.Shoulder) || !FPoseRig::Has(Arm.Elbow) || !FPoseRig::Has(Arm.Hand) || !FPoseRig::Has(Knuckles))
+		const FCompactPoseBoneIndex Knuckles = Rig.Find(bLeft ? TEXT("middle_01_l") : TEXT("middle_01_r")), Thumb = Rig.Find(bLeft ? TEXT("thumb_03_l") : TEXT("thumb_03_r"));
+		if (!FPoseRig::Has(Arm.Shoulder) || !FPoseRig::Has(Arm.Elbow) || !FPoseRig::Has(Arm.Hand) || !FPoseRig::Has(Knuckles) || !FPoseRig::Has(Thumb))
 		{
 			return;  // De lejos, con menos huesos
 		}
 		Arm.ShoulderAt = ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation();
 		Arm.ElbowAt = ComponentSpaceOf(Pose, Arm.Elbow).GetLocation();
 		Arm.HandAt = ComponentSpaceOf(Pose, Arm.Hand).GetLocation();
-		(bLeft ? Pair.left : Pair.right) = {ToHead(Arm.ShoulderAt), ToHead(Arm.ElbowAt), ToHead(Arm.HandAt), ToHead(ComponentSpaceOf(Pose, Knuckles).GetLocation())};
+		(bLeft ? Pair.left : Pair.right) = {ToHead(Arm.ShoulderAt), ToHead(Arm.ElbowAt), ToHead(Arm.HandAt),
+			ToHead(ComponentSpaceOf(Pose, Knuckles).GetLocation()), ToHead(ComponentSpaceOf(Pose, Thumb).GetLocation())};
 	}
 	const forge::GuardPair Fit = forge::fitGuards(*Head, Pair, Guard);
 	const double Weight = FMath::SmoothStep(0.f, 1.f, GuardWeight);
