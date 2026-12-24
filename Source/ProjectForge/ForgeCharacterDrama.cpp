@@ -78,6 +78,7 @@ void AForgeCharacter::StartComboHit()
 			StartAttack(Finisher, Final);
 			bFinisherStrike = true;
 			Chase = EChase::Cross;
+			SetDashBraking(true);  // Si no, el frenado de andar deja corto el cruce y el puño no llega al que recula
 			DramaCamera.play(forge::windupCamera(true, CurrentAttack.windup));
 			AuraPulse = 0.8f;
 			AuraTint = GhostGold;
