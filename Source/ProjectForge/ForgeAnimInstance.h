@@ -7,6 +7,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "forge/GroundFeet.h"
+#include "forge/GuardFit.h"
 #include "forge/LowReach.h"
 #include "ForgeAnimInstance.generated.h"
 
@@ -47,11 +48,16 @@ private:
 	TArray<TPair<FName, FQuat>> Grip;  // Dedos cerrados: hueso y giro local
 	forge::LowReach Low;               // Golpe a un enemigo bajo
 	float LowWeight = 0.f;
+	TSharedPtr<const forge::HeadShape> Head;  // Lo que ocupa la cabeza con lo que lleve puesto
+	forge::GuardFitConfig Guard;
+	float GuardWeight = 0.f;
 
 	void Evaluate_Base(FPoseContext& Output, FAnimNode_Base* InRootNode);
 	// Apoya los pies en el suelo medido. Devuelve cuánto queda el pie más alto sobre el suelo de la animación.
 	double PlantFeet(FCompactPose& Pose);
 	void BendDown(FCompactPose& Pose, double HighFoot) const;
+	// Bloqueando, aparta los brazos de la cabeza o del casco.
+	void FitGuard(FCompactPose& Pose) const;
 };
 
 UCLASS(Transient, Blueprintable, Config = Game)
@@ -70,6 +76,23 @@ public:
 	// Segundos para agacharse al golpear a un enemigo bajo y para volver a incorporarse.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendIn = 0.09f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Golpe bajo") float LowBlendOut = 0.2f;
+
+	// La guardia se ajusta al casco (forge/GuardFit.h): grosor del puño y del antebrazo con guantelete, aire que queda, hacia dónde
+	// se aparta el brazo (0 delante, 90 a su lado) y cm como mucho.
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") bool bFitGuard = true;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardFist = 5.5f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardThumb = 2.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardForearm = 7.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardGap = 0.6f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardSideAngle = 55.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardMaxMove = 24.f;
+	// La X de Cuerpo endurecido, en espejo: grosor (radio, cm) de cada antebrazo donde se cruzan, cuánto cuenta lo que pasen de ahí
+	// los brazales que se lleven (0–1), grados que suben los antebrazos y dónde van los codos (cm a su lado y altura).
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCross = 5.5f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardBracerShare = 0.9f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossAngle = 43.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossElbowSide = 16.f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCrossElbowHeight = 151.f;
 
 	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador y en los enemigos al ajuste de pies del maniquí en todo lo que hace pisando.
 	// Hasta dónde se busca el suelo (cm por encima y por debajo de los pies), lo rápido que se adapta al cambiar (1/s) y lo
@@ -115,6 +138,9 @@ public:
 	forge::GroundFeetConfig GetFeetConfig() const;
 	const forge::LowReach& GetLow() const { return Low; }
 	float GetLowWeight() const { return LowWeight; }
+	const TSharedPtr<const forge::HeadShape>& GetHead() const { return Head; }
+	forge::GuardFitConfig GetGuardConfig() const;
+	float GetGuardWeight() const { return GuardWeight; }
 
 protected:
 	virtual void NativeInitializeAnimation() override;
@@ -140,4 +166,7 @@ private:
 	float LegWeight = 0.f;
 	forge::LowReach Low;
 	float LowWeight = 0.f;
+	TSharedPtr<const forge::HeadShape> Head;
+	double Bracer = 0.0;  // Grosor de los brazales puestos
+	float GuardWeight = 0.f;
 };

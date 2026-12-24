@@ -399,12 +399,14 @@ def bloqueo():
 
 
 def bloqueo_endurecido():
-    """Cuerpo endurecido: antebrazos cruzados en X delante de la cara, pies más abiertos y pecho fuera."""
-    pose = g(pelvis_pos=V(0, 0, -16), pelvis_rot=(10, 2, 0), spine_rot=(0, -4, 0), head_rot=(-6, 8, 0),
+    """Cuerpo endurecido: antebrazos cruzados en X delante de la cara, pies más abiertos y pecho fuera. Hombros y cabeza de frente,
+    para que la X salga en espejo; la distancia entre los brazos la ajusta el juego (forge/GuardFit.h). Pulgares
+    recogidos: el del brazo de atrás queda entre el puño y la cara."""
+    pose = g(pelvis_pos=V(0, 0, -16), pelvis_rot=(10, 2, 0), spine_rot=(-10, -4, 0), head_rot=(0, 8, 0),
              hand_l=V(28, 12, 162), hand_r=V(28, -12, 160), hand_l_frame=1.0, hand_r_frame=1.0,
              elbow_l=V(0.4, -1, -0.6), elbow_r=V(0.4, 1, -0.6), palm_l=V(-1, 0, 0), palm_r=V(-1, 0, 0),
-             clav_l=(10, 4), clav_r=(10, 4), foot_l=V(22, -18, 8.2), foot_r=V(-22, 20, 8.2))
-    tense = dict(pose, spine_rot=(0, -5, 0), clav_l=(11, 5), clav_r=(11, 5))
+             clav_l=(10, 4), clav_r=(10, 4), thumb_l=1.0, thumb_r=1.0, foot_l=V(22, -18, 8.2), foot_r=V(-22, 20, 8.2))
+    tense = dict(pose, spine_rot=(-10, -5, 0), clav_l=(11, 5), clav_r=(11, 5))
     return {"name": "FA_BloqueoEndurecido", "length": 1.0, "contact": 0.0,
             "keys": [(0.0, pose), (0.5, tense), (1.0, pose)]}
 

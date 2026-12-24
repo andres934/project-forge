@@ -34,7 +34,7 @@ struct TradeConfig {
         {"Carbon", 4}, {"Mineral de hierro", 8}, {"Lingote de acero", 28},
         {"Tronco de pino", 3}, {"Tablon de pino", 2}, {"Tronco de roble", 6}, {"Tablon de roble", 4},
         {"Hueso", 4}, {"Resina", 8}, {"Esquirla de cuarzo", 16}, {"Colmillo de jabali", 5}, {"Colmillo de lobo", 6},
-        {"Cota de cuero", 40}, {"Esquirla de anomalia", 10}, {"Nucleo de anomalia", 80},
+        {"Cota de cuero", 40}, {"Cuero curtido", 5}, {"Esquirla de anomalia", 10}, {"Nucleo de anomalia", 80},
     };
     double unknownValue = 2;         // Botín sin valor propio todavía
     double planValue = 100;          // Planos que no vende
@@ -50,6 +50,7 @@ struct TradeConfig {
         {WareKind::Supply, kDriedMeat, 10, 10},
         {WareKind::Material, "Carbon", 12, 10},
         {WareKind::Material, "Lingote de bronce", 30, 10},
+        {WareKind::Material, "Cuero curtido", 14, 15},
         {WareKind::Supply, "Plano: Corte fino de pino", 60, 1},
         {WareKind::Supply, "Plano: Carbon vegetal", 60, 1},
         {WareKind::Supply, "Plano: Aleacion cuidada de bronce", 120, 1},

@@ -138,6 +138,31 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Guantelete «Articulado» (10b):** solo se ve con los guanteletes en uso; los de inicio y los fabricados de bronce se ven igual.
   El metal lo crea `Tools/Editor/create_gear_assets.py` (cada PC). El «Conductor» queda para niveles más altos (Paola, 22 dic).
 
+## Equipo base de bronce (aprobado por Paola el 24 dic, con los tres pesos y la guardia ajustada al casco)
+
+- Cinco piezas de armadura (Paola, 23 dic): cabeza, hombros, torso, brazos y piernas. El arma va aparte. Las disciplinas no
+  cambian: el equipo suma a las mismas estadísticas que ellas, y el menú enseña qué viene de cada lado.
+- PROVISIONAL (Claude): brazos cubre del codo hacia arriba y el principio del antebrazo; manos y muñecas son del guantelete.
+  Las grebas incluyen el calzado, así que no hay ranura de pies.
+- PROVISIONAL (Claude), cifras en `forge/Gear.h`: yelmo 6 de defensa y 5 de aguante; hombreras 5 y 5 % de impacto; coraza 12 y
+  20 de vida; brazales 4 y 4 % de bloqueo; grebas 8 y 10 de estamina. El conjunto conserva los 35 de defensa y 12 de peso
+  que tenía con tres piezas. La calidad mueve estas cifras un ±8 % y el tope por propiedad no las cuenta.
+- Recetas: brazales 2 lingotes (Herrería 5), yelmo 3 (8), grebas 4 (10), hombreras 3 (12), coraza 6 (14): 18 en total.
+- El acero tiene las mismas cinco piezas (56 de defensa, 15 de peso) y comparte forma con el bronce.
+- Aspecto en `forge/ArmourModel.h`, vista previa con `forge_armour`, colgado por `FForgeArmourVisual`. Usa M_Metal y M_Ropa.
+- Tres pesos (Paola, 24 dic): lo de arriba es la mediana. Eligió la ligera «1. Más cuero» (mezcla de luchador y explorador, para
+  que la ropa no apunte a un estilo) y la pesada «D. Baluarte» (placas completas). La esquiva sale del peso sumado, así que las
+  piezas se mezclan. `ArmourStyle` solo decide el aspecto.
+- PROVISIONAL (Claude), ligera: 18 de defensa, 5 de peso, 18 de estamina y 3 de recuperación. Pide cuero curtido (lo vende el
+  comerciante a 14, 15 por reposición) y algo de bronce, Herrería 2 a 6 en el yunque, hasta que llegue la artesanía (MVP1.1).
+- PROVISIONAL (Claude), pesada: 50 de defensa, 18 de peso, 50 de vida, 14 de aguante y 6 % de bloqueo. 28 lingotes, Herrería 10 a 18.
+- Solo hay ligera y pesada de bronce. Por decidir: la mediana de acero pesa 15 y con guanteletes ya es clase pesada (propuesta: 12).
+  El botín «Armadura pesada de bronce» sigue dando piezas medianas.
+- Guardia (Paola, 24 dic): al bloquear, los brazos se apartan de lo que ocupe el casco; sin casco, de la cabeza. El volumen se
+  mide de la malla de cada pieza (`forge/GuardFit.h`), así que un casco nuevo no necesita nada más. No es colisión física.
+  La X de Cuerpo endurecido va en espejo (Paola, 24 dic): codos a la misma altura y un brazo por delante del otro sin tocarse, con los pulgares recogidos para que no lleguen al casco.
+- Pruebas: `ForgeArmadura cuero | bronce | placas | acero | nada` (pasa a la ranura «Pruebas»).
+
 ## Aspecto de los enemigos (23 dic, en curso)
 
 - Estilo «Expoliadores» elegido por Paola (GDD 5.4). La banda entera en código: raso, lanzador, duelista, rompemuros y Caudillo
@@ -248,6 +273,10 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - Animaciones de espada propias: hoy el combo usa las de puños y solo 2 de sus 4 golpes conectan (el tajo horizontal
   y la estocada mueven la mano izquierda, y la espada va en la derecha).
 - Bestia de la anomalía: malla, sonidos, música y partículas definitivos (hoy, formas básicas con animación por código).
+- Armaduras de bronce: muslos que atraviesan el faldón trasero al correr, rendijas finas en hombros y codos, pellizco en la nuca
+  de la capucha y tela visible en axilas y corvas de las placas.
+- Guardia en X: con placas, el puño de delante queda unos 5 cm más bajo que el otro; al entrar y salir, los antebrazos se
+  atraviesan unas 3 centésimas de segundo.
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
 - Patada giratoria (4.º golpe del combo de guanteletes): el maniquí de Epic no trae ninguna patada y ahora usa MM_Attack_03. Buscar una animación en Fab o hacerla a medida.
 - Animaciones de esquiva por clase de peso (dash, rodada, salto corto) y de escalada; ahora usan la locomoción.

@@ -27,6 +27,7 @@
 #include "forge/Trade.h"
 #include "forge/Weapons.h"
 
+#include "ForgeArmourVisual.h"
 #include "ForgeGauntletVisual.h"
 #include "ForgeCharacter.generated.h"
 
@@ -108,6 +109,10 @@ public:
 	// Pose de carga (puñetazo cargado): animación y tiempo en ella (= fracción de carga) mientras se mantiene el botón.
 	// Devuelve false si ahora no toca mostrarla. La aplica UForgeAnimInstance encima de la locomoción.
 	bool GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const;
+	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
+	bool IsGuardPose() const { return MoveState == EForgeMoveState::Blocking && ActiveFamily == forge::WeaponFamily::Gauntlets && DrinkLeft <= 0.f; }
+	const TSharedPtr<const forge::HeadShape>& GetHeadShape() const { return ArmourVisual.GetHead(); }
+	double GetBracerThickness() const { return ArmourVisual.GetBracer(); }
 	bool IsPanelVisible() const { return bPanelVisible; }
 	AActor* GetLastHitTarget() const { return LastHitTarget.Get(); }
 	const forge::MetricsLog& GetMetrics() const { return Metrics; }
@@ -167,6 +172,9 @@ public:
 	double GetTotalDefence() const;
 	double GetMaxStamina() const;
 	double GetStaminaRegen() const;
+	forge::GearConfig GetGearConfig() const;
+	// Lo mismo con su origen, para el desglose: primero la base y las disciplinas, y al final «Equipo» (1.5.4).
+	forge::StatValue GetStatDetail(forge::PropertyType Type) const;
 	FString DescribeSwap(int32 Uid) const;  // Qué mejora o empeora si te lo pones
 	void TalkToSmith(AForgeSmith* Smith = nullptr);
 	bool UiChooseFirstWeapon(forge::WeaponFamily Family);
@@ -285,6 +293,7 @@ public:
 	// Fabricación (hito 10)
 	UFUNCTION(Exec) void ForgeDar(const FString& Id, int32 Cantidad);       // cobre 10 | lingote_acero 5 | hoja_acero...
 	UFUNCTION(Exec) void ForgeEquipar(const FString& Id);                   // hoja_acero | coraza_bronce...
+	UFUNCTION(Exec) void ForgeArmadura(const FString& Metal);               // cuero | bronce | placas | acero: da y pone las cinco piezas; nada: se las quita
 	UFUNCTION(Exec) void ForgePlano(const FString& Id);                     // hoja_anomalia | empunadura_ancestral
 	UFUNCTION(Exec) void ForgeFabricar(const FString& Id, int32 Cantidad);  // Va a su estación y empieza
 	UFUNCTION(Exec) void ForgePrimerArma(const FString& Arma);              // guanteletes | espada: elegirla en el encargo
@@ -716,7 +725,6 @@ private:
 	void AttachToolPivot();
 
 	// Fabricación y equipo (ForgeCharacterCrafting.cpp)
-	forge::GearConfig GetGearConfig() const;
 	forge::GauntletConfig GetGauntletConfig() const;
 	void RefreshEquipment();  // Rehace armas y cifras con lo que hay puesto
 	void ResetEquipment();    // Personaje nuevo
@@ -773,6 +781,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGuardMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> SwordGripMesh;
 	UPROPERTY() FForgeGauntletVisual GauntletVisual;
+	UPROPERTY() FForgeArmourVisual ArmourVisual;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ToolPivot;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHandleMesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> ToolHeadMesh;

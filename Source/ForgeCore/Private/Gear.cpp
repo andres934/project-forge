@@ -10,7 +10,9 @@ const char* gearSlotName(GearSlot s) {
         case GearSlot::Blade: return "Hoja";
         case GearSlot::Grip: return "Empunadura";
         case GearSlot::Head: return "Cabeza";
+        case GearSlot::Shoulders: return "Hombros";
         case GearSlot::Chest: return "Torso";
+        case GearSlot::Arms: return "Brazos";
         case GearSlot::Legs: return "Piernas";
         case GearSlot::Count: break;
     }
@@ -23,14 +25,18 @@ const char* gearSlotKey(GearSlot s) {
         case GearSlot::Blade: return "hoja";
         case GearSlot::Grip: return "empunadura";
         case GearSlot::Head: return "cabeza";
+        case GearSlot::Shoulders: return "hombros";
         case GearSlot::Chest: return "torso";
+        case GearSlot::Arms: return "brazos";
         case GearSlot::Legs: return "piernas";
         case GearSlot::Count: break;
     }
     return "?";
 }
 
-bool isArmour(GearSlot s) { return s == GearSlot::Head || s == GearSlot::Chest || s == GearSlot::Legs; }
+bool isArmour(GearSlot s) {
+    return s == GearSlot::Head || s == GearSlot::Shoulders || s == GearSlot::Chest || s == GearSlot::Arms || s == GearSlot::Legs;
+}
 
 const char* rarityName(Rarity r) {
     switch (r) {
@@ -70,19 +76,37 @@ const PropertyDef& propertyDef(PropertyType t) {
 
 const std::vector<GearDef>& gearCatalog() {
     static const std::vector<GearDef> catalog = [] {
-        // PROVISIONAL. Nivel de equipo por tier: T1 = 1, T2 = 20. Conjunto completo: 12 de peso en bronce y 15 en acero.
+        // PROVISIONAL. Nivel de equipo por tier: T1 = 1, T2 = 20. Conjunto completo: 35 de defensa y 12 de peso en bronce,
+        // 56 y 15 en acero. Además de defensa, cada pieza da siempre una estadística propia.
+        using T = PropertyType;
         std::vector<GearDef> c = {
-            {"guanteletes_bronce", "Guanteletes de bronce", GearSlot::Gauntlets, 1, 1, 0, 1.0},
-            {"guanteletes_acero", "Guanteletes de acero", GearSlot::Gauntlets, 2, 20, 0, 1.3},
-            {"yelmo_bronce", "Yelmo de bronce", GearSlot::Head, 1, 1, 8, 3.0},
-            {"grebas_bronce", "Grebas de bronce", GearSlot::Legs, 1, 1, 10, 3.5},
-            {"coraza_bronce", "Coraza de bronce", GearSlot::Chest, 1, 1, 17, 5.5},
-            {"yelmo_acero", "Yelmo de acero", GearSlot::Head, 2, 20, 13, 3.75},
-            {"grebas_acero", "Grebas de acero", GearSlot::Legs, 2, 20, 16, 4.25},
-            {"coraza_acero", "Coraza de acero", GearSlot::Chest, 2, 20, 27, 7.0},
+            {"guanteletes_bronce", "Guanteletes de bronce", GearSlot::Gauntlets, 1, 1, 0, 1.0, {}},
+            {"guanteletes_acero", "Guanteletes de acero", GearSlot::Gauntlets, 2, 20, 0, 1.3, {}},
+            {"yelmo_bronce", "Yelmo de bronce", GearSlot::Head, 1, 1, 6, 2.0, {{T::Poise, 5}}},
+            {"hombreras_bronce", "Hombreras de bronce", GearSlot::Shoulders, 1, 1, 5, 1.8, {{T::Impact, 0.05}}},
+            {"coraza_bronce", "Coraza de bronce", GearSlot::Chest, 1, 1, 12, 4.5, {{T::Health, 20}}},
+            {"brazales_bronce", "Brazales de bronce", GearSlot::Arms, 1, 1, 4, 1.2, {{T::BlockStability, 0.04}}},
+            {"grebas_bronce", "Grebas de bronce", GearSlot::Legs, 1, 1, 8, 2.5, {{T::Stamina, 10}}},
+            // Ligera: 18 de defensa y 5 de peso, con guanteletes o espada queda en clase ligera. Destaca en estamina.
+            {"capucha_cuero", "Capucha ligera", GearSlot::Head, 1, 1, 3, 0.6, {{T::StaminaRegen, 1}}, ArmourStyle::Light},
+            {"hombreras_cuero", "Hombreras de cuero", GearSlot::Shoulders, 1, 1, 3, 0.8, {{T::Stamina, 6}}, ArmourStyle::Light},
+            {"chaleco_cuero", "Chaleco de cuero", GearSlot::Chest, 1, 1, 6, 1.8, {{T::Stamina, 12}}, ArmourStyle::Light},
+            {"brazales_cuero", "Brazales de cuero", GearSlot::Arms, 1, 1, 2, 0.6, {{T::StaminaRegen, 0.5}}, ArmourStyle::Light},
+            {"botas_cuero", "Botas de cuero", GearSlot::Legs, 1, 1, 4, 1.2, {{T::StaminaRegen, 1.5}}, ArmourStyle::Light},
+            // Pesada: 50 de defensa y 18 de peso, clase pesada ya sin arma. Destaca en vida, aguante y bloqueo.
+            {"yelmo_placas", "Yelmo de placas", GearSlot::Head, 1, 1, 9, 3.0, {{T::Poise, 8}}, ArmourStyle::Heavy},
+            {"hombreras_placas", "Hombreras de placas", GearSlot::Shoulders, 1, 1, 8, 2.8, {{T::Health, 15}}, ArmourStyle::Heavy},
+            {"coraza_placas", "Coraza de placas", GearSlot::Chest, 1, 1, 16, 6.6, {{T::Health, 35}}, ArmourStyle::Heavy},
+            {"brazales_placas", "Brazales de placas", GearSlot::Arms, 1, 1, 6, 1.8, {{T::BlockStability, 0.06}}, ArmourStyle::Heavy},
+            {"grebas_placas", "Grebas de placas", GearSlot::Legs, 1, 1, 11, 3.8, {{T::Poise, 6}}, ArmourStyle::Heavy},
+            {"yelmo_acero", "Yelmo de acero", GearSlot::Head, 2, 20, 10, 2.5, {{T::Poise, 8}}},
+            {"hombreras_acero", "Hombreras de acero", GearSlot::Shoulders, 2, 20, 8, 2.25, {{T::Impact, 0.08}}},
+            {"coraza_acero", "Coraza de acero", GearSlot::Chest, 2, 20, 19, 5.6, {{T::Health, 35}}},
+            {"brazales_acero", "Brazales de acero", GearSlot::Arms, 2, 20, 6, 1.5, {{T::BlockStability, 0.06}}},
+            {"grebas_acero", "Grebas de acero", GearSlot::Legs, 2, 20, 13, 3.15, {{T::Stamina, 16}}},
         };
-        for (const BladePart& b : bladeCatalog()) c.push_back({b.id, b.name, GearSlot::Blade, b.tier, b.tier >= 2 ? 20 : 1, 0, b.weight});
-        for (const GripPart& g : gripCatalog()) c.push_back({g.id, g.name, GearSlot::Grip, g.tier, g.tier >= 2 ? 20 : 1, 0, g.weight});
+        for (const BladePart& b : bladeCatalog()) c.push_back({b.id, b.name, GearSlot::Blade, b.tier, b.tier >= 2 ? 20 : 1, 0, b.weight, {}});
+        for (const GripPart& g : gripCatalog()) c.push_back({g.id, g.name, GearSlot::Grip, g.tier, g.tier >= 2 ? 20 : 1, 0, g.weight, {}});
         return c;
     }();
     return catalog;
@@ -238,6 +262,7 @@ bool counts(GearSlot s, WeaponFamily active) {
 
 LoadoutStats loadoutStats(const GearBag& bag, const Loadout& loadout, WeaponFamily active, const GearConfig& cfg) {
     LoadoutStats out;
+    std::array<double, kPropertyCount> base{};
     for (std::size_t s = 0; s < kGearSlotCount; ++s) {
         const GearSlot slot = static_cast<GearSlot>(s);
         const GearItem* item = counts(slot, active) ? bag.find(loadout.slots[s]) : nullptr;
@@ -247,14 +272,20 @@ LoadoutStats loadoutStats(const GearBag& bag, const Loadout& loadout, WeaponFami
             out.defence += d->defence * baseMultiplier(*item, cfg);
             out.armourWeight += d->weight;
         }
+        for (const GearProperty& p : d->base) base[static_cast<std::size_t>(p.type)] += p.value * baseMultiplier(*item, cfg);
         for (const GearProperty& p : item->properties) out.properties[static_cast<std::size_t>(p.type)] += p.value;
     }
     for (const PropertyDef& d : propertyCatalog()) {
         double& v = out.properties[static_cast<std::size_t>(d.type)];
-        v = std::min(v, d.cap);
+        v = std::min(v, d.cap) + base[static_cast<std::size_t>(d.type)];
     }
     out.defence += out[PropertyType::Defence];
     return out;
+}
+
+StatValue withGear(StatValue fromSkills, const LoadoutStats& gear, PropertyType type) {
+    if (gear[type] != 0) fromSkills.addFlat("Equipo", gear[type]);
+    return fromSkills;
 }
 
 Weapon buildWeapon(const GearBag& bag, const Loadout& loadout, WeaponFamily family, const GauntletConfig& gauntlets,

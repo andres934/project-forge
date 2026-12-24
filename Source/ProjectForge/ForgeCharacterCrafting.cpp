@@ -83,17 +83,32 @@ forge::GauntletConfig AForgeCharacter::GetGauntletConfig() const
 
 double AForgeCharacter::GetTotalDefence() const
 {
-	return forge::defenceValue(ProgressionModel, EquipmentDefence + EquipStats.defence, AttributeSettings).value();
+	return GetStatDetail(forge::PropertyType::Defence).value();
+}
+
+forge::StatValue AForgeCharacter::GetStatDetail(forge::PropertyType Type) const
+{
+	switch (Type)
+	{
+	case forge::PropertyType::Defence: return forge::defenceValue(ProgressionModel, EquipmentDefence + EquipStats.defence, AttributeSettings);
+	case forge::PropertyType::Health: return forge::withGear(forge::maxHealth(ProgressionModel, AttributeSettings), EquipStats, Type);
+	case forge::PropertyType::Stamina: return forge::withGear(forge::maxStamina(ProgressionModel, AttributeSettings), EquipStats, Type);
+	case forge::PropertyType::StaminaRegen: return forge::withGear(forge::staminaRegen(ProgressionModel, AttributeSettings), EquipStats, Type);
+	default: break;
+	}
+	forge::StatValue Value;
+	Value.base = Type == forge::PropertyType::Poise ? PlayerStability : 0.0;
+	return forge::withGear(Value, EquipStats, Type);
 }
 
 double AForgeCharacter::GetMaxStamina() const
 {
-	return forge::maxStamina(ProgressionModel, AttributeSettings).value() + EquipStats[forge::PropertyType::Stamina];
+	return GetStatDetail(forge::PropertyType::Stamina).value();
 }
 
 double AForgeCharacter::GetStaminaRegen() const
 {
-	return forge::staminaRegen(ProgressionModel, AttributeSettings).value() + EquipStats[forge::PropertyType::StaminaRegen];
+	return GetStatDetail(forge::PropertyType::StaminaRegen).value();
 }
 
 void AForgeCharacter::RefreshEquipment()
@@ -102,6 +117,7 @@ void AForgeCharacter::RefreshEquipment()
 	SwordWeapon = forge::buildWeapon(Gear, Equipped, forge::WeaponFamily::Sword, GetGauntletConfig(), GetGearConfig(), AttributeSettings);
 	AttachSwordVisual();
 	RefreshGauntletVisual();
+	ArmourVisual.Refresh(GetMesh(), Gear, Equipped);
 	if (ActiveFamily == forge::WeaponFamily::Sword && !Equipped.swordReady())
 	{
 		EquipFamily(forge::WeaponFamily::Gauntlets);
@@ -236,10 +252,20 @@ FString AForgeCharacter::DescribeSwap(int32 Uid) const
 	if (forge::isArmour(Def->slot))
 	{
 		const forge::LoadoutStats Now = forge::loadoutStats(Gear, Equipped, Family, Settings);
-		const forge::LoadoutStats Then = forge::loadoutStats(Gear, Other, Family, Settings);
-		if (!bUnrevealed)
+		// Las propiedades sin revelar se dejan fuera; lo que la pieza da siempre, no.
+		forge::GearBag Known = Gear;
+		if (bUnrevealed)
 		{
-			Line(TEXT("Defensa"), Now.defence, Then.defence, TEXT(""), 1.0, 1);
+			Known.find(Uid)->properties.clear();
+		}
+		const forge::LoadoutStats Then = forge::loadoutStats(Known, Other, Family, Settings);
+		Line(TEXT("Defensa"), Now.defence, Then.defence, TEXT(""), 1.0, 1);
+		for (const forge::PropertyDef& P : forge::propertyCatalog())
+		{
+			if (P.type != forge::PropertyType::Defence)
+			{
+				Line(UTF8_TO_TCHAR(P.name), Now[P.type], Then[P.type], P.percent ? TEXT(" %") : TEXT(""), P.percent ? 100.0 : 1.0, 1);
+			}
 		}
 		Line(TEXT("Peso (menos es mas agil)"), Now.armourWeight, Then.armourWeight, TEXT(""), 1.0, 1);
 	}
@@ -592,7 +618,8 @@ void AForgeCharacter::ForgeDar(const FString& Id, int32 Cantidad)
 	EnsureTestSlot();
 	FString Given;
 	std::string Material;
-	if (Wanted == TEXT("hueso")) Material = "Hueso";
+	if (Wanted == TEXT("cuero")) Material = "Cuero curtido";
+	else if (Wanted == TEXT("hueso")) Material = "Hueso";
 	else if (Wanted == TEXT("resina")) Material = "Resina";
 	else if (Wanted == TEXT("cuarzo")) Material = "Esquirla de cuarzo";
 	else if (Wanted == TEXT("restos")) Material = "Restos de bronce";
@@ -650,6 +677,33 @@ void AForgeCharacter::ForgeEquipar(const FString& Id)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Forge] No se puede equipar %s"), *Id);
 	}
+}
+
+void AForgeCharacter::ForgeArmadura(const FString& Metal)
+{
+	EnsureTestSlot();
+	const std::string Wanted = TCHAR_TO_UTF8(*Metal.TrimStartAndEnd().ToLower());
+	bool bAny = false;
+	for (const forge::GearDef& Def : forge::gearCatalog())
+	{
+		if (!forge::isArmour(Def.slot))
+		{
+			continue;
+		}
+		if (Wanted.empty() || Wanted == "nada")
+		{
+			Equipped[Def.slot] = 0;
+			bAny = true;
+		}
+		else if (Def.id.size() > Wanted.size() && Def.id.compare(Def.id.size() - Wanted.size() - 1, std::string::npos, "_" + Wanted) == 0)
+		{
+			forge::equip(Gear, Equipped, GiveTestGear(Def.id), ProgressionModel);
+			bAny = true;
+		}
+	}
+	RefreshEquipment();
+	ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f),
+		bAny ? FString::Printf(TEXT("Defensa %.0f, vida %.0f, estamina %.0f"), GetTotalDefence(), GetMaxHealth(), GetMaxStamina()) : FString(TEXT("ForgeArmadura cuero | bronce | placas | acero | nada")), CraftColor, 1.4f);
 }
 
 void AForgeCharacter::ForgePlano(const FString& Id)
