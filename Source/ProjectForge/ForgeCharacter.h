@@ -109,6 +109,9 @@ public:
 	// Pose de carga (puñetazo cargado): animación y tiempo en ella (= fracción de carga) mientras se mantiene el botón.
 	// Devuelve false si ahora no toca mostrarla. La aplica UForgeAnimInstance encima de la locomoción.
 	bool GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const;
+	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
+	bool IsGuardPose() const { return MoveState == EForgeMoveState::Blocking && ActiveFamily == forge::WeaponFamily::Gauntlets && DrinkLeft <= 0.f; }
+	const TSharedPtr<const forge::HeadShape>& GetHeadShape() const { return ArmourVisual.GetHead(); }
 	bool IsPanelVisible() const { return bPanelVisible; }
 	AActor* GetLastHitTarget() const { return LastHitTarget.Get(); }
 	const forge::MetricsLog& GetMetrics() const { return Metrics; }

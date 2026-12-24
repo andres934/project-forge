@@ -1,0 +1,43 @@
+// La guardia se ajusta al casco (Paola, 24 dic): al bloquear, los antebrazos y los puños se apartan de lo que ocupe lo que se
+// lleve en la cabeza, y sin nada, de la cabeza. El volumen se mide de la propia malla de la pieza, así que un casco nuevo
+// funciona sin tocar nada aquí. En cm y en el espacio de la cabeza en la pose de referencia: x delante, y izquierda, z arriba.
+// Cifras PROVISIONALES.
+#pragma once
+
+#include "forge/BossRig.h"
+#include "forge/Export.h"
+#include "forge/Gear.h"
+
+#include <array>
+
+namespace forge {
+
+// Hasta dónde llega la cabeza por altura y dirección, desde un eje vertical que pasa por su centro.
+struct HeadShape {
+    static constexpr int kRows = 24, kAround = 24;
+    static constexpr double kBottom = 148, kStep = 2, kAxis = 2.8;  // Altura de la primera fila, entre filas y eje (x)
+    std::array<std::array<double, kAround>, kRows> reach{};
+    // 0 por encima y por debajo de la cabeza. angle en radianes: 0 delante, positivo hacia la izquierda.
+    FORGECORE_API double at(double z, double angle) const;
+};
+FORGECORE_API HeadShape bareHeadShape();
+FORGECORE_API HeadShape headShape(ArmourStyle style);  // La cabeza con la pieza de ese peso puesta
+
+struct GuardFitConfig {
+    double fist = 5.5;       // Grosor (radio) del puño y del antebrazo con guantelete y brazal
+    double forearm = 5.5;
+    double gap = 0.6;        // Aire que queda entre el brazo y el casco
+    double sideAngle = 55;   // Hacia dónde se aparta el brazo: 0 = delante, 90 = a su lado
+    double maxMove = 24;     // cm que se aparta como mucho
+};
+
+struct GuardArm {
+    RigPoint shoulder, elbow, wrist, knuckles;
+};
+// Lo que falta (negativo) o sobra para que el brazo no toque la cabeza.
+FORGECORE_API double guardClearance(const HeadShape& head, const GuardArm& arm, const GuardFitConfig& cfg = {});
+// El mismo brazo apartado lo justo, sin cambiar el largo de los huesos. left: el izquierdo. Un brazo cruzado por delante de la
+// cara se aparta hacia delante, no a su lado: si no, tendría que atravesarla.
+FORGECORE_API GuardArm fitGuard(const HeadShape& head, const GuardArm& arm, bool left, const GuardFitConfig& cfg = {});
+
+} // namespace forge

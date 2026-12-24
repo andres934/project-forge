@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "forge/ArmourModel.h"
+#include "forge/GuardFit.h"
 
 #include "ForgeArmourVisual.generated.h"
 
@@ -17,11 +18,14 @@ struct FForgeArmourVisual
 
 	// Monta, cambia o quita cada pieza según lo que se lleva puesto.
 	void Refresh(USkeletalMeshComponent* Body, const forge::GearBag& Gear, const forge::Loadout& Worn);
+	// Lo que ocupa la cabeza con lo que lleva puesto: la guardia se aparta de ello.
+	const TSharedPtr<const forge::HeadShape>& GetHead() const { return Head; }
 
 private:
 	bool Build(USkeletalMeshComponent* Body, forge::GearSlot Slot, int32 Tier, forge::ArmourStyle Style);
 
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Parts;
 	TArray<int32> PartSlots;                    // Ranura de cada componente de Parts
+	TSharedPtr<const forge::HeadShape> Head;
 	int32 Looks[forge::kGearSlotCount] = {};    // Tier y peso montados en cada ranura; 0 = nada
 };

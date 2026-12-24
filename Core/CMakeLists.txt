@@ -46,6 +46,7 @@ add_library(ForgeCore
     ${FORGE_CORE_DIR}/Private/EnemySounds.cpp
     ${FORGE_CORE_DIR}/Private/LowReach.cpp
     ${FORGE_CORE_DIR}/Private/GroundFeet.cpp
+    ${FORGE_CORE_DIR}/Private/GuardFit.cpp
     ${FORGE_CORE_DIR}/Private/Presets.cpp
     ${FORGE_CORE_DIR}/Private/Recovery.cpp
     ${FORGE_CORE_DIR}/Private/Trade.cpp
@@ -119,6 +120,7 @@ add_executable(ForgeCoreTests
     tests/EnemySoundsTests.cpp
     tests/LowReachTests.cpp
     tests/GroundFeetTests.cpp
+    tests/GuardFitTests.cpp
 )
 target_link_libraries(ForgeCoreTests PRIVATE ForgeCore)
 add_test(NAME ForgeCoreTests COMMAND ForgeCoreTests)

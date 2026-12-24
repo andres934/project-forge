@@ -34,6 +34,10 @@ void FForgeArmourVisual::Refresh(USkeletalMeshComponent* Body, const forge::Gear
 		const forge::GearItem* Item = Gear.find(Worn[Slot]);
 		const forge::GearDef* Def = Item ? forge::findGear(Item->def) : nullptr;
 		const int32 Wanted = Def ? Def->tier * 10 + static_cast<int32>(Def->style) : 0;
+		if (Slot == forge::GearSlot::Head && (!Head || Looks[s] != Wanted))
+		{
+			Head = MakeShared<forge::HeadShape>(Def ? forge::headShape(Def->style) : forge::bareHeadShape());
+		}
 		if (Looks[s] == Wanted)
 		{
 			continue;

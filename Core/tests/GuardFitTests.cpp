@@ -1,0 +1,66 @@
+#include "Test.h"
+
+#include "forge/GuardFit.h"
+
+#include <cmath>
+#include <cstdio>
+
+using namespace forge;
+
+namespace {
+double gap(const RigPoint& a, const RigPoint& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); }
+// La postura de bloqueo (flow_anims.py) vista desde la cabeza.
+const GuardArm kLeft{{4.7, 18.7, 144.5}, {27.3, 15.5, 160.4}, {8.6, 12.0, 179.9}, {2.1, 10.7, 186.8}};
+const GuardArm kRight{{-3.2, -18.7, 143.9}, {20.6, -12.5, 156.9}, {5.3, -4.2, 177.8}, {-0.1, -1.3, 185.2}};
+// Cuerpo endurecido: antebrazos cruzados delante de la cara.
+const GuardArm kCrossLeft{{4.4, 18.8, 145.2}, {23.4, 9.8, 163.3}, {27.2, -10.5, 181.1}, {28.5, -17.6, 187.4}};
+const GuardArm kCrossRight{{0.4, -19.1, 144.9}, {18.6, -6.1, 161.4}, {25.7, 13.5, 178.9}, {28.2, 20.3, 185.1}};
+const HeadShape kHeads[] = {bareHeadShape(), headShape(ArmourStyle::Light), headShape(ArmourStyle::Medium), headShape(ArmourStyle::Heavy)};
+} // namespace
+
+TEST_CASE("Guardia: el volumen del casco sale de su malla y cubre la cabeza") {
+    for (const HeadShape& head : kHeads) {
+        for (int i = 0; i < 24; ++i) {
+            const double angle = i * 0.2618;
+            CHECK(head.at(168, angle) >= kHeads[0].at(168, angle) && head.at(168, angle) < 20);
+        }
+        CHECK(head.at(200, 0) == 0 && head.at(120, 0) == 0);
+    }
+    for (int i = 1; i < 4; ++i) CHECK(kHeads[i].at(170, 1.57) > kHeads[0].at(170, 1.57) + 1);
+    CHECK(kHeads[3].at(164, 0) > kHeads[2].at(164, 0));  // La visera de placas sale más que la cara descubierta
+}
+
+TEST_CASE("Guardia: los brazos se apartan de cualquier casco sin cambiar de largo") {
+    const GuardFitConfig cfg;
+    for (const HeadShape& head : kHeads) {
+        for (const auto& [arm, left] : {std::pair{kLeft, true}, std::pair{kRight, false}, std::pair{kCrossLeft, true}, std::pair{kCrossRight, false}}) {
+            const GuardArm fit = fitGuard(head, arm, left, cfg);
+            CHECK(guardClearance(head, fit, cfg) > cfg.gap - 0.1);
+            CHECK(gap(fit.wrist, arm.wrist) < cfg.maxMove - 1);
+            CHECK(std::abs(gap(fit.elbow, fit.shoulder) - gap(arm.elbow, arm.shoulder)) < 0.05);
+            CHECK(std::abs(gap(fit.wrist, fit.elbow) - gap(arm.wrist, arm.elbow)) < 0.05);
+            CHECK(std::abs(gap(fit.knuckles, fit.wrist) - gap(arm.knuckles, arm.wrist)) < 0.05);
+        }
+    }
+    CHECK(guardClearance(kHeads[2], kRight) < -5);  // Sin ajustar, el puño atraviesa el yelmo
+}
+
+TEST_CASE("Guardia: se aparta lo justo, más cuanto más ocupa el casco, y sin saltos") {
+    const auto shift = [](const HeadShape& head) { return gap(fitGuard(head, kRight, false).wrist, kRight.wrist); };
+    CHECK(shift(kHeads[0]) > 3);
+    for (int i = 1; i < 4; ++i) CHECK(shift(kHeads[i]) > shift(kHeads[0]) + 1);
+    GuardArm away = kRight;
+    away.wrist.y -= 30, away.knuckles.y -= 30, away.elbow.y -= 30, away.shoulder.y -= 30;
+    CHECK(gap(fitGuard(kHeads[3], away, false).wrist, away.wrist) == 0);
+    // La postura se mueve un poco cada fotograma: el ajuste no puede temblar.
+    for (const HeadShape& head : kHeads) {
+        GuardArm before = fitGuard(head, kRight, false);
+        for (int i = 1; i <= 60; ++i) {
+            GuardArm now = kRight;
+            for (RigPoint* p : {&now.elbow, &now.wrist, &now.knuckles}) p->y -= 0.1 * i, p->x += 0.05 * i;
+            const GuardArm fit = fitGuard(head, now, false);
+            CHECK(gap(fit.wrist, before.wrist) < 1.0);
+            before = fit;
+        }
+    }
+}

@@ -158,6 +158,8 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - PROVISIONAL (Claude), pesada: 50 de defensa, 18 de peso, 50 de vida, 14 de aguante y 6 % de bloqueo. 28 lingotes, Herrería 10 a 18.
 - Solo hay ligera y pesada de bronce. Por decidir: la mediana de acero pesa 15 y con guanteletes ya es clase pesada (propuesta: 12).
   El botín «Armadura pesada de bronce» sigue dando piezas medianas.
+- Guardia (Paola, 24 dic): al bloquear, los brazos se apartan de lo que ocupe el casco; sin casco, de la cabeza. El volumen se
+  mide de la malla de cada pieza (`forge/GuardFit.h`), así que un casco nuevo no necesita nada más. No es colisión física.
 - Pruebas: `ForgeArmadura cuero | bronce | placas | acero | nada` (pasa a la ranura «Pruebas»).
 
 ## Aspecto de los enemigos (23 dic, en curso)

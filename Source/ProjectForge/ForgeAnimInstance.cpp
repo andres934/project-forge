@@ -75,6 +75,17 @@ forge::GroundFeetConfig UForgeAnimInstance::GetFeetConfig() const
 	return Config;
 }
 
+forge::GuardFitConfig UForgeAnimInstance::GetGuardConfig() const
+{
+	forge::GuardFitConfig Config;
+	Config.fist = GuardFist;
+	Config.forearm = GuardForearm;
+	Config.gap = GuardGap;
+	Config.sideAngle = GuardSideAngle;
+	Config.maxMove = GuardMaxMove;
+	return Config;
+}
+
 void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 {
 	const AForgeCharacter* Character = Cast<AForgeCharacter>(TryGetPawnOwner());
@@ -96,6 +107,10 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 			OverlayAnim = nullptr;
 		}
 	}
+	// La guardia entra y sale a la vez que su pose.
+	const bool bGuard = bFitGuard && bCharging && Character->IsGuardPose();
+	Head = Character ? Character->GetHeadShape() : nullptr;
+	GuardWeight = FMath::Clamp(GuardWeight + (bGuard ? DeltaSeconds / FMath::Max(0.01f, ChargeBlendIn) : -DeltaSeconds / FMath::Max(0.01f, ChargeBlendOut)), 0.f, 1.f);
 	// Golpe con pasos (animación con movimiento raíz): sus piernas mandan sobre el ajuste de pies del maniquí, si está puesto.
 	LegAnim = nullptr;
 	LegWeight = 0.f;
@@ -295,6 +310,9 @@ void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		Grip = Instance->GetGrip();
 		Low = Instance->GetLow();
 		LowWeight = Instance->GetLowWeight();
+		Head = Instance->GetHead();
+		Guard = Instance->GetGuardConfig();
+		GuardWeight = Instance->GetGuardWeight();
 	}
 }
 
@@ -344,6 +362,14 @@ struct FPoseRig
 		const FQuat Parent = ComponentSpaceOf(Pose, Bones.GetParentBoneIndex(Bone)).GetRotation();
 		Pose[Bone].SetRotation((Parent.Inverse() * Delta * Parent * Pose[Bone].GetRotation()).GetNormalized());
 	}
+	// Lleva el codo y la muñeca a su sitio; la mano sigue al antebrazo.
+	void AimArm(FCompactPoseBoneIndex Shoulder, FCompactPoseBoneIndex Elbow, FCompactPoseBoneIndex Hand, const FVector& ElbowAt, const FVector& HandAt)
+	{
+		const FVector From = ComponentSpaceOf(Pose, Shoulder).GetLocation();
+		Turn(Shoulder, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Elbow).GetLocation() - From, ElbowAt - From));
+		const FVector Bend = ComponentSpaceOf(Pose, Elbow).GetLocation();
+		Turn(Elbow, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Hand).GetLocation() - Bend, HandAt - Bend));
+	}
 	FLeg GetLeg(bool bLeft) const
 	{
 		FLeg Leg;
@@ -386,6 +412,10 @@ struct FPoseRig
 bool FForgeAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode)
 {
 	Evaluate_Base(Output, InRootNode);
+	if (GuardWeight > 0.f && Head)
+	{
+		FitGuard(Output.Pose);
+	}
 	const double HighFoot = PlantWeight > 0.f ? PlantFeet(Output.Pose) : 0.0;
 	if (LowWeight > 0.f && Low.active)
 	{
@@ -543,9 +573,41 @@ void FForgeAnimInstanceProxy::BendDown(FCompactPose& Pose, double HighFoot) cons
 		Turn(Arm.Shoulder, FQuat::FindBetweenVectors(Hand - Shoulder, Goal - Shoulder));
 		const forge::RigPoint Bent = forge::bentJoint(Core(Shoulder), Core(ComponentSpaceOf(Pose, Arm.Elbow).GetLocation()),
 			Core(ComponentSpaceOf(Pose, Arm.Hand).GetLocation()), Core(Shoulder), Core(Goal));
-		Turn(Arm.Shoulder, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Arm.Elbow).GetLocation() - Shoulder, FVector(Bent.y, Bent.x, Bent.z) - Shoulder));
-		const FVector Elbow = ComponentSpaceOf(Pose, Arm.Elbow).GetLocation();
-		Turn(Arm.Elbow, FQuat::FindBetweenVectors(ComponentSpaceOf(Pose, Arm.Hand).GetLocation() - Elbow, Goal - Elbow));
+		Rig.AimArm(Arm.Shoulder, Arm.Elbow, Arm.Hand, FVector(Bent.y, Bent.x, Bent.z), Goal);
+	}
+}
+
+void FForgeAnimInstanceProxy::FitGuard(FCompactPose& Pose) const
+{
+	FPoseRig Rig(Pose);
+	const FCompactPoseBoneIndex HeadBone = Rig.Find(TEXT("head"));
+	if (!FPoseRig::Has(HeadBone))
+	{
+		return;
+	}
+	// Las cuentas van en la cabeza sin girar, que es como están hechos los cascos.
+	const FReferenceSkeleton& Ref = Rig.Bones.GetReferenceSkeleton();
+	const FTransform Rest = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Ref.FindBoneIndex(TEXT("head")));
+	const FTransform Now = ComponentSpaceOf(Pose, HeadBone);
+	auto ToHead = [&](const FVector& At) { return Core(Rest.TransformPosition(Now.InverseTransformPosition(At))); };
+	auto FromHead = [&](const forge::RigPoint& At) { return Now.TransformPosition(Rest.InverseTransformPosition(FVector(At.y, At.x, At.z))); };
+	for (const bool bLeft : {true, false})
+	{
+		const FCompactPoseBoneIndex Shoulder = Rig.Find(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r")), Elbow = Rig.Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r")),
+			Hand = Rig.Find(bLeft ? TEXT("hand_l") : TEXT("hand_r")), Knuckles = Rig.Find(bLeft ? TEXT("middle_01_l") : TEXT("middle_01_r"));
+		if (!FPoseRig::Has(Shoulder) || !FPoseRig::Has(Elbow) || !FPoseRig::Has(Hand) || !FPoseRig::Has(Knuckles))
+		{
+			continue;  // De lejos, con menos huesos
+		}
+		const FVector ShoulderAt = ComponentSpaceOf(Pose, Shoulder).GetLocation(), ElbowAt = ComponentSpaceOf(Pose, Elbow).GetLocation(), HandAt = ComponentSpaceOf(Pose, Hand).GetLocation();
+		const forge::GuardArm Arm{ToHead(ShoulderAt), ToHead(ElbowAt), ToHead(HandAt), ToHead(ComponentSpaceOf(Pose, Knuckles).GetLocation())};
+		const FVector Goal = FMath::Lerp(HandAt, FromHead(forge::fitGuard(*Head, Arm, bLeft, Guard).wrist), static_cast<double>(FMath::SmoothStep(0.f, 1.f, GuardWeight)));
+		if (Goal.Equals(HandAt, 0.01))
+		{
+			continue;
+		}
+		const forge::RigPoint Bent = forge::bentJoint(Core(ShoulderAt), Core(ElbowAt), Core(HandAt), Core(ShoulderAt), Core(Goal));
+		Rig.AimArm(Shoulder, Elbow, Hand, FVector(Bent.y, Bent.x, Bent.z), Goal);
 	}
 }
 
