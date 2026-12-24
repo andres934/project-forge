@@ -142,8 +142,10 @@ double guardClearance(const HeadShape& head, const GuardArm& arm, const GuardFit
 GuardArm fitGuard(const HeadShape& head, const GuardArm& arm, bool left, const GuardFitConfig& cfg) {
     if (guardClearance(head, arm, cfg) >= cfg.gap) return arm;
     const double own = std::clamp(((left ? arm.wrist.y : -arm.wrist.y) + 6) / 6, 0.0, 1.0);  // 0 si está cruzado
-    const double angle = cfg.sideAngle * kPi / 180 * own * own * (3 - 2 * own);
-    const RigPoint dir{std::cos(angle), (left ? 1 : -1) * std::sin(angle), 0};
+    const double open = own * own * (3 - 2 * own), angle = cfg.sideAngle * kPi / 180, side = left ? 1 : -1;
+    // Cruzado: adelante, algo hacia su lado y abajo. Solo hacia delante, el codo se cierra sobre la cara y apenas gana sitio.
+    RigPoint dir = add({0.77 * (1 - open), side * 0.45 * (1 - open), -0.45 * (1 - open)}, {std::cos(angle), side * std::sin(angle), 0}, open);
+    dir = add({}, dir, 1 / length(dir));
     return moved(arm, dir, leastMove(cfg.maxMove, [&](double cm) { return guardClearance(head, moved(arm, dir, cm), cfg) >= cfg.gap; }));
 }
 

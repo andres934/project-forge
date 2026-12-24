@@ -38,7 +38,7 @@ struct GuardArm {
 // Lo que falta (negativo) o sobra para que el brazo no toque la cabeza.
 FORGECORE_API double guardClearance(const HeadShape& head, const GuardArm& arm, const GuardFitConfig& cfg = {});
 // El mismo brazo apartado lo justo, sin cambiar el largo de los huesos. left: el izquierdo. Un brazo cruzado por delante de la
-// cara se aparta hacia delante, no a su lado: si no, tendría que atravesarla.
+// cara se aparta sobre todo hacia delante y abajo: de lado tendría que atravesarla.
 FORGECORE_API GuardArm fitGuard(const HeadShape& head, const GuardArm& arm, bool left, const GuardFitConfig& cfg = {});
 
 struct GuardPair {
