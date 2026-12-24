@@ -138,7 +138,7 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - **Guantelete «Articulado» (10b):** solo se ve con los guanteletes en uso; los de inicio y los fabricados de bronce se ven igual.
   El metal lo crea `Tools/Editor/create_gear_assets.py` (cada PC). El «Conductor» queda para niveles más altos (Paola, 22 dic).
 
-## Equipo base de bronce (23 dic, en curso)
+## Equipo base de bronce (aprobado por Paola el 24 dic, con los tres pesos y la guardia ajustada al casco)
 
 - Cinco piezas de armadura (Paola, 23 dic): cabeza, hombros, torso, brazos y piernas. El arma va aparte. Las disciplinas no
   cambian: el equipo suma a las mismas estadísticas que ellas, y el menú enseña qué viene de cada lado.
@@ -273,6 +273,10 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
 - Animaciones de espada propias: hoy el combo usa las de puños y solo 2 de sus 4 golpes conectan (el tajo horizontal
   y la estocada mueven la mano izquierda, y la espada va en la derecha).
 - Bestia de la anomalía: malla, sonidos, música y partículas definitivos (hoy, formas básicas con animación por código).
+- Armaduras de bronce: muslos que atraviesan el faldón trasero al correr, rendijas finas en hombros y codos, pellizco en la nuca
+  de la capucha y tela visible en axilas y corvas de las placas.
+- Guardia en X: con placas, el puño de delante queda unos 5 cm más bajo que el otro; al entrar y salir, los antebrazos se
+  atraviesan unas 3 centésimas de segundo.
 - Animación de cansancio (respiración fuerte) al agotar la estamina; ahora hay un jadeo procedural provisional.
 - Patada giratoria (4.º golpe del combo de guanteletes): el maniquí de Epic no trae ninguna patada y ahora usa MM_Attack_03. Buscar una animación en Fab o hacerla a medida.
 - Animaciones de esquiva por clase de peso (dash, rodada, salto corto) y de escalada; ahora usan la locomoción.
