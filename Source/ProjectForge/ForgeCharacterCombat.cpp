@@ -488,6 +488,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		Chase = EChase::Cross;
 		ChaseAirRoom = static_cast<float>(CurrentAttack.backstep + DramaRules.airDash);
 		CurrentLungeSpeed = 0.f;
+		SetDashBraking(true);  // El frenado de andar se comía un tercio del salto; se restaura en el impacto o al cancelar
 	}
 	else if (!Ability && Action.id == Moveset.charged.id && !bAttackRootMotion && UsesDrama())
 	{
