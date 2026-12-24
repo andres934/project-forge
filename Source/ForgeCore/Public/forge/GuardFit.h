@@ -25,10 +25,11 @@ FORGECORE_API HeadShape headShape(ArmourStyle style);  // La cabeza con la pieza
 
 struct GuardFitConfig {
     double fist = 5.5;       // Grosor (radio) del puño y del antebrazo con guantelete y brazal
-    double forearm = 5.5;
+    double forearm = 7;
     double gap = 0.6;        // Aire que queda entre el brazo y el casco
     double sideAngle = 55;   // Hacia dónde se aparta el brazo: 0 = delante, 90 = a su lado
     double maxMove = 24;     // cm que se aparta como mucho
+    double cross = 5.5;      // Grosor de cada antebrazo donde se cruzan los dos
 };
 
 struct GuardArm {
@@ -39,5 +40,13 @@ FORGECORE_API double guardClearance(const HeadShape& head, const GuardArm& arm, 
 // El mismo brazo apartado lo justo, sin cambiar el largo de los huesos. left: el izquierdo. Un brazo cruzado por delante de la
 // cara se aparta hacia delante, no a su lado: si no, tendría que atravesarla.
 FORGECORE_API GuardArm fitGuard(const HeadShape& head, const GuardArm& arm, bool left, const GuardFitConfig& cfg = {});
+
+struct GuardPair {
+    GuardArm left, right;
+};
+// cm entre los ejes de los dos antebrazos, contando los puños.
+FORGECORE_API double armGap(const GuardArm& a, const GuardArm& b);
+// Los dos brazos a la vez: si están cruzados en X, el de delante se adelanta y baja hasta no atravesar al otro.
+FORGECORE_API GuardPair fitGuards(const HeadShape& head, const GuardPair& arms, const GuardFitConfig& cfg = {});
 
 } // namespace forge

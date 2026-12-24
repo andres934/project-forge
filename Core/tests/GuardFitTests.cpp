@@ -45,6 +45,31 @@ TEST_CASE("Guardia: los brazos se apartan de cualquier casco sin cambiar de larg
     CHECK(guardClearance(kHeads[2], kRight) < -5);  // Sin ajustar, el puño atraviesa el yelmo
 }
 
+TEST_CASE("Guardia: cruzados en X, los antebrazos no se atraviesan ni tocan el casco") {
+    const GuardFitConfig cfg;
+    const GuardPair crossed{kCrossLeft, kCrossRight}, normal{kLeft, kRight};
+    CHECK(armGap(crossed.left, crossed.right) < 5);
+    for (const HeadShape& head : kHeads) {
+        const GuardPair fit = fitGuards(head, crossed, cfg);
+        CHECK(armGap(fit.left, fit.right) > 2 * cfg.cross - 0.1);
+        CHECK(guardClearance(head, fit.left, cfg) > cfg.gap - 0.1 && guardClearance(head, fit.right, cfg) > cfg.gap - 0.1);
+        CHECK(fit.left.wrist.y < fit.right.wrist.y);  // Siguen en X
+        // La guardia normal no cambia por mirar los dos brazos a la vez.
+        CHECK(gap(fitGuards(head, normal, cfg).right.wrist, fitGuard(head, kRight, false, cfg).wrist) == 0);
+        // Con la postura ya puesta, moverse un poco no la hace temblar.
+        GuardPair before = fit;
+        for (int i = 99; i >= 80; --i) {
+            const auto mix = [&](const GuardArm& a, const GuardArm& b) {
+                const auto at = [&](const RigPoint& p, const RigPoint& q) { const double t = i / 100.0; return RigPoint{p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t}; };
+                return GuardArm{at(a.shoulder, b.shoulder), at(a.elbow, b.elbow), at(a.wrist, b.wrist), at(a.knuckles, b.knuckles)};
+            };
+            const GuardPair now = fitGuards(head, {mix(kLeft, kCrossLeft), mix(kRight, kCrossRight)}, cfg);
+            CHECK(gap(now.left.wrist, before.left.wrist) < 1 && gap(now.right.wrist, before.right.wrist) < 1);
+            before = now;
+        }
+    }
+}
+
 TEST_CASE("Guardia: se aparta lo justo, más cuanto más ocupa el casco, y sin saltos") {
     const auto shift = [](const HeadShape& head) { return gap(fitGuard(head, kRight, false).wrist, kRight.wrist); };
     CHECK(shift(kHeads[0]) > 3);

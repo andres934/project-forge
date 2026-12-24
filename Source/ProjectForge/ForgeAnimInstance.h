@@ -81,10 +81,12 @@ public:
 	// se aparta el brazo (0 delante, 90 a su lado) y cm como mucho.
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") bool bFitGuard = true;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardFist = 5.5f;
-	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardForearm = 5.5f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardForearm = 7.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardGap = 0.6f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardSideAngle = 55.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardMaxMove = 24.f;
+	// Grosor (radio, cm) de cada antebrazo donde se cruzan los dos en la guardia en X.
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Guardia") float GuardCross = 5.5f;
 
 	// Pies en el suelo (forge/GroundFeet.h): sustituye en el jugador y en los enemigos al ajuste de pies del maniquí en todo lo que hace pisando.
 	// Hasta dónde se busca el suelo (cm por encima y por debajo de los pies), lo rápido que se adapta al cambiar (1/s) y lo

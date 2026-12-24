@@ -51,6 +51,31 @@ GuardArm moved(const GuardArm& arm, const RigPoint& dir, double cm) {
     out.knuckles = add(out.wrist, turned(hand, fore, sub(out.wrist, out.elbow)));
     return out;
 }
+
+// Distancia entre dos segmentos.
+double segmentGap(const RigPoint& a0, const RigPoint& a1, const RigPoint& b0, const RigPoint& b1) {
+    const RigPoint u = sub(a1, a0), v = sub(b1, b0), w = sub(a0, b0);
+    const double a = std::max(1e-9, dot(u, u)), b = dot(u, v), c = std::max(1e-9, dot(v, v)), d = dot(u, w), e = dot(v, w), det = a * c - b * b;
+    double s = det > 1e-6 ? std::clamp((b * e - c * d) / det, 0.0, 1.0) : 0.0;
+    const double t = std::clamp((b * s + e) / c, 0.0, 1.0);
+    s = std::clamp((b * t - d) / a, 0.0, 1.0);
+    return length(sub(add(a0, u, s), add(b0, v, t)));
+}
+
+// El menor desplazamiento (cm) que cumple ok, buscando de cero al máximo.
+template <class Check>
+double leastMove(double most, const Check& ok) {
+    double near = 0, far = 0;
+    while (far < most && !ok(far)) {
+        near = far;
+        far = std::min(most, far + 1);
+    }
+    for (int i = 0; far > 0 && i < 6; ++i) {
+        const double half = (near + far) / 2;
+        (ok(half) ? far : near) = half;
+    }
+    return far;
+}
 } // namespace
 
 double HeadShape::at(double z, double angle) const {
@@ -119,16 +144,30 @@ GuardArm fitGuard(const HeadShape& head, const GuardArm& arm, bool left, const G
     const double own = std::clamp(((left ? arm.wrist.y : -arm.wrist.y) + 6) / 6, 0.0, 1.0);  // 0 si está cruzado
     const double angle = cfg.sideAngle * kPi / 180 * own * own * (3 - 2 * own);
     const RigPoint dir{std::cos(angle), (left ? 1 : -1) * std::sin(angle), 0};
-    double near = 0, far = 0;
-    while (far < cfg.maxMove && guardClearance(head, moved(arm, dir, far), cfg) < cfg.gap) {
-        near = far;
-        far = std::min(cfg.maxMove, far + 1);
-    }
-    for (int i = 0; i < 6; ++i) {
-        const double half = (near + far) / 2;
-        (guardClearance(head, moved(arm, dir, half), cfg) < cfg.gap ? near : far) = half;
-    }
-    return moved(arm, dir, far);
+    return moved(arm, dir, leastMove(cfg.maxMove, [&](double cm) { return guardClearance(head, moved(arm, dir, cm), cfg) >= cfg.gap; }));
+}
+
+double armGap(const GuardArm& a, const GuardArm& b) {
+    return std::min({segmentGap(a.elbow, a.wrist, b.elbow, b.wrist), segmentGap(a.elbow, a.wrist, b.wrist, b.knuckles),
+                     segmentGap(a.wrist, a.knuckles, b.elbow, b.wrist), segmentGap(a.wrist, a.knuckles, b.wrist, b.knuckles)});
+}
+
+GuardPair fitGuards(const HeadShape& head, const GuardPair& arms, const GuardFitConfig& cfg) {
+    GuardPair out{fitGuard(head, arms.left, true, cfg), fitGuard(head, arms.right, false, cfg)};
+    // Poco a poco según se cruzan las muñecas, para que no haya un salto al entrar en la postura.
+    const double over = std::clamp((arms.right.wrist.y - arms.left.wrist.y) / 12, 0.0, 1.0), crossed = over * over * (3 - 2 * over);
+    if (crossed <= 0) return out;
+    const bool leftAhead = arms.left.elbow.x + arms.left.wrist.x >= arms.right.elbow.x + arms.right.wrist.x;
+    GuardArm& front = leftAhead ? out.left : out.right;
+    const GuardArm& back = leftAhead ? out.right : out.left;
+    // Hacia delante y abajo: subir o ir solo hacia delante deja el brazo estirado sin llegar a separarlos.
+    const RigPoint dir{0.69, leftAhead ? 0.23 : -0.23, -0.69};
+    const double cm = leastMove(cfg.maxMove, [&](double d) {
+        const GuardArm arm = moved(front, dir, d);
+        return armGap(arm, back) >= 2 * cfg.cross && guardClearance(head, arm, cfg) >= cfg.gap;
+    });
+    front = moved(front, dir, cm * crossed);
+    return out;
 }
 
 } // namespace forge

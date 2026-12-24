@@ -83,6 +83,7 @@ forge::GuardFitConfig UForgeAnimInstance::GetGuardConfig() const
 	Config.gap = GuardGap;
 	Config.sideAngle = GuardSideAngle;
 	Config.maxMove = GuardMaxMove;
+	Config.cross = GuardCross;
 	return Config;
 }
 
@@ -591,23 +592,41 @@ void FForgeAnimInstanceProxy::FitGuard(FCompactPose& Pose) const
 	const FTransform Now = ComponentSpaceOf(Pose, HeadBone);
 	auto ToHead = [&](const FVector& At) { return Core(Rest.TransformPosition(Now.InverseTransformPosition(At))); };
 	auto FromHead = [&](const forge::RigPoint& At) { return Now.TransformPosition(Rest.InverseTransformPosition(FVector(At.y, At.x, At.z))); };
-	for (const bool bLeft : {true, false})
+	struct FArm
 	{
-		const FCompactPoseBoneIndex Shoulder = Rig.Find(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r")), Elbow = Rig.Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r")),
-			Hand = Rig.Find(bLeft ? TEXT("hand_l") : TEXT("hand_r")), Knuckles = Rig.Find(bLeft ? TEXT("middle_01_l") : TEXT("middle_01_r"));
-		if (!FPoseRig::Has(Shoulder) || !FPoseRig::Has(Elbow) || !FPoseRig::Has(Hand) || !FPoseRig::Has(Knuckles))
+		FCompactPoseBoneIndex Shoulder = FCompactPoseBoneIndex(INDEX_NONE), Elbow = FCompactPoseBoneIndex(INDEX_NONE), Hand = FCompactPoseBoneIndex(INDEX_NONE);
+		FVector ShoulderAt, ElbowAt, HandAt;
+	};
+	FArm Arms[2];
+	forge::GuardPair Pair;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const bool bLeft = i == 0;
+		FArm& Arm = Arms[i];
+		Arm.Shoulder = Rig.Find(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r"));
+		Arm.Elbow = Rig.Find(bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r"));
+		Arm.Hand = Rig.Find(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
+		const FCompactPoseBoneIndex Knuckles = Rig.Find(bLeft ? TEXT("middle_01_l") : TEXT("middle_01_r"));
+		if (!FPoseRig::Has(Arm.Shoulder) || !FPoseRig::Has(Arm.Elbow) || !FPoseRig::Has(Arm.Hand) || !FPoseRig::Has(Knuckles))
 		{
-			continue;  // De lejos, con menos huesos
+			return;  // De lejos, con menos huesos
 		}
-		const FVector ShoulderAt = ComponentSpaceOf(Pose, Shoulder).GetLocation(), ElbowAt = ComponentSpaceOf(Pose, Elbow).GetLocation(), HandAt = ComponentSpaceOf(Pose, Hand).GetLocation();
-		const forge::GuardArm Arm{ToHead(ShoulderAt), ToHead(ElbowAt), ToHead(HandAt), ToHead(ComponentSpaceOf(Pose, Knuckles).GetLocation())};
-		const FVector Goal = FMath::Lerp(HandAt, FromHead(forge::fitGuard(*Head, Arm, bLeft, Guard).wrist), static_cast<double>(FMath::SmoothStep(0.f, 1.f, GuardWeight)));
-		if (Goal.Equals(HandAt, 0.01))
+		Arm.ShoulderAt = ComponentSpaceOf(Pose, Arm.Shoulder).GetLocation();
+		Arm.ElbowAt = ComponentSpaceOf(Pose, Arm.Elbow).GetLocation();
+		Arm.HandAt = ComponentSpaceOf(Pose, Arm.Hand).GetLocation();
+		(bLeft ? Pair.left : Pair.right) = {ToHead(Arm.ShoulderAt), ToHead(Arm.ElbowAt), ToHead(Arm.HandAt), ToHead(ComponentSpaceOf(Pose, Knuckles).GetLocation())};
+	}
+	const forge::GuardPair Fit = forge::fitGuards(*Head, Pair, Guard);
+	const double Weight = FMath::SmoothStep(0.f, 1.f, GuardWeight);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FArm& Arm = Arms[i];
+		const FVector Goal = FMath::Lerp(Arm.HandAt, FromHead((i == 0 ? Fit.left : Fit.right).wrist), Weight);
+		if (!Goal.Equals(Arm.HandAt, 0.01))
 		{
-			continue;
+			const forge::RigPoint Bent = forge::bentJoint(Core(Arm.ShoulderAt), Core(Arm.ElbowAt), Core(Arm.HandAt), Core(Arm.ShoulderAt), Core(Goal));
+			Rig.AimArm(Arm.Shoulder, Arm.Elbow, Arm.Hand, FVector(Bent.y, Bent.x, Bent.z), Goal);
 		}
-		const forge::RigPoint Bent = forge::bentJoint(Core(ShoulderAt), Core(ElbowAt), Core(HandAt), Core(ShoulderAt), Core(Goal));
-		Rig.AimArm(Shoulder, Elbow, Hand, FVector(Bent.y, Bent.x, Bent.z), Goal);
 	}
 }
 
