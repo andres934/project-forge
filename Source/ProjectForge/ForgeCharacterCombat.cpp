@@ -578,7 +578,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		return;
 	}
 	AttackElapsed += DeltaSeconds;
-	ChaseBrokenTarget();
+	ChaseBrokenTarget(DeltaSeconds);
 	HoldAttackSpacing();
 	StepBackFromBody(DeltaSeconds);
 	const int32 Hits = FMath::Max(1, CurrentAttack.hits);

@@ -89,9 +89,10 @@ void AForgeCharacter::StartComboHit()
 	}
 }
 
-void AForgeCharacter::ChaseBrokenTarget()
+void AForgeCharacter::ChaseBrokenTarget(float DeltaSeconds)
 {
 	// Recién roto, el enemigo recula casi un metro mientras el remate se carga: con el avance fijado al empezar, el puño daba al aire.
+	// El paso va al principio y el resto en el latigazo; entre medias, los pies clavados.
 	const AActor* Target = AttackTarget.Get();
 	const float Left = static_cast<float>(CurrentAttack.windup) - AttackElapsed;
 	if (!bFinisherStrike || !Target || Left <= 0.f)
@@ -100,8 +101,7 @@ void AForgeCharacter::ChaseBrokenTarget()
 	}
 	const FVector To = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 	const float Room = static_cast<float>(DistanceTo2D(Target)) - AttackStopDistance;
-	const float Away = FMath::Max(0.f, static_cast<float>(Target->GetVelocity() | To));
-	CurrentLungeSpeed = FMath::Clamp(Room / FMath::Max(0.03f, Left) + Away, 0.f, LungeSpeed);
+	CurrentLungeSpeed = static_cast<float>(forge::finisherApproach(Left, CurrentAttack.windup, Room, Target->GetVelocity() | To, DeltaSeconds, DramaRules));
 	// Que el límite de velocidad al andar no frene el avance; UpdateSpeed lo restaura al acabar.
 	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, CurrentLungeSpeed);
 	SetActorRotation(To.Rotation());
@@ -250,6 +250,9 @@ void AForgeCharacter::LeaveGhost(float Life, float Strength, const FLinearColor&
 	Ghost.Strength = Strength * DramaGhosts;
 	Ghost.Body->SetWorldTransform(Body->GetComponentTransform());
 	Ghost.Body->CopyPoseFromSkeletalComponent(Body);
+	// Sin esto, el primer fotograma enseña la pose de la última vez que se usó, y el desenfoque la estira desde allí.
+	Ghost.Body->RefreshBoneTransforms();
+	Ghost.Body->ClearMotionVector();
 	Ghost.Body->SetVisibility(true);
 	Ghost.Paint->SetVectorParameterValue(TEXT("Color"), Color * 1.4f);
 	Ghost.Paint->SetScalarParameterValue(TEXT("Fuerza"), Ghost.Strength);

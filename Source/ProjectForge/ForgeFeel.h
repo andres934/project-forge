@@ -71,6 +71,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Efectos") float TrailStrength = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Efectos") float AuraStrength = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Efectos") float VignetteStrength = 1.f;  // Borde rojo al recibir daño
+	// Cuánto se libran los efectos de la cámara lenta (0 = nada, 1 = a velocidad normal): si no, el destello del remate tapa
+	// al enemigo justo cuando sale despedido.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Efectos") float SlowMotionEscape = 0.6f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Efectos") int32 MaxParticles = 700;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float CameraKick = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Camara") float FovPunch = 1.f;

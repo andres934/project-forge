@@ -254,6 +254,11 @@ void AForgeFeel::SetVisuals(bool bOn)
 void AForgeFeel::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	const float Dilation = UGameplayStatics::GetGlobalTimeDilation(this);
+	if (Dilation > 0.01f && Dilation < 1.f)
+	{
+		DeltaSeconds *= FMath::Lerp(Dilation, 1.f, FMath::Clamp(SlowMotionEscape, 0.f, 1.f)) / Dilation;
+	}
 	if (!bFrozen)
 	{
 		System.tick(FMath::Min(DeltaSeconds, 0.05f));

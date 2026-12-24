@@ -65,6 +65,12 @@ struct DramaConfig {
     // Remate de un golpe normal a un enemigo roto: se planta, un instante de calma y sale. Segundos del núcleo.
     double finisherWindup = 0.24;
     double finisherRecovery = 0.46;
+    // Avance del remate, al compás de FA_A_Remate (fracciones de la preparación): da el paso, se queda clavado cargando y
+    // cruza lo que falte en el latigazo. Avanzar durante la quietud haría patinar los pies.
+    double finisherStepUntil = 0.30;
+    double finisherDashFrom = 0.84;
+    double finisherStepSpeed = 350;   // cm/s
+    double finisherDashSpeed = 2200;  // cm/s
 };
 
 FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
@@ -72,6 +78,9 @@ FORGECORE_API Staging stagingFor(Beat beat, const BeatInput& in, const DramaConf
 
 // El golpe ligero que tocaba, con el tiempo del remate: mismo daño, impacto, alcance y experiencia.
 FORGECORE_API AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg = {});
+// Velocidad del avance del remate (cm/s) a left segundos del impacto: room es lo que falta hasta la distancia del puño, away lo
+// deprisa que se aleja el enemigo y dt lo que dura este fotograma.
+FORGECORE_API double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg = {});
 // Cámara durante la preparación, de windup s reales: se cierra hacia la espalda. Vuelve sola si el golpe no da.
 FORGECORE_API std::vector<CameraKey> windupCamera(bool finisher, double windup);
 

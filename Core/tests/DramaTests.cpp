@@ -53,6 +53,31 @@ TEST_CASE("Puesta en escena: el remate solo cambia los tiempos del golpe, no lo 
     CHECK(f.windup * 1.4 < BreakConfig{}.vulnerableSeconds * 0.25);
 }
 
+TEST_CASE("Puesta en escena: el remate se queda clavado mientras carga y llega aunque el enemigo recule") {
+    const DramaConfig cfg;
+    const double windup = cfg.finisherWindup * 1.4;
+    for (double fps : {30.0, 60.0, 144.0}) {
+        for (double start : {0.0, 20.0, 90.0}) {
+            const double dt = 1 / fps;
+            double room = start, still = 0;
+            for (double t = dt; t < windup; t += dt) {
+                const double away = t < 0.25 ? 300 : 0;  // Recién roto recula
+                const double v = finisherApproach(windup - t, windup, room, away, dt, cfg);
+                const double done = t / windup;
+                if (done >= cfg.finisherStepUntil && done < cfg.finisherDashFrom) {
+                    CHECK(v == 0);
+                    still += dt;
+                }
+                CHECK(v >= 0 && v <= cfg.finisherDashSpeed);
+                room += (away - v) * dt;
+            }
+            CHECK(room < 12);  // El puño tiene de sobra con eso
+            CHECK(still > 0.1);
+        }
+    }
+    CHECK(finisherApproach(0.02, windup, -5, 0, 0.016, cfg) == 0);
+}
+
 TEST_CASE("Puesta en escena: la cámara lenta arranca de golpe, no acelera hacia atrás y siempre acaba") {
     const Staging s = stage(true, false, 12);
     CHECK(worldSpeed(s, 0) == s.slowScale);

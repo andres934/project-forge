@@ -55,10 +55,21 @@ Staging stagingFor(Beat beat, const BeatInput& in, const DramaConfig& cfg) {
 
 AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg) {
     AttackAction a = light;
+    a.name = "Remate";
     a.windup = cfg.finisherWindup;
     a.recovery = cfg.finisherRecovery;
     a.cameraShake = std::max(a.cameraShake, 0.6);
     return a;
+}
+
+double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg) {
+    if (left <= 0 || windup <= 0 || room <= 0) return 0;
+    const double done = 1 - left / windup;
+    const auto speed = [&](double seconds, double top) {
+        return std::clamp(room / std::max({seconds, dt, 1e-3}) + std::max(0.0, away), 0.0, top);
+    };
+    if (done < cfg.finisherStepUntil) return speed((cfg.finisherStepUntil - done) * windup, cfg.finisherStepSpeed);
+    return done < cfg.finisherDashFrom ? 0 : speed(left, cfg.finisherDashSpeed);
 }
 
 std::vector<CameraKey> windupCamera(bool finisher, double windup) {
