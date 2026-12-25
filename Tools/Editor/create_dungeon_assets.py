@@ -1,12 +1,21 @@
 """Materiales propios de la mazmorra y la grieta de anomalía (hito 13), sin texturas ni assets de terceros.
 
 Crea en /Game/Local/Mazmorra (no se sube al repositorio):
-- M_MazmorraPiedra: parámetro «Color» oscurecido y aclarado con ruido, rugoso.
+- M_MazmorraPiedra: parámetro «Color» pintado con las pinceladas de la zona; losas en suelo y techo, sillares en las
+  paredes y manchas de humedad que brillan.
 - M_MazmorraBrillo: parámetros «Color» y «Fuerza», brilla por sí mismo (grieta, sellos, cristales, trampas).
-Los borra y los vuelve a crear en cada ejecución. Uso, con el editor cerrado:
+Los rehace en cada ejecución. Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_dungeon_assets.py"
 """
+import os
+import sys
+
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import graphics_params as gp  # noqa: E402
+from material_builder import FLOAT3, Builder  # noqa: E402
+from pincel import PINCEL  # noqa: E402
 
 FOLDER = "/Game/Local/Mazmorra"
 mel = unreal.MaterialEditingLibrary
@@ -50,17 +59,48 @@ def noise(mat, size_cm, y, low, high):
     return node(mat, unreal.MaterialExpressionNoise, -900, y, scale=1.0 / size_cm, output_min=low, output_max=high, levels=4)
 
 
-stone = new_material("M_MazmorraPiedra")
-blotches = node(stone, unreal.MaterialExpressionMultiply, -500, -100)
-link(color_param(stone, (0.24, 0.22, 0.27)), blotches, "A")
-link(noise(stone, 260.0, 100, 0.55, 1.35), blotches, "B")
-grain = node(stone, unreal.MaterialExpressionMultiply, -250, 0)
-link(blotches, grain, "A")
-link(noise(stone, 22.0, 350, 0.75, 1.2), grain, "B")
-mel.connect_material_property(grain, "", unreal.MaterialProperty.MP_BASE_COLOR)
-rough = node(stone, unreal.MaterialExpressionConstant, -250, 250, r=0.9)
-mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-finish(stone)
+# Metros sobre el plano que más mira a la superficie: piedra igual de grande en un muro largo que en un escalón.
+STONE = PINCEL + """
+float3 a = abs(N), q = P / 100.0;
+bool llano = a.z > max(a.x, a.y);
+bool canto = a.x > a.y;
+float2 s = llano ? q.xy : (canto ? q.yz : q.xz);
+float trazo = 0.5;
+[branch] if (Pinceladas > 0.5) trazo = k.mancha(float2(dot(s, float2(0.94, 0.34)), dot(s, float2(-0.34, 0.94))) * float2(0.7, 2.0)) * 0.6 + k.mancha(s * float2(3.6, 2.2) + 13.0) * 0.4;
+float lento = k.n(s * 0.35 + 11.0);
+
+// Junta: 0 en el hueco, 1 en la piedra. «quien» cambia de una piedra a otra.
+float2 pieza = llano ? k.losa(s * 0.75) : k.sillar(s, float2(1.15, 0.52));
+float junta = llano ? smoothstep(0.02, 0.09, pieza.x) : smoothstep(0.008, 0.045, pieza.x);
+float quien = pieza.y;
+float humedo = smoothstep(0.56, 0.74, lento) * (llano ? 1.0 : 0.6) * Rugosidad;
+float tono = 1.0 + (trazo - 0.5) * 0.75 + (quien - 0.5) * 0.34 + (lento - 0.5) * 0.35;
+float3 color = Color.rgb * tono * lerp(0.45, 1.0, junta) * lerp(float3(0.90, 0.96, 1.10), float3(1.08, 1.0, 0.92), saturate(tono - 0.5));
+color *= 1.0 - 0.28 * humedo;
+
+Normal = N;
+[branch] if (Relieve > 0.01 && Lejos < %.0f)
+{
+    float2 q0 = s, cuesta;
+    %s
+    float3 u = llano ? float3(1.0, 0.0, 0.0) : (canto ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0));
+    float3 v = llano ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
+    Normal = normalize(N - (u * cuesta.x + v * cuesta.y) * Relieve * smoothstep(%.0f, 1000.0, Lejos));
+}
+Rugoso = lerp(0.90, lerp(0.92 - 0.14 * trazo, 0.30, humedo), Rugosidad);
+Brillo = lerp(0.35, 0.55, humedo);
+return saturate(color);""" % (gp.FAR, gp.slopes("""(k.n({q} * float2(3.6, 2.2) + 13.0) * 0.016
+        + (llano ? smoothstep(0.02, 0.16, k.losa({q} * 0.75).x) * 0.030 : smoothstep(0.0, 0.06, k.sillar({q}, float2(1.15, 0.52)).x) * 0.018))""", "0.02"), gp.FAR)
+
+stone = Builder(FOLDER, "M_MazmorraPiedra", keep=True, used_with_instanced_static_meshes=True, tangent_space_normal=False)
+paint = stone.custom(FLOAT3, STONE, gp.SURFACE, P=stone.position(), N=stone.node(unreal.MaterialExpressionVertexNormalWS),
+                     Lejos=stone.node(unreal.MaterialExpressionPixelDepth), Color=stone.vector("Color", (0.24, 0.22, 0.27)),
+                     **{name: gp.node(stone.node, name) for name in ("Pinceladas", "Relieve", "Rugosidad")})
+stone.out(paint, unreal.MaterialProperty.MP_BASE_COLOR)
+for output, prop in (("Normal", unreal.MaterialProperty.MP_NORMAL), ("Rugoso", unreal.MaterialProperty.MP_ROUGHNESS),
+                     ("Brillo", unreal.MaterialProperty.MP_SPECULAR)):
+    stone.out(paint, prop, output)
+stone.done()
 
 glow = new_material("M_MazmorraBrillo")
 tint = color_param(glow, (0.45, 0.12, 0.95))

@@ -19,6 +19,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameViewportClient.h"
 #include "ForgeMenu.h"
+#include "ForgePauseMenu.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SWeakWidget.h"
 
@@ -54,11 +55,13 @@ void AForgeHUD::BeginPlay()
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(20.f, 20.f, 0.f, 200.f)[ForgeUi::MakeMenu(OwnerPC)]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 18.f)[ForgeUi::MakeAbilityBar(OwnerPC)];
 		GEngine->GameViewport->AddViewportWidgetContent(SNew(SWeakWidget).PossiblyNullContent(UiRoot), 10);
+		Pause = MakeShared<FForgePause>(OwnerPC);
 	}
 }
 
 void AForgeHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+	Pause.Reset();
 	if (UiRoot.IsValid() && GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(UiRoot.ToSharedRef());
@@ -189,7 +192,7 @@ void AForgeHUD::DrawHUD()
 	}
 	else
 	{
-		DrawText(TEXT("Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 270.f, 20.f, GEngine->GetSmallFont());
+		DrawText(TEXT("Esc: pausa   |   Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 350.f, 20.f, GEngine->GetSmallFont());
 	}
 
 	if (Hero->IsClimbableAhead() && !Hero->IsGathering() && !Hero->IsCrafting() && !Hero->FindInteractable())

@@ -14,6 +14,8 @@ import sys
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import graphics_params as gp  # noqa: E402
+from material_builder import FLOAT1, FLOAT3, Builder  # noqa: E402
 from pincel import PINCEL, ROOF, SUN_YAW  # noqa: E402
 from village_geometry import CRISTAL, HOJA, MADERA, METAL, PIEDRA, TEJA, TELA, YESO, Mesh, Side  # noqa: E402
 
@@ -991,92 +993,94 @@ OURS = re.compile(r"(Casa_[1-4]|Forja|Carpinteria|Comerciante|Almacen)(_\d\d|_Yu
 
 # ---- Unreal ---------------------------------------------------------------------------------------------------------
 
-mel = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
 
-# El color viene del vértice; aquí solo se le dan pinceladas, veta y algo de suciedad junto al suelo.
+# El color viene del vértice; aquí se le dan pinceladas, veta, algo de suciedad junto al suelo, relieve fino y brillo.
 PAINT = PINCEL + """
 float3 base = V.rgb * V.rgb;
 int tipo = (int)round(A * 7.0);
 float2 giro = float2(dot(UV, float2(0.82, 0.57)), dot(UV, float2(-0.57, 0.82)));
-float ancho = k.mancha(giro * float2(1.1, 2.6)), fino = k.mancha(giro * float2(3.6, 8.5) + 9.0);
-float t = ancho * 0.6 + fino * 0.4;
-float fuerza = 0.42;
-if (tipo == 1)        // Madera: la pincelada sigue la veta, con algún nudo
+float ancho = 0.5, t = 0.5, fuerza = 0.42;
+[branch] if (Pinceladas > 0.5)
 {
-    float onda = k.n(UV * float2(0.9, 3.0)) * 0.5;
-    t = k.mancha(float2(UV.x * 0.9, (UV.y + onda * 0.05) * 15.0)) * 0.65 + k.mancha(float2(UV.x * 2.6, UV.y * 34.0) + 5.0) * 0.35;
-    fuerza = 0.62;
+    ancho = k.mancha(giro * float2(1.1, 2.6));
+    float fino = k.mancha(giro * float2(3.6, 8.5) + 9.0);
+    t = ancho * 0.6 + fino * 0.4;
+    if (tipo == 1)        // Madera: la pincelada sigue la veta, con algún nudo
+    {
+        float onda = k.n(UV * float2(0.9, 3.0)) * 0.5;
+        t = k.mancha(float2(UV.x * 0.9, (UV.y + onda * 0.05) * 15.0)) * 0.65 + k.mancha(float2(UV.x * 2.6, UV.y * 34.0) + 5.0) * 0.35;
+        fuerza = 0.62;
+    }
+    else if (tipo == 2) { t = k.mancha(giro * float2(0.55, 1.5)) * 0.65 + fino * 0.35; fuerza = 0.30; }  // Cal
+    else if (tipo == 3) fuerza = 0.50;   // Teja
+    else if (tipo == 4) fuerza = 0.55;   // Metal
+    else if (tipo == 5) { t = k.mancha(UV * float2(5.0, 9.0)); fuerza = 0.28; }  // Tela
+    else if (tipo == 6) { t = k.mancha(giro * float2(2.2, 3.4)); fuerza = 0.55; }  // Cristal
 }
-else if (tipo == 2) { t = k.mancha(giro * float2(0.55, 1.5)) * 0.65 + fino * 0.35; fuerza = 0.30; }  // Cal
-else if (tipo == 3) fuerza = 0.50;   // Teja
-else if (tipo == 4) fuerza = 0.55;   // Metal
-else if (tipo == 5) { t = k.mancha(UV * float2(5.0, 9.0)); fuerza = 0.28; }  // Tela
-else if (tipo == 6) { t = k.mancha(giro * float2(2.2, 3.4)); fuerza = 0.55; }  // Cristal
 float s = (t - 0.5) * 2.0 * fuerza;
 // La sombra de la pincelada enfría un poco y la luz calienta: es lo que hace el resto de la zona.
 float3 color = base * (1.0 + s) * lerp(float3(0.93, 0.98, 1.08), float3(1.06, 1.01, 0.92), saturate(0.5 + s));
 color *= 1.0 + 0.12 * N.z;
 color *= lerp(0.70, 1.0, smoothstep(0.0, 0.85, P.z / 100.0 + (ancho - 0.5) * 0.35));
-"""
+color = saturate(color);
+
+// Relieve: veta en la madera, martillado en el metal, trazo ancho en piedra, cal y teja. Telas, cristal y hojas, lisas.
+Normal = float3(0.0, 0.0, 1.0);
+[branch] if (Relieve > 0.01 && Lejos < %.0f && tipo < 5)
+{
+    bool recto = tipo == 1 || tipo == 4;
+    float2 escala = tipo == 1 ? float2(2.6, 34.0) : tipo == 2 ? float2(1.1, 2.6) : tipo == 4 ? float2(13.0, 13.0) : float2(3.6, 8.5);
+    float hondo = tipo == 1 ? 0.0045 : tipo == 2 ? 0.020 : tipo == 4 ? 0.006 : 0.014;
+    float2 q0 = recto ? UV : giro, cuesta;
+    %s
+    if (!recto) cuesta = cuesta.x * float2(0.82, 0.57) + cuesta.y * float2(-0.57, 0.82);
+    Normal = normalize(float3(-cuesta * Relieve * smoothstep(%.0f, 900.0, Lejos), 1.0));
+}
+float liso = tipo == 4 ? 0.55 : tipo == 6 ? 0.45 : 0.92;
+float vario = tipo == 0 ? 0.76 + 0.18 * t : tipo == 1 ? 0.70 + 0.22 * t : tipo == 2 ? 0.90 : tipo == 3 ? 0.72 + 0.20 * t : tipo == 4 ? 0.36 + 0.34 * t : tipo == 6 ? 0.22 : 0.95;
+Rugoso = lerp(liso, vario, Rugosidad);
+Brillo = tipo == 4 ? 0.5 : lerp(0.2, tipo == 6 ? 0.5 : tipo == 1 || tipo == 3 ? 0.3 : 0.2, Rugosidad);
+// Cristal con luz cálida. En lo demás, un relleno mínimo y un rebote cálido en las caras de espaldas al sol: así una
+// fachada en sombra conserva su color. Con la luz rebotada de verdad, el relleno a mano baja.
+float rebote = smoothstep(-0.2, 0.9, dot(normalize(N).xy, float2(%.3f, %.3f)));
+Luz = tipo == 6 ? color * 0.42 * Decorado : color * float3(1.14, 1.0, 0.82) * (0.055 + 0.075 * rebote) * F * Relleno;
+// Hojas y telas dejan pasar algo de sol por detrás.
+Paso = color * (tipo == 7 ? 0.55 : 0.40);
+Deja = (tipo == 5 || tipo == 7) ? PasoDeLuz : 0.0;
+return color;
+""" % (gp.FAR, gp.slopes("k.n({q} * escala + 5.0) * hondo", "0.01"), gp.FAR,
+       math.cos(math.radians(SUN_YAW)), math.sin(math.radians(SUN_YAW)))
 
 
 def village_material(name="M_Pueblo_Pictorico", wind=None):
     """Un solo material para todo el pueblo: así cada edificio se dibuja de una vez. wind: código que mueve los vértices
     (cm), para la variante de las telas."""
-    path = f"{FOLDER}/{name}"
-    if assets.does_asset_exist(path):
-        mat = unreal.load_asset(path)
-        mel.delete_all_material_expressions(mat)
-    else:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-    mat.set_editor_property("used_with_nanite", True)
-
-    def node(cls, y, **values):
-        made = mel.create_material_expression(mat, cls, -900, y)
-        for key, value in values.items():
-            made.set_editor_property(key, value)
-        return made
-
-    vertex, where = node(unreal.MaterialExpressionVertexColor, 0), node(unreal.MaterialExpressionTruncateLWC, 200)
-    mel.connect_material_expressions(node(unreal.MaterialExpressionWorldPosition, 400), "", where, "")
-    inputs = {"V": (vertex, ""), "A": (vertex, "A"), "UV": (node(unreal.MaterialExpressionTextureCoordinate, 600), ""),
-              "N": (node(unreal.MaterialExpressionVertexNormalWS, 800), ""), "P": (where, "")}
-
-    def custom(kind, code, y, extra=None):
-        wires = {**inputs, **(extra or {})}
-        made = node(unreal.MaterialExpressionCustom, y, output_type=kind, code=code)
-        pins = []
-        for label in wires:
-            pin = unreal.CustomInput()
-            pin.set_editor_property("input_name", label)
-            pins.append(pin)
-        made.set_editor_property("inputs", pins)
-        for label, (source, output) in wires.items():
-            if not mel.connect_material_expressions(source, output, made, label):
-                raise RuntimeError(f"{name}: no se pudo conectar «{label}»")
-        return made
-
-    one, three = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
-    color = custom(three, PAINT + "return saturate(color);", 1000)
-    # Cristal con luz cálida. En lo demás, un relleno mínimo y un rebote cálido en las caras de espaldas al sol: así una
-    # fachada en sombra conserva su color.
-    away = "float2(%.3f, %.3f)" % (math.cos(math.radians(SUN_YAW)), math.sin(math.radians(SUN_YAW)))
-    fill = node(unreal.MaterialExpressionScalarParameter, 900, parameter_name="RellenoSombra", default_value=SHADE_FILL)
-    glow = custom(three, PAINT + f"""if (tipo == 6) return color * 0.42;
-float rebote = smoothstep(-0.2, 0.9, dot(normalize(N).xy, {away}));
-return color * float3(1.14, 1.0, 0.82) * (0.055 + 0.075 * rebote) * F;""", 1200, {"F": (fill, "")})
-    rough = custom(one, "return abs(A * 7.0 - 4.0) < 0.5 ? 0.55 : (A * 7.0 > 5.5 && A * 7.0 < 6.5 ? 0.45 : 0.92);", 1400)
-    shine = custom(one, "return abs(A * 7.0 - 4.0) < 0.5 ? 0.5 : 0.2;", 1600)
-    for source, prop in ((color, unreal.MaterialProperty.MP_BASE_COLOR), (glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR),
-                         (rough, unreal.MaterialProperty.MP_ROUGHNESS), (shine, unreal.MaterialProperty.MP_SPECULAR)):
-        if not mel.connect_material_property(source, "", prop):
-            raise RuntimeError(f"{name}: no se pudo conectar una salida")
-    if wind and not mel.connect_material_property(custom(three, wind, 1800, {"T": (node(unreal.MaterialExpressionTime, 1900), "")}), "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET):
-        raise RuntimeError(f"{name}: no se pudo conectar el viento")
-    mel.recompile_material(mat)
-    assets.save_loaded_asset(mat)
-    return mat
+    # Con nodo de atributos: el modelo de sombreado por píxel no tiene salida propia en Python (MP_ShadingModel está oculta).
+    b = Builder(FOLDER, name, keep=True, used_with_nanite=True, use_material_attributes=True,
+                shading_model=unreal.MaterialShadingModel.MSM_FROM_MATERIAL_EXPRESSION)
+    made = b.node(unreal.MaterialExpressionMakeMaterialAttributes)
+    vertex, where, uv = b.node(unreal.MaterialExpressionVertexColor), b.position(), b.node(unreal.MaterialExpressionTextureCoordinate)
+    outputs = {**gp.SURFACE, "Luz": FLOAT3, "Paso": FLOAT3, "Deja": FLOAT1}
+    paint = b.custom(FLOAT3, PAINT, outputs, V=vertex, A=(vertex, "A"), UV=uv, N=b.node(unreal.MaterialExpressionVertexNormalWS), P=where,
+                     Lejos=b.node(unreal.MaterialExpressionPixelDepth), F=b.scalar("RellenoSombra", SHADE_FILL), Relleno=gp.node(b.node, "RellenoSombra"),
+                     **{key: gp.node(b.node, key) for key in ("Pinceladas", "Relieve", "Rugosidad", "PasoDeLuz", "Decorado")})
+    b.wire(made, ("BaseColor",), paint)
+    for output, pin in (("Normal", "Normal"), ("Rugoso", "Roughness"), ("Brillo", "Specular"), ("Luz", "EmissiveColor"), ("Paso", "SubsurfaceColor")):
+        b.wire(made, (pin,), paint, output)
+    # Lo que deja pasar la luz se sombrea como hoja; el resto, normal.
+    choose = b.node(unreal.MaterialExpressionIf, const_b=0.5)
+    b.link(paint, choose, "A", "Deja")
+    leaf = b.node(unreal.MaterialExpressionShadingModel, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    solid = b.node(unreal.MaterialExpressionShadingModel, shading_model=unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    b.wire(choose, ("A > B", "AGreaterThanB"), leaf)
+    b.wire(choose, ("A == B", "A = B", "AEqualsB"), solid)
+    b.wire(choose, ("A < B", "ALessThanB"), solid)
+    b.wire(made, ("ShadingModel",), choose)
+    if wind:
+        b.wire(made, ("WorldPositionOffset",), b.custom(FLOAT3, wind, V=vertex, A=(vertex, "A"), UV=uv, P=where, T=b.node(unreal.MaterialExpressionTime)))
+    b.out(made, unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
+    return b.done()
 
 
 def bake(mesh, name, material, solid=False, nanite=True):

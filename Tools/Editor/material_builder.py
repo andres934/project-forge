@@ -35,6 +35,11 @@ class Builder:
         if not mel.connect_material_expressions(source, output, target, pin):
             raise RuntimeError(f"{self.mat.get_name()}: no se pudo conectar la entrada «{pin}»")
 
+    def wire(self, target, pins, source, output=""):
+        """Como link, cuando el nombre de la entrada cambia según la versión del motor."""
+        if not any(mel.connect_material_expressions(source, output, target, pin) for pin in pins):
+            raise RuntimeError(f"{self.mat.get_name()}: ninguna entrada se llama {pins}")
+
     def scalar(self, name, value):
         return self.node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=value)
 
@@ -46,8 +51,17 @@ class Builder:
         self.link(self.node(unreal.MaterialExpressionWorldPosition), near)
         return near
 
-    def custom(self, kind, code, **inputs):
+    def custom(self, kind, code, extra=None, **inputs):
+        """extra: {nombre: tipo} de más salidas, que el código rellena además de devolver la principal."""
         made = self.node(unreal.MaterialExpressionCustom, output_type=kind, code=code)
+        if extra:
+            outputs = []
+            for name, extra_kind in extra.items():
+                output = unreal.CustomOutput()
+                output.set_editor_property("output_name", name)
+                output.set_editor_property("output_type", extra_kind)
+                outputs.append(output)
+            made.set_editor_property("additional_outputs", outputs)
         pins = []
         for label in inputs:
             pin = unreal.CustomInput()
@@ -59,10 +73,10 @@ class Builder:
             self.link(source, made, label, output)
         return made
 
-    def out(self, source, prop):
+    def out(self, source, prop, output=""):
         if isinstance(source, float):
             source = self.node(unreal.MaterialExpressionConstant, r=source)
-        if not mel.connect_material_property(source, "", prop):
+        if not mel.connect_material_property(source, output, prop):
             raise RuntimeError(f"{self.mat.get_name()}: no se pudo conectar la salida {prop}")
 
     def done(self):

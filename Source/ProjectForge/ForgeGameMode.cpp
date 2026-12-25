@@ -2,6 +2,8 @@
 
 #include "ForgeCharacter.h"
 #include "ForgeFeel.h"
+#include "ForgeGraphics.h"
+#include "ForgeGraphicsBench.h"
 #include "ForgeHUD.h"
 
 #include "Animation/SkeletalMeshActor.h"
@@ -47,6 +49,8 @@ void AForgeGameMode::BeginPlay()
 	Super::BeginPlay();
 	Director.setCapacity(MaxAttackTokens);
 	Feel = GetWorld()->SpawnActor<AForgeFeel>();
+	Graphics = GetWorld()->SpawnActor<AForgeGraphics>();
+	AForgeGraphicsBench::StartFromCommandLine(GetWorld());
 
 	// Árboles de la zona (mallas esqueléticas de Megaplants, etiqueta "ArbolQuieto"): sin huesos calculados se
 	// dibujan emborronados, y actualizarlos cada fotograma cuesta ~7 ms en el hilo de juego. Así que se calcula

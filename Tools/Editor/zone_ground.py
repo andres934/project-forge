@@ -7,6 +7,7 @@ import math
 
 import unreal
 
+import graphics_params as gp
 from material_builder import FLOAT3, Builder
 from pincel import EARTH, GRASS, PAVING, PINCEL, f3
 from village_plan import STREETS
@@ -38,7 +39,7 @@ def village_lines():
 
 
 def ground_code(slabs):
-    """Color del suelo en un punto del mundo (P, cm). Lo usan el suelo y las matas: por eso se funden.
+    """Color del suelo en un punto del mundo (P, cm). Lo usan el suelo y las matas: por eso se funden. Pinceladas: 0 las quita.
 
     slabs: pinta también las losas del camino (las matas no las necesitan). earth_at() repite la tierra en Python.
     """
@@ -58,7 +59,8 @@ def ground_code(slabs):
     lines += village_lines()
     lines += [
         "float2 giro = float2(dot(p, float2(0.82, 0.57)), dot(p, float2(-0.57, 0.82)));",
-        "float trazo = k.mancha(giro * float2(0.55, 1.5)) * 0.6 + k.mancha(giro * float2(1.7, 4.2) + 9.0) * 0.4;",
+        "float trazo = 0.5;",
+        "[branch] if (Pinceladas > 0.5) trazo = k.mancha(giro * float2(0.55, 1.5)) * 0.6 + k.mancha(giro * float2(1.7, 4.2) + 9.0) * 0.4;",
         "float grande = k.n(p * 0.085) * 0.65 + k.n(p * 0.27 + 31.0) * 0.35;",
         "float t = saturate((grande - 0.5) * 1.3 + 0.48 + (trazo - 0.5) * %.3f);" % (BRUSH * 2.2),
         f"float3 hierba = k.tonos(t, {f3(GRASS[0])}, {f3(GRASS[1])}, {f3(GRASS[2])});",
@@ -75,11 +77,31 @@ def ground_code(slabs):
     return "\n".join(lines)
 
 
+# Altura del suelo en metros, con ruido suave (los bordes de mancha() salían como baldosas en la hierba): matices de tierra pisada y, en el camino, losas con el canto hundido.
+GROUND_HEIGHT = ("k.n(float2(dot({q}, float2(0.82, 0.57)), dot({q}, float2(-0.57, 0.82))) * float2(1.7, 4.2) + 9.0) * (0.012 + 0.022 * tierra)"
+                 " + (senda > 0.05 ? senda * smoothstep(0.02, 0.20, k.losa({q} * 1.25).x) * 0.035 : 0.0)")
+GROUND_SURFACE = """
+Normal = float3(0.0, 0.0, 1.0);
+[branch] if (Relieve > 0.01 && Lejos < %.0f)
+{
+    float2 q0 = p, cuesta;
+    %s
+    Normal = normalize(float3(-cuesta * Relieve * smoothstep(%.0f, 1000.0, Lejos), 1.0));
+}
+// La piedra pisada y las rodadas pulen algo más que la tierra suelta y el césped.
+Rugoso = lerp(0.95, lerp(lerp(0.96, 0.86, tierra * rodada), 0.60 + 0.22 * losa.y, piedra), Rugosidad);
+Brillo = lerp(0.15, 0.40, piedra * Rugosidad);
+return color;""" % (gp.FAR, gp.slopes(GROUND_HEIGHT, "0.02"), gp.FAR)
+
+
 def ground_material():
-    b = Builder(FOLDER, "M_Suelo_Pictorico", keep=True)
-    b.out(b.custom(FLOAT3, ground_code(True) + "\nreturn color;", P=b.position()), unreal.MaterialProperty.MP_BASE_COLOR)
-    b.out(0.95, unreal.MaterialProperty.MP_ROUGHNESS)
-    b.out(0.15, unreal.MaterialProperty.MP_SPECULAR)
+    b = Builder(FOLDER, "M_Suelo_Pictorico", keep=True, tangent_space_normal=False)
+    paint = b.custom(FLOAT3, ground_code(True) + GROUND_SURFACE, gp.SURFACE, P=b.position(), Lejos=b.node(unreal.MaterialExpressionPixelDepth),
+                     **{name: gp.node(b.node, name) for name in ("Pinceladas", "Relieve", "Rugosidad")})
+    b.out(paint, unreal.MaterialProperty.MP_BASE_COLOR)
+    for output, prop in (("Normal", unreal.MaterialProperty.MP_NORMAL), ("Rugoso", unreal.MaterialProperty.MP_ROUGHNESS),
+                         ("Brillo", unreal.MaterialProperty.MP_SPECULAR)):
+        b.out(paint, prop, output)
     return b.done()
 
 

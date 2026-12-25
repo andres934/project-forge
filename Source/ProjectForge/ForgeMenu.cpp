@@ -2,10 +2,9 @@
 
 #include "ForgeCharacter.h"
 #include "ForgeStation.h"
+#include "ForgeUiStyle.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/DragAndDrop.h"
-#include "Brushes/SlateColorBrush.h"
-#include "Styling/CoreStyle.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Images/SImage.h"
@@ -35,14 +34,9 @@
 
 namespace
 {
-// ---------------------------------------------------------------- Estilo (provisional hasta el hito 15)
+// ---------------------------------------------------------------- Estilo (ForgeUiStyle.h)
 
-const FLinearColor PanelColor(0.02f, 0.035f, 0.045f, 0.86f);
-const FLinearColor CardColor(0.09f, 0.1f, 0.1f, 0.92f);
-const FLinearColor CardDim(0.06f, 0.065f, 0.07f, 0.8f);
-const FLinearColor Gold(0.93f, 0.78f, 0.42f);
-const FLinearColor TextMain(0.92f, 0.9f, 0.85f);
-const FLinearColor TextDim(0.55f, 0.55f, 0.55f);
+using namespace ForgeUi;
 const FLinearColor Risk(1.f, 0.62f, 0.25f);
 const FLinearColor Safe(0.45f, 0.9f, 0.55f);
 
@@ -50,22 +44,6 @@ const FLinearColor Safe(0.45f, 0.9f, 0.55f);
 constexpr float MenuWidth = 470.f;
 constexpr float SlotW = 80.f;   // Ocho accesos y la definitiva caben en 756 de ancho
 constexpr float SlotH = 40.f;
-
-const FSlateBrush* White()
-{
-	static FSlateColorBrush Brush(FLinearColor::White);
-	return &Brush;
-}
-
-FSlateFontInfo Font(int32 Size, bool bBold = false)
-{
-	return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
-}
-
-FText Txt(const FString& S)
-{
-	return FText::FromString(S);
-}
 
 FString Utf8(const std::string& S)
 {
