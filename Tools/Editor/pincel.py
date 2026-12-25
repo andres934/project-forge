@@ -47,6 +47,14 @@ struct Pincel
         }
         return float2(b - a, quien);
     }
+    float2 sillar(float2 p, float2 medida)  // Hiladas de piedra a matajunta. x: distancia a la junta (m); y: número al azar
+    {
+        float2 b = p / medida;
+        float fila = floor(b.y);
+        b.x += 0.5 * fmod(abs(fila), 2.0) + 0.23 * h2(float2(fila, 3.0)).x;
+        float2 f = frac(b), d = min(f, 1.0 - f) * medida;
+        return float2(min(d.x, d.y), h2(floor(b) + 17.0).x);
+    }
     float3 tonos(float t, float3 a, float3 b, float3 c)
     {
         t = saturate(t);

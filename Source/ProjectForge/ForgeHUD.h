@@ -14,6 +14,7 @@ class GatherRun;
 }
 
 class AForgeCharacter;
+class FForgePause;
 
 UCLASS()
 class PROJECTFORGE_API AForgeHUD : public AHUD
@@ -27,6 +28,9 @@ public:
 
 	void AddDamageNumber(const FVector& WorldLocation, double Damage, bool bCritical, bool bFinisher, bool bBrokeGuard, bool bCounter = false, bool bWeakPoint = false);
 	void AddFloatingText(const FVector& WorldLocation, const FString& Text, const FLinearColor& Color, float Scale);
+
+	// Menú de pausa (Esc, ForgePauseMenu.h).
+	FForgePause* GetPause() const { return Pause.Get(); }
 
 private:
 	struct FDamageNumber
@@ -62,4 +66,5 @@ private:
 	bool bBossBar = false;  // La barra del jefe ocupa la parte de arriba
 	// Menú lateral y barra de habilidades (Slate, ForgeMenu.cpp), encima del lienzo del HUD.
 	TSharedPtr<SWidget> UiRoot;
+	TSharedPtr<FForgePause> Pause;
 };

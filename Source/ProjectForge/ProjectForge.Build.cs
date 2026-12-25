@@ -11,7 +11,7 @@ public class ProjectForge : ModuleRules
 		bUseUnity = false;
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "AIModule", "Slate", "SlateCore", "ProceduralMeshComponent", "ForgeCore"
+			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "AIModule", "Slate", "SlateCore", "ProceduralMeshComponent", "RHI", "RenderCore", "ForgeCore"
 		});
 	}
 }

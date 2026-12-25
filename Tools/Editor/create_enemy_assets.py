@@ -6,10 +6,16 @@ Crea en /Game/Local/Enemigos (no se sube al repositorio):
 - M_Ceniza: el mismo, pero se deshace. Lo pone FForgeAsh al morir un enemigo. «Ceniza» 0 = entero, 1 = nada; el frente sale
   de «Desde» y avanza por «Rumbo» (dirección partida por el largo del cuerpo); «Grano» = cm de los trozos; «Fuerza» =
   brillo de las piezas que ya brillaban (los cristales del jefe).
-Los borra y los vuelve a crear en cada ejecución. Uso, con el editor cerrado:
+Los dos llevan luz de contorno (graphics_params.py), que se apaga con el aviso. Los rehace en cada ejecución. Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_enemy_assets.py"
 """
+import os
+import sys
+
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import graphics_params as gp  # noqa: E402
 
 FOLDER = "/Game/Local/Enemigos"
 MEZCLA = 0.4  # Cuánto manda el ruido frente al avance recto: el mismo valor que AshNoiseShare en ForgeAsh.cpp
@@ -39,9 +45,12 @@ return lugar - lerp(-0.02, 1.02, T);
 
 def build(name, dissolves):
     path = f"{FOLDER}/{name}"
+    # Por dentro, sin borrarlo: así lo que ya lo usa no se queda sin material.
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        unreal.EditorAssetLibrary.delete_asset(path)
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     if not mat:
         raise RuntimeError(f"No se pudo crear {path}")
     # El maniquí tiene esqueleto: sin este permiso Unreal lo pinta con su gris por defecto.
@@ -118,11 +127,18 @@ def build(name, dissolves):
     wear = mix(-1000, 300, 0.55, 1.15, vertex, "A")
     surface = times(-450, -200, mix(-620, 0, white, times(-800, 200, vertex, wear), detail), tint)
     color = mix(-250, -200, surface, signal, strength)
-    shell = mix(-450, 400, 0.75, rough, detail)
+    # Apagada, toda la ropa brilla igual; encendida, cuero, tela y metal se distinguen.
+    varied = times(-600, 500, detail, gp.node(lambda cls, **values: node(cls, -1400, 1700, **values), "Rugosidad"))
+    shell = mix(-450, 400, 0.75, rough, varied)
 
     # Resplandor: ojos y runas; el aviso también brilla un poco, para leerse a la sombra.
     shine = times(-350, 650, times(-450, 650, times(-620, 650, vertex, glow), detail), 4.0)
     light = plus(-250, 700, shine, times(-450, 820, times(-620, 820, signal, strength), 0.12))
+
+    # Contorno: el aviso manda, así que con él desaparece.
+    rim = gp.rim_inputs(lambda cls, **values: node(cls, -1400, 1800, **values))
+    light = plus(-200, 740, light, times(-300, 900, custom(-600, 1800, FLOAT3, gp.RIM, Base=surface, **rim),
+                                         custom(-450, 1900, FLOAT1, "return 1.0 - saturate(S);", S=strength)))
 
     if dissolves:
         light = plus(-150, 760, light, times(-450, 950, tint, scalar("Fuerza", 1000, 0.0)))
