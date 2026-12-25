@@ -71,6 +71,7 @@ struct DramaConfig {
     double finisherStepSpeed = 350;   // cm/s
     double finisherDashSpeed = 2200;  // cm/s
     double airDash = 60;              // cm que avanza sin enemigo delante un golpe que salta hacia atrás para cargar
+    double comboDash = 130;           // cm que cruza como mucho un golpe del combo para llegar al enemigo; más lejos, solo su paso
 };
 
 FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
@@ -82,6 +83,8 @@ FORGECORE_API AttackAction finisherAction(const AttackAction& light, const Drama
 // deprisa que se aleja el enemigo y dt lo que dura este fotograma. Con backstep, en vez de dar el paso salta esos cm hacia atrás.
 FORGECORE_API double finisherApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg = {},
                                       double backstep = 0);
+// Por cuánto se multiplica el paso de un golpe del combo, de steps cm, para acabar a la distancia del puño.
+FORGECORE_API double stepStretch(double room, double steps, const DramaConfig& cfg = {});
 // Golpe corto (Puño plantado) a un enemigo recién roto, que recula: lo sigue durante toda la preparación.
 FORGECORE_API double chaseSpeed(double left, double room, double away, double dt, const DramaConfig& cfg = {});
 // Cámara durante la preparación, de windup s reales: se cierra hacia la espalda. Vuelve sola si el golpe no da.

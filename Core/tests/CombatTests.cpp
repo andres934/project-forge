@@ -38,6 +38,13 @@ TEST_CASE("El combo Relámpago corre sin parones, hace un silencio y por segundo
     fast.speed = 2;
     CHECK(std::abs(applyWeapon(m.combo[0], fast).chain - m.combo[0].chain / 2) < 1e-9);
     CHECK(applyWeapon(needleCombo()[0], fast).chain < 0);
+    // Con un clic cada 0,5 s la pose aún espera (la vuelta a la guardia son los últimos 16 fotogramas).
+    CHECK(std::abs(applyWeapon(m.combo[0], fast).settle - m.combo[0].settle / 2) < 1e-9);
+    for (std::size_t i = 0; i + 1 < m.combo.size(); ++i) {
+        const AttackAction& a = m.combo[i];
+        CHECK((a.windup + a.recovery + a.settle) * 1.4 - 16 / 60.0 > 0.5);
+        CHECK((a.windup + a.recovery + a.settle) * 1.4 < m.comboResetTime * 1.4);
+    }
 }
 
 TEST_CASE("El combo vuelve a empezar tras el ultimo golpe") {

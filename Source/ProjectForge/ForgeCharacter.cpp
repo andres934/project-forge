@@ -473,6 +473,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	UpdateAutosave(DeltaSeconds);
 	if (IsDead())
 	{
+		UpdateComboPose();
 		UpdateHitstop();
 		UpdateCameraShake(DeltaSeconds);
 		UpdateDeathPose(DeltaSeconds);
@@ -536,6 +537,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 		UpdateSpeed();
 	}
 
+	UpdateComboPose();
 	UpdateLockOn(DeltaSeconds);
 	UpdateExhaustionBreathing(DeltaSeconds);
 	UpdateFeel(DeltaSeconds);

@@ -35,6 +35,7 @@ struct AttackAction {
     double knockback = 0;     // cm/s: empuja al enemigo
     // Golpes encadenados: el final de cada uno es la carga del siguiente, así que cada golpe dice cuándo puede salir el otro.
     double chain = -1;        // s tras el impacto (menos de 0: la fracción de la recuperación de siempre)
+    double settle = 0;        // s que el cuerpo aguanta la pose tras la recuperación, ya libre para moverse o seguir el combo
     double backstep = 0;      // cm que salta hacia atrás al cargar, antes de cruzar de golpe hasta el enemigo
 };
 

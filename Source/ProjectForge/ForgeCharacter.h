@@ -421,6 +421,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaCameraMove = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaImpactFrame = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGhosts = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DashShowDistance = 35.f;  // cm de más que cruza un golpe del combo desde los que deja silueta y polvo
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaDim = 0.45f;  // Cuánto se oscurece la escena en el silencio
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") TArray<FSoftObjectPath> AnimeComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
@@ -886,6 +887,8 @@ private:
 	float AttackStopDistance = 0.f;
 	bool bAttackRootMotion = false;  // La animación del golpe trae sus pasos (el avance sale de ella)
 	void HoldAttackSpacing();
+	void UpdateComboPose();
+	TWeakObjectPtr<UAnimMontage> ComboMontage;  // Golpe del combo cuya pose espera al siguiente clic
 	void ChaseTarget(float DeltaSeconds);  // Golpes cuyo avance lo lleva el código fotograma a fotograma (EChase)
 	// Cruce: salta o da el paso, se clava cargando y cruza en el latigazo. Seguir: Puño plantado a un enemigo recién roto que recula.
 	enum class EChase : uint8 { None, Cross, Follow };

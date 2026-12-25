@@ -33,6 +33,8 @@ WeaponMoveset gauntletMoveset() {
     };
     const double chain[] = {2, 2, 2, 6, 20};  // Fotogramas entre el impacto y el golpe siguiente
     for (std::size_t i = 0; i < m.combo.size(); ++i) m.combo[i].chain = chain[i] * kFrame;
+    // Con clics lentos la pose del golpe espera al siguiente en vez de volver a la guardia entre uno y otro.
+    for (std::size_t i = 0; i + 1 < m.combo.size(); ++i) m.combo[i].settle = 25 * kFrame;
     m.combo.back().backstep = 45;
     // Mismo daño que un golpe del combo (el crítico por ejecución lo pone el contraataque) y coeficientes
     // de «contraataque perfecto» (1.3.1). Se lanza hasta 7 m hacia el objetivo.

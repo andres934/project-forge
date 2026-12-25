@@ -3,6 +3,7 @@
 #include "ForgeCharacter.h"
 
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -11,6 +12,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "ForgeFeel.h"
 #include "ForgeHUD.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -433,6 +435,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	CurrentAttack.recovery *= TimeScale;
 	CurrentAttack.hitInterval *= TimeScale;
 	CurrentAttack.chain *= TimeScale;
+	CurrentAttack.settle *= TimeScale;
 	CurrentAbility = Ability;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
@@ -510,17 +513,36 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 			FAnimExtractContext()).GetTranslation().Size2D());
 		SetAnimRootMotionTranslationScale(Steps > 1.f ? FMath::Clamp(Room / Steps, 0.f, GetLowCloser(Faced) > 1.f ? FMath::Max(1.f, LowReachStepStretch) : 1.f) : 1.f);
 	}
+	// La animación se ajusta a la duración del golpe para que encaje con la lógica.
+	const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery + CurrentAttack.settle +
+		FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
+	const float Rate = Anim ? FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.3f, 3.f) : 1.f;
+	if (bAttackRootMotion && Faced && !Ability && UsesDrama() && CurrentAttack.chain >= 0.0)
+	{
+		// Combo anime: si el enemigo no está al alcance del paso, el golpe cruza lo que falte y llega con el puño.
+		const float Room = DistanceTo2D(Faced) - StopDistance;
+		const float Steps = static_cast<float>(Anim->ExtractRootMotionFromRange(0.0, FMath::Min(Anim->GetPlayLength(), static_cast<float>(CurrentAttack.windup) * Rate),
+			FAnimExtractContext()).GetTranslation().Size2D());
+		const float Stretch = static_cast<float>(forge::stepStretch(Room, Steps, DramaRules));
+		SetAnimRootMotionTranslationScale(FMath::Max(GetAnimRootMotionTranslationScale(), Stretch));
+		if (Stretch > 1.f && Room - Steps > DashShowDistance)
+		{
+			LeaveGhost(0.22f, 0.5f, FLinearColor(1.f, 0.66f, 0.14f));
+			AForgeFeel::Fx(this, "rayo_salida", FeelFeet() + FVector(0.f, 0.f, 4.f));
+		}
+	}
 	HoldAttackSpacing();
 
+	ComboMontage.Reset();
 	if (Anim)
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
-			// La animación se ajusta a la duración del golpe para que encaje con la lógica.
-			const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery +
-				FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
-			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.3f, 3.f);
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, bChained ? 0.12f : 0.05f, 0.1f, Rate);
+			UAnimMontage* Montage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, bChained ? 0.12f : 0.05f, 0.1f, Rate);
+			if (CurrentAttack.settle > 0.0)
+			{
+				ComboMontage = Montage;
+			}
 		}
 	}
 }
@@ -543,6 +565,29 @@ void AForgeCharacter::CancelAttack()
 	SetAnimRootMotionTranslationScale(1.f);
 	MoveState = StaminaModel.exhausted() ? EForgeMoveState::Exhausted : EForgeMoveState::Walking;
 	UpdateSpeed();
+}
+
+void AForgeCharacter::UpdateComboPose()
+{
+	// Tras un golpe del combo la pose espera al clic siguiente, pero cualquier otra cosa manda: andar, saltar, cargar, cubrirse...
+	UAnimMontage* Montage = ComboMontage.Get();
+	if (!Montage || MoveState == EForgeMoveState::Attacking)
+	{
+		return;
+	}
+	UAnimSequence* Pose = nullptr;
+	float PoseTime = 0.f;
+	const bool bWaiting = (MoveState == EForgeMoveState::Walking || MoveState == EForgeMoveState::Exhausted) && !IsDead() &&
+		GetLastMovementInputVector().IsNearlyZero() && GetPendingMovementInputVector().IsNearlyZero() &&
+		!GetCharacterMovement()->IsFalling() && !GetChargePose(Pose, PoseTime);
+	if (!bWaiting)
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			AnimInstance->Montage_Stop(0.15f, Montage);
+		}
+		ComboMontage.Reset();
+	}
 }
 
 void AForgeCharacter::HoldAttackSpacing()

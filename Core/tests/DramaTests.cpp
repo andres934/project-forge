@@ -146,3 +146,12 @@ TEST_CASE("Puesta en escena: la cámara sigue suave aunque un golpe pise a otro 
     run(2);
     CHECK(track.pose().dolly == 0 && track.pose().roll == 0);
 }
+
+TEST_CASE("Los golpes del combo cruzan hasta el enemigo cercano, pero no persiguen al lejano") {
+    const DramaConfig cfg;
+    CHECK(std::abs(stepStretch(80, 14, cfg) * 14 - 80) < 1e-9);  // A unos 2 m: llega
+    CHECK(std::abs(stepStretch(7, 14, cfg) - 0.5) < 1e-9);       // Cerca: acorta el paso
+    CHECK(stepStretch(-5, 14, cfg) == 0);
+    CHECK(stepStretch(cfg.comboDash + 1, 14, cfg) == 1);         // Lejos: solo su paso
+    CHECK(stepStretch(80, 0, cfg) == 1);
+}

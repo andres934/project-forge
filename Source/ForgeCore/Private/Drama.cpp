@@ -59,8 +59,15 @@ AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg) {
     a.recovery = cfg.finisherRecovery;
     a.cameraShake = std::max(a.cameraShake, 0.6);
     a.chain = -1;
+    a.settle = 0;
     a.backstep = 0;
     return a;
+}
+
+double stepStretch(double room, double steps, const DramaConfig& cfg) {
+    if (steps <= 1) return 1;
+    if (room <= 0) return 0;
+    return room <= cfg.comboDash ? room / steps : std::min(1.0, room / steps);
 }
 
 double chaseSpeed(double left, double room, double away, double dt, const DramaConfig& cfg) {

@@ -7,7 +7,7 @@ golpe: cada una empieza en la pose exacta en que se cortó la anterior. Si no ha
 - relampago(): el elegido por Paola el 24 dic. Es el único que se crea en el juego (ALL).
 - marea() y eco(): GUARDADOS a petición suya. Idea a futuro: que el combo básico cambie según el tipo de guantelete. No se
   crean todavía: están tal como se vieron en la maqueta. Para usarlos hacen falta sus golpes en Combat.cpp, sus efectos (los
-  describe su texto), y «names», «cuts» y «recovery» para split(). La maqueta adelantaba además la raíz y los pies: en Marea,
+  describe su texto), y «names», «cuts», «recovery» y «settle» para split(). La maqueta adelantaba además la raíz y los pies: en Marea,
   10 cm desde 0,42 s, 34 más desde 0,82 s y 20 menos desde 1,19 s; en Eco, 46 cm desde 0,62 s.
 
 Tiempos en segundos de animación (los del núcleo por 1,4). hits: (tiempo, mano, dirección). cuts: cuándo puede salir el
@@ -17,7 +17,7 @@ from fist_anims import GUARD
 from forge_pose import V, sample
 
 F = 1.0 / 60.0
-HOLD = 0.10    # Tras el corte, lo que aguanta la pose por si el clic llega algo tarde
+BACK = 16 * F   # Lo que tarda en volver a la guardia; hasta entonces aguanta la pose por si el clic llega tarde
 SNAP = {"_snap": True}
 
 
@@ -84,6 +84,7 @@ def relampago():
     ]
     return {"names": ["FA_R_Uno", "FA_R_Dos", "FA_R_Tres", "FA_R_Costado", "FA_R_Final"], "keys": keys, "cuts": cuts,
             "recovery": [17 * F, 17 * F, 17 * F, 19 * F, 42 * F],
+            "settle": [25 * F, 25 * F, 25 * F, 25 * F, 0.0],  # AttackAction::settle: pose que espera al clic siguiente
             "hits": [(h[0], "l", (1, 0, 0)), (h[1], "r", (1, 0, 0)), (h[2], "l", (1, 0, 0)), (h[3], "r", (.6, -.8, 0)), (h[4], "r", (1, 0, 0))]}
 
 
@@ -162,10 +163,10 @@ def split(chain):
         keys += [(t - start, local(k)) for t, k in chain["keys"] if start + 1e-6 < t < cut - 1e-6]
         end = local(sample(chain["keys"], cut))
         keys.append((cut - start, end))
-        length = hit - start + chain["recovery"][i]
-        rest = min(cut - start + HOLD, length - 5 * F)
+        length = hit - start + chain["recovery"][i] + chain["settle"][i]
+        rest = length - BACK
         # Sigue un poco en la dirección del golpe: congelado del todo se vería muerto.
-        keys.append((rest, dict(end, pelvis_pos=tuple(a + b for a, b in zip(end["pelvis_pos"], V(0, 0, 1))))))
+        keys.append((rest, dict(end, pelvis_pos=tuple(a + b for a, b in zip(end["pelvis_pos"], V(1, 0, -2))))))
         # Vuelta a la guardia: recoge un pie y luego el otro, los dos por el aire.
         root = end["root_pos"]
         home = {k: tuple(a + b for a, b in zip(GUARD[k], root)) for k in ("foot_l", "foot_r")}
