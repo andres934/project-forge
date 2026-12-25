@@ -112,9 +112,9 @@ public:
 	// Pose de carga (puñetazo cargado): animación y tiempo en ella (= fracción de carga) mientras se mantiene el botón.
 	// Devuelve false si ahora no toca mostrarla. La aplica UForgeAnimInstance encima de la locomoción.
 	bool GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const;
-	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
 	// Deslizándose o frenando a ras de suelo, con suelo bajo los pies: hacia dónde mira ese suelo.
 	bool IsSlidePose(FVector& OutFloorNormal) const;
+	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
 	bool IsGuardPose() const { return MoveState == EForgeMoveState::Blocking && ActiveFamily == forge::WeaponFamily::Gauntlets && DrinkLeft <= 0.f; }
 	const TSharedPtr<const forge::HeadShape>& GetHeadShape() const { return ArmourVisual.GetHead(); }
 	double GetBracerThickness() const { return ArmourVisual.GetBracer(); }
@@ -383,6 +383,7 @@ public:
 	// Con un enemigo fijado: distancia a su cuerpo a la que se acaba si se empezó más cerca, y cuánto se rodea como mucho.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideNearEnd = 230.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideOrbitDegrees = 100.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideFloorReach = 60.f;  // cm a cada lado en los que se mira la cuesta para tumbarse
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGray = 1.f;  // Color que pierde el mundo en el esquive perfecto (0–1)
 	// La esquiva no gira al personaje: mantiene la guardia y sale hacia el lado pedido (se gira al terminar).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") bool bDodgeKeepsFacing = true;

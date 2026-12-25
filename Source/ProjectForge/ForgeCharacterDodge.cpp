@@ -88,7 +88,25 @@ bool AForgeCharacter::IsSlidePose(FVector& OutFloorNormal) const
 	{
 		return false;
 	}
-	OutFloorNormal = Movement->CurrentFloor.HitResult.ImpactNormal;
+	// La inclinación del suelo que ocupa el cuerpo tumbado, no solo la de debajo de la cápsula: así, en un quiebro o al llegar al
+	// pie de una roca, no sigue tumbado con la cuesta que ya deja atrás y no mete la pierna en lo que tiene delante.
+	const FVector Under = Movement->CurrentFloor.HitResult.ImpactNormal;
+	const FVector Feet = FeelFeet();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeSlideFloor), false, this);
+	auto Height = [&](const FVector& Out)
+	{
+		const double Same = -(Under.X * Out.X + Under.Y * Out.Y) / Under.Z;  // Si no se ve suelo (un borde), sigue la misma cuesta
+		const FVector At = Feet + Out;
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, 2.0 * SlideFloorReach), At - FVector(0.0, 0.0, 2.0 * SlideFloorReach),
+			ECC_Visibility, Params) && !Hit.bStartPenetrating;
+		return FMath::Clamp(bHit ? Hit.ImpactPoint.Z - Feet.Z : Same, -static_cast<double>(SlideFloorReach), static_cast<double>(SlideFloorReach));
+	};
+	const FVector Ahead = GetActorForwardVector().GetSafeNormal2D() * SlideFloorReach;
+	const FVector Side(-Ahead.Y, Ahead.X, 0.0);
+	const FVector AlongAhead = 2.0 * Ahead + FVector(0.0, 0.0, Height(Ahead) - Height(-Ahead));
+	const FVector AlongSide = 2.0 * Side + FVector(0.0, 0.0, Height(Side) - Height(-Side));
+	OutFloorNormal = FVector::CrossProduct(AlongAhead, AlongSide).GetSafeNormal();
 	return true;
 }
 
