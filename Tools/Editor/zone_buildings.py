@@ -1056,17 +1056,18 @@ return color;
 def village_material(name="M_Pueblo_Pictorico", wind=None):
     """Un solo material para todo el pueblo: así cada edificio se dibuja de una vez. wind: código que mueve los vértices
     (cm), para la variante de las telas."""
-    MP = unreal.MaterialProperty
-    b = Builder(FOLDER, name, keep=True, used_with_nanite=True, shading_model=unreal.MaterialShadingModel.MSM_FROM_MATERIAL_EXPRESSION)
+    # Con nodo de atributos: el modelo de sombreado por píxel no tiene salida propia en Python (MP_ShadingModel está oculta).
+    b = Builder(FOLDER, name, keep=True, used_with_nanite=True, use_material_attributes=True,
+                shading_model=unreal.MaterialShadingModel.MSM_FROM_MATERIAL_EXPRESSION)
+    made = b.node(unreal.MaterialExpressionMakeMaterialAttributes)
     vertex, where, uv = b.node(unreal.MaterialExpressionVertexColor), b.position(), b.node(unreal.MaterialExpressionTextureCoordinate)
     outputs = {**gp.SURFACE, "Luz": FLOAT3, "Paso": FLOAT3, "Deja": FLOAT1}
     paint = b.custom(FLOAT3, PAINT, outputs, V=vertex, A=(vertex, "A"), UV=uv, N=b.node(unreal.MaterialExpressionVertexNormalWS), P=where,
                      Lejos=b.node(unreal.MaterialExpressionPixelDepth), F=b.scalar("RellenoSombra", SHADE_FILL), Relleno=gp.node(b.node, "RellenoSombra"),
                      **{key: gp.node(b.node, key) for key in ("Pinceladas", "Relieve", "Rugosidad", "PasoDeLuz", "Decorado")})
-    b.out(paint, MP.MP_BASE_COLOR)
-    for output, prop in (("Normal", MP.MP_NORMAL), ("Rugoso", MP.MP_ROUGHNESS), ("Brillo", MP.MP_SPECULAR), ("Luz", MP.MP_EMISSIVE_COLOR),
-                         ("Paso", MP.MP_SUBSURFACE_COLOR)):
-        b.out(paint, prop, output)
+    b.wire(made, ("BaseColor",), paint)
+    for output, pin in (("Normal", "Normal"), ("Rugoso", "Roughness"), ("Brillo", "Specular"), ("Luz", "EmissiveColor"), ("Paso", "SubsurfaceColor")):
+        b.wire(made, (pin,), paint, output)
     # Lo que deja pasar la luz se sombrea como hoja; el resto, normal.
     choose = b.node(unreal.MaterialExpressionIf, const_b=0.5)
     b.link(paint, choose, "A", "Deja")
@@ -1075,9 +1076,10 @@ def village_material(name="M_Pueblo_Pictorico", wind=None):
     b.wire(choose, ("A > B", "AGreaterThanB"), leaf)
     b.wire(choose, ("A == B", "A = B", "AEqualsB"), solid)
     b.wire(choose, ("A < B", "ALessThanB"), solid)
-    b.out(choose, MP.MP_SHADING_MODEL)
+    b.wire(made, ("ShadingModel",), choose)
     if wind:
-        b.out(b.custom(FLOAT3, wind, V=vertex, A=(vertex, "A"), UV=uv, P=where, T=b.node(unreal.MaterialExpressionTime)), MP.MP_WORLD_POSITION_OFFSET)
+        b.wire(made, ("WorldPositionOffset",), b.custom(FLOAT3, wind, V=vertex, A=(vertex, "A"), UV=uv, P=where, T=b.node(unreal.MaterialExpressionTime)))
+    b.out(made, unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
     return b.done()
 
 
