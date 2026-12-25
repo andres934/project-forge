@@ -14,7 +14,7 @@ Tiempos en segundos de animación (los del núcleo por 1,4). hits: (tiempo, mano
 golpe siguiente. Los pies y la raíz van en el suelo del principio del combo: split() los pasa al de cada golpe.
 """
 from fist_anims import GUARD
-from forge_pose import V, sample
+from forge_pose import V, _lerp_value, sample
 
 F = 1.0 / 60.0
 BACK = 16 * F   # Lo que tarda en volver a la guardia; hasta entonces aguanta la pose por si el clic llega tarde
@@ -174,11 +174,21 @@ def split(chain):
         def halfway(foot):
             return tuple((a + b) / 2 + c for a, b, c in zip(end[foot], home[foot], V(0, 0, 6)))
 
-        back = [rest + (length - rest) * u for u in (0.25, 0.5, 0.75)]
-        keys.append((back[0], {"foot_r": halfway("foot_r"), "foot_l": end["foot_l"]}))
-        keys.append((back[1], {"foot_r": home["foot_r"], "foot_l": end["foot_l"]}))
-        keys.append((back[2], {"foot_l": halfway("foot_l")}))
-        keys.append((length, dict(GUARD, extend_l=0.0, extend_r=0.0, root_pos=root, **home)))
+        # El cuerpo vuelve a la vez que los pies. Hay que darlo en cada clave: si no, hereda la pose del golpe y se queda
+        # congelado hasta la última, y manos y tronco caen a la guardia de un tirón.
+        guard = dict(end, **dict(GUARD, extend_l=0.0, extend_r=0.0, root_pos=root, **home))
+
+        def body(u):
+            u = u * u * (3 - 2 * u)
+            return {k: _lerp_value(v, guard[k], u) for k, v in end.items()}
+
+        def back(u, foot_l, foot_r):
+            keys.append((rest + (length - rest) * u, dict(body(u), foot_l=foot_l, foot_r=foot_r)))
+
+        back(0.25, end["foot_l"], halfway("foot_r"))
+        back(0.5, end["foot_l"], home["foot_r"])
+        back(0.75, halfway("foot_l"), home["foot_r"])
+        keys.append((length, guard))
         moves = max(abs(c) for c in root) > 0.5
         out.append({"name": name, "length": length, "contact": hit - start, "keys": keys, "root_motion": moves})
     return out

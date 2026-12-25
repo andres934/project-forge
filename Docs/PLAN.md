@@ -91,7 +91,7 @@ Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `
   silencio de medio segundo en el que salta 45 cm atrás, y un directo que cruza hasta el enemigo. Dorado, con rayos y dos
   sonidos propios. Por segundo pega como el combo anterior, con más peso en el último golpe.
   Con clics lentos la pose de cada golpe espera al siguiente (`settle`) y cada golpe cruza hasta 130 cm para llegar al enemigo
-  (`comboDash`); más lejos solo da su paso (Paola, 25 dic: corregir ambas cosas).
+  (`comboDash`); más lejos solo da su paso, y nunca se sale de un borde (Paola, 25 dic: corregir ambas cosas).
 - **Guardados para el futuro** (Paola, 24 dic): los combos Marea y Eco, en `combo_chains.py`. Idea: que el combo básico cambie
   según el tipo de guantelete. Sin construir.
 - **Contraste.** Los primeros golpes apenas paran el tiempo. Lo grande se guarda para el último, romper la guardia y rematar.

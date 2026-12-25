@@ -888,6 +888,7 @@ private:
 	bool bAttackRootMotion = false;  // La animación del golpe trae sus pasos (el avance sale de ella)
 	void HoldAttackSpacing();
 	void UpdateComboPose();
+	bool bHoldLedge = false;  // Durante un golpe del combo anime no se sale de los bordes
 	TWeakObjectPtr<UAnimMontage> ComboMontage;  // Golpe del combo cuya pose espera al siguiente clic
 	void ChaseTarget(float DeltaSeconds);  // Golpes cuyo avance lo lleva el código fotograma a fotograma (EChase)
 	// Cruce: salta o da el paso, se clava cargando y cruza en el latigazo. Seguir: Puño plantado a un enemigo recién roto que recula.

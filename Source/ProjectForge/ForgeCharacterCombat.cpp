@@ -532,6 +532,9 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		}
 	}
 	HoldAttackSpacing();
+	// El combo anime cruza más de un metro: que no se tire por un borde detrás del enemigo.
+	bHoldLedge = !Ability && UsesDrama() && CurrentAttack.chain >= 0.0;
+	GetCharacterMovement()->bCanWalkOffLedges = !bHoldLedge;
 
 	ComboMontage.Reset();
 	if (Anim)
@@ -569,6 +572,11 @@ void AForgeCharacter::CancelAttack()
 
 void AForgeCharacter::UpdateComboPose()
 {
+	if (bHoldLedge && MoveState != EForgeMoveState::Attacking)
+	{
+		bHoldLedge = false;
+		GetCharacterMovement()->bCanWalkOffLedges = true;
+	}
 	// Tras un golpe del combo la pose espera al clic siguiente, pero cualquier otra cosa manda: andar, saltar, cargar, cubrirse...
 	UAnimMontage* Montage = ComboMontage.Get();
 	if (!Montage || MoveState == EForgeMoveState::Attacking)
