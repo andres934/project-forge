@@ -628,8 +628,9 @@ private:
 	void StartSlide(const FVector& Direction, float Distance, float Duration);
 	void UpdateSlide(float DeltaSeconds);
 	void FeelSlide();
+	void FeelWind();  // Aire que dejan atrás la cabeza, las manos, el pecho y el pie
 	// Esquive perfecto: el mundo se frena y pierde el color; el jugador no.
-	void StageDodge();
+	void StagePerfect(const forge::Staging& Stage);  // También el parry y la preparación del contraataque
 	void UpdateDodgeGray(double WorldSpeed);
 	void EndDodgeSlow();
 	void UpdateSprint(float DeltaSeconds);
@@ -647,6 +648,7 @@ private:
 	void GrantStaminaExperience();
 	void AttackPressed();
 	void LightAttack();
+	bool StartAnswer();  // Contraataque de anime: el esquive perfecto o el parry siguen en el golpe
 	void AttackReleased();
 	void TogglePanel();
 	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim, const forge::AbilityDef* Ability = nullptr);
@@ -923,7 +925,7 @@ private:
 	TWeakObjectPtr<UAnimMontage> ComboMontage;  // Golpe del combo cuya pose espera al siguiente clic
 	void ChaseTarget(float DeltaSeconds);  // Golpes cuyo avance lo lleva el código fotograma a fotograma (EChase)
 	// Cruce: salta o da el paso, se clava cargando y cruza en el latigazo. Seguir: Puño plantado a un enemigo recién roto que recula.
-	enum class EChase : uint8 { None, Cross, Follow };
+	enum class EChase : uint8 { None, Cross, Follow, Answer };
 	EChase Chase = EChase::None;
 	float ChaseAirRoom = 0.f;  // cm que le quedan por cruzar sin enemigo delante
 	void StepBackFromBody(float DeltaSeconds);
@@ -1048,6 +1050,8 @@ private:
 	forge::DefenseState Defense;
 	bool bBlockHeld = false;
 	float ParryPoseLeft = 0.f;
+	bool bParryLanded = false;  // Desviado: el clic ya puede salir en contraataque
+	TWeakObjectPtr<UAnimMontage> ParryMontage;
 	float StaggerTimeLeft = 0.f;
 	float SinceCombat = 1e6f;
 

@@ -54,6 +54,10 @@ void DefenseState::tick(double dt, bool invulnerable) {
     }
 }
 
+void DefenseState::holdCounter(double seconds) {
+    if (counterLeft_ > 0) counterLeft_ = std::max(counterLeft_, seconds);
+}
+
 bool DefenseState::consumeCounter() {
     if (counterLeft_ <= 0) return false;
     counterLeft_ = 0;

@@ -39,6 +39,12 @@ struct AttackAction {
     double backstep = 0;      // cm que salta hacia atrás al cargar, antes de cruzar de golpe hasta el enemigo
 };
 
+// Contraataque de anime con guanteletes (Paola, 25 dic): tras un esquive perfecto, un gancho que sale del suelo; tras un parry, un
+// directo que entra por debajo del brazo desviado. Los dos cuentan como «contraataque perfecto» (1.3.1). Tiempos al compás de
+// Tools/Editor/counter_anims.py.
+FORGECORE_API AttackAction answerAction(bool fromDodge);
+FORGECORE_API bool isAnswer(const std::string& action);
+
 struct ChargeConfig {
     double minHold = 0.30;        // s: por debajo es un golpe ligero
     double fullCharge = 1.20;     // s para la carga completa

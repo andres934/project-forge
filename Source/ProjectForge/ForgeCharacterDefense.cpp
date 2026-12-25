@@ -4,6 +4,7 @@
 #include "ForgeCharacter.h"
 
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -69,6 +70,14 @@ void AForgeCharacter::ParryPressed()
 	}
 	MoveState = EForgeMoveState::Parrying;
 	ParryPoseLeft = static_cast<float>(Defense.config().parryWindow) + 0.05f;
+	bParryLanded = false;
+	ParryMontage.Reset();
+	UAnimSequence* Sweep = UsesDrama() ? NamedAnim(TEXT("parry_gesto")) : nullptr;
+	if (UAnimInstance* AnimInstance = Sweep ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		SetAnimRootMotionTranslationScale(1.f);
+		ParryMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Sweep, TEXT("DefaultSlot"), 0.03f, 0.12f);
+	}
 	bSprinting = false;
 	GetCharacterMovement()->StopMovementImmediately();
 	Metrics.add(SessionTime(), "parry_intento");
@@ -90,6 +99,7 @@ void AForgeCharacter::UpdateDefense(float DeltaSeconds)
 	if (Defense.takeParryFailed())
 	{
 		// Parry al aire: el personaje queda clavado un instante (2.3).
+		bParryLanded = false;
 		MoveState = EForgeMoveState::Parrying;
 		ParryPoseLeft = static_cast<float>(Defense.config().parryFailRecovery);
 		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 110.f), TEXT("Parry fallido"), FLinearColor(0.7f, 0.7f, 0.7f), 1.3f);
@@ -114,6 +124,7 @@ void AForgeCharacter::UpdateDefense(float DeltaSeconds)
 		ParryPoseLeft -= DeltaSeconds;
 		if (ParryPoseLeft <= 0.f)
 		{
+			ComboMontage = ParryMontage;  // Al moverse o hacer otra cosa, el gesto se corta
 			ReturnToIdleState();
 		}
 		break;
@@ -221,6 +232,9 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 		StartHitstop(0.08f * HitstopScale, From);
 		ShakeStrength = FMath::Max(ShakeStrength, 0.35f * CameraShakeScale);
 		ParryPoseLeft = FMath::Min(ParryPoseLeft, 0.1f);  // Desviado: libre para contraatacar
+		bParryLanded = true;
+		CounterTarget = From;
+		StagePerfect(forge::parryStaging(DramaRules));
 		AddMomentum((Abilities.config().momentumPerParry));
 		if (Out.fromStance && bStanceAutoCounter && MoveState == EForgeMoveState::Stance)
 		{
@@ -239,7 +253,7 @@ void AForgeCharacter::ReceiveEnemyAttack(const forge::IncomingAttack& Attack, AA
 	case forge::DefenseResult::PerfectDodge:
 		ShowFloatingText(TextAt, TEXT("ESQUIVA PERFECTA"), FLinearColor(0.3f, 1.f, 0.3f), 2.f);
 		CounterTarget = From;
-		StageDodge();
+		StagePerfect(forge::dodgeStaging(DramaRules));
 		AddMomentum((Abilities.config().momentumPerPerfectDodge));
 		break;
 	case forge::DefenseResult::Missed:

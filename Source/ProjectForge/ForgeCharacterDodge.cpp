@@ -144,14 +144,8 @@ void AForgeCharacter::UpdateSlide(float DeltaSeconds)
 	SetActorRotation(FRotator(0.0, FMath::RadiansToDegrees(SlidePath.facing(To)), 0.0));
 }
 
-void AForgeCharacter::FeelSlide()
+void AForgeCharacter::FeelWind()
 {
-	const AForgeFeel* Feel = AForgeFeel::Get(this);
-	if (!Feel || !Feel->HasVisuals())
-	{
-		return;
-	}
-	// Aire que se queda atrás desde la cabeza, las manos, el pecho y el pie.
 	const bool bFirst = SlidePoints.Num() != UE_ARRAY_COUNT(WindBones);
 	SlidePoints.SetNumZeroed(UE_ARRAY_COUNT(WindBones));
 	for (int32 i = 0; i < static_cast<int32>(UE_ARRAY_COUNT(WindBones)); ++i)
@@ -163,6 +157,16 @@ void AForgeCharacter::FeelSlide()
 		}
 		SlidePoints[i] = At;
 	}
+}
+
+void AForgeCharacter::FeelSlide()
+{
+	const AForgeFeel* Feel = AForgeFeel::Get(this);
+	if (!Feel || !Feel->HasVisuals())
+	{
+		return;
+	}
+	FeelWind();
 
 	// Surco: dos orillas de aire a ras de suelo y lo que levanta entre ellas.
 	const FVector Feet = FeelFeet();

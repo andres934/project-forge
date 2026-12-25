@@ -43,6 +43,17 @@ WeaponMoveset gauntletMoveset() {
     return m;
 }
 
+AttackAction answerAction(bool fromDodge) {
+    AttackAction a = fromDodge
+        ? AttackAction{"uppercut_contraataque", "Gancho desde el suelo", 1.0, 30, 1.5, 0.4, 18 * kFrame, 30 * kFrame, 190, 70, 0.070, 0.6, 700}
+        : AttackAction{"contragolpe_parry", "Contragolpe", 1.0, 30, 1.5, 0.4, 13 * kFrame, 28 * kFrame, 190, 70, 0.070, 0.6, 320};
+    a.chain = (fromDodge ? 16 : 13) * kFrame;
+    a.settle = 14 * kFrame;
+    return a;
+}
+
+bool isAnswer(const std::string& action) { return action == "uppercut_contraataque" || action == "contragolpe_parry"; }
+
 WeaponMoveset swordMoveset() {
     // Ilustrativo (1.5.2): la espada pega más por golpe que los guanteletes (50 frente a 40), algo más despacio
     // y con más impacto. Combo corte, revés, estocada y tajo descendente.

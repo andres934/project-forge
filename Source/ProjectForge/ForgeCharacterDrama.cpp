@@ -23,6 +23,7 @@ constexpr int32 GhostCount = 8;
 constexpr float WarmUpSeconds = 0.3f;
 const FLinearColor GhostColor(0.10f, 0.72f, 1.f);
 const FLinearColor GhostGold(1.f, 0.66f, 0.14f);
+const FLinearColor GhostWind(0.45f, 1.f, 0.72f);
 } // namespace
 
 void AForgeCharacter::SetupDrama()
@@ -62,13 +63,13 @@ void AForgeCharacter::SetupDrama()
 	}
 }
 
-void AForgeCharacter::StageDodge()
+void AForgeCharacter::StagePerfect(const forge::Staging& Stage)
 {
 	if (!bAnimeCombat || DramaSlowMotion <= 0.f)
 	{
 		return;
 	}
-	SlowStage = forge::dodgeStaging(DramaRules);
+	SlowStage = Stage;
 	SlowStart = GetWorld()->GetRealTimeSeconds();
 	bSlowing = bDodgeSlow = true;
 	DramaCamera.play(SlowStage.camera);
@@ -127,6 +128,33 @@ void AForgeCharacter::EndDodgeSlow()
 	}
 }
 
+bool AForgeCharacter::StartAnswer()
+{
+	const bool bDodge = Defense.counterFromDodge();
+	UAnimSequence* Anim = UsesDrama() ? NamedAnim(bDodge ? TEXT("contra_esquive") : TEXT("contra_parry")) : nullptr;
+	if (!Anim)
+	{
+		return false;
+	}
+	const forge::AttackAction Answer = forge::answerAction(bDodge);
+	const IForgeCombatant* Target = Cast<IForgeCombatant>(FindGapCloseTarget(Answer.gapClose));
+	if (!bDodge && (!Target || Target->GetBreak().vulnerable()))
+	{
+		return false;  // Si el parry lo ha roto, toca el remate; si no hay nadie a mano (un proyectil), el combo
+	}
+	bChainingHit = true;  // Sale de la pose en que haya quedado la defensa, sin pasar por la guardia
+	StartAttack(Answer, Anim);
+	Chase = EChase::Answer;
+	ChaseAirRoom = static_cast<float>(DramaRules.airDash);
+	CurrentLungeSpeed = 0.f;
+	GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	SetDashBraking(true);
+	SlidePoints.Reset();
+	Defense.holdCounter(CurrentAttack.windup + 0.2);
+	StagePerfect(forge::counterHold(CurrentAttack.windup, DramaRules));
+	return true;
+}
+
 bool AForgeCharacter::UsesDrama() const
 {
 	return bAnimeCombat && FeelsFists();
@@ -176,7 +204,22 @@ void AForgeCharacter::ChaseTarget(float DeltaSeconds)
 	const FVector To = Target ? (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() : GetActorForwardVector();
 	const float Room = Target ? static_cast<float>(DistanceTo2D(Target)) - AttackStopDistance : ChaseAirRoom;
 	const double Away = Target ? Target->GetVelocity() | To : 0.0;
-	CurrentLungeSpeed = static_cast<float>(Chase == EChase::Follow ? forge::chaseSpeed(Left, Room, Away, DeltaSeconds, DramaRules)
+	if (Chase == EChase::Answer)
+	{
+		const bool bLeaving = 1.f - Left / FMath::Max(0.01f, static_cast<float>(CurrentAttack.windup)) >= DramaRules.counterLeaveFrom;
+		if (bLeaving && !bLeftForDash)
+		{
+			bLeftForDash = true;
+			AForgeFeel::Fx(this, "ras_salida", FeelFeet() + FVector(0.f, 0.f, 4.f));
+			AForgeFeel::Sound(this, "deslizar", GetActorLocation(), 1.f, 1.15f);
+		}
+		if (bLeaving)
+		{
+			FeelWind();
+		}
+	}
+	CurrentLungeSpeed = static_cast<float>(Chase == EChase::Answer ? forge::counterApproach(Left, CurrentAttack.windup, Room, Away, DeltaSeconds, DramaRules)
+		: Chase == EChase::Follow ? forge::chaseSpeed(Left, Room, Away, DeltaSeconds, DramaRules)
 		: forge::finisherApproach(Left, CurrentAttack.windup, Room, Away, DeltaSeconds, DramaRules, CurrentAttack.backstep));
 	if (!Target && CurrentLungeSpeed > 0.f)
 	{
@@ -207,6 +250,7 @@ bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit
 	forge::BeatInput In;
 	In.finisher = Outcome.finisher;
 	In.brokeGuard = Outcome.brokeGuard;
+	In.counter = Outcome.counter;
 	In.impact = Hit.impact / FMath::Max(0.1, ActiveWeapon.impact);
 	In.hits = Hit.hits;
 	In.channel = bChanneling;
@@ -218,6 +262,13 @@ bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit
 	if (Target && Stage.throwSpeed > 0.0 && Hit.knockback <= 0.0 && Hit.launch <= 0.0 && !bGroundFinisherPending)
 	{
 		Target->ApplyKnock(Direction.GetSafeNormal2D() * Stage.throwSpeed + FVector(0.0, 0.0, Stage.throwLift));
+	}
+
+	// El contraataque aparta al enemigo sin sacarlo del alcance del combo: el directo empuja y el gancho levanta.
+	if (Target && Beat == forge::Beat::Counter && forge::isAnswer(Hit.id))
+	{
+		const bool bRise = Hit.id == "uppercut_contraataque";
+		Target->ApplyKnock(Direction.GetSafeNormal2D() * DramaRules.counterThrow * (bRise ? 0.35 : 1.0) + FVector(0.0, 0.0, bRise ? DramaRules.counterLift : 0.0));
 	}
 
 	// Varios alcanzados a la vez: una sola puesta en escena, la del más importante.
@@ -388,7 +439,7 @@ void AForgeCharacter::UpdateGhosts(float RealDelta)
 		if (Before <= (bAccent ? 0.055f : 0.03f))
 		{
 			GhostTimer = 0.014f;
-			LeaveGhost(bFinisherStrike ? 0.40f : (bAccent ? 0.22f : 0.12f), bAccent ? 0.5f : 0.3f, bFinisherStrike || forge::isLightning(CurrentAttack.id) ? GhostGold : GhostColor);
+			LeaveGhost(bFinisherStrike ? 0.40f : (bAccent ? 0.22f : 0.12f), bAccent ? 0.5f : 0.3f, forge::isAnswer(CurrentAttack.id) ? GhostWind : bFinisherStrike || forge::isLightning(CurrentAttack.id) ? GhostGold : GhostColor);
 		}
 	}
 }

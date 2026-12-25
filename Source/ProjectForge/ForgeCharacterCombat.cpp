@@ -205,7 +205,7 @@ void AForgeCharacter::AttackReleased()
 		return;
 	}
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
+		(MoveState == EForgeMoveState::Parrying && !bParryLanded) || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
 	{
 		return;
 	}
@@ -237,6 +237,10 @@ void AForgeCharacter::AttackReleased()
 
 void AForgeCharacter::LightAttack()
 {
+	if (MoveState != EForgeMoveState::Attacking && Defense.counterReady() && StartAnswer())
+	{
+		return;
+	}
 	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (acercamiento + golpe).
 	if (MoveState != EForgeMoveState::Attacking && Defense.counterFromDodge() && Moveset.counter.gapClose > 0.0)
 	{

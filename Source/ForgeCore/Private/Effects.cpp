@@ -195,6 +195,33 @@ std::vector<FxRecipe> buildCatalog() {
         wave(C::Ring, F::Camera, 30, 170, 0.20, Gold, Ember, 4),
         sparks(16, 1500, 110, 9, 0.42, White, Gold, 12),
     }, light(Gold, 2.2, 480, 0.14)});
+    {
+        // Contraataques: un corte de aire en la dirección del golpe. El gancho sube y levanta el suelo; el directo atraviesa.
+        FxEmitter gust = sparks(10, 2600, 9, 13, 0.28, White, Wind, 4);
+        gust.gravity = 0;
+        gust.stretch = 10;
+        FxEmitter splash = flash(C::Splash, 210, 0.20, White, Wind, 1.6);
+        splash.erodeTo = 0.8;
+        r.push_back({"contra_gancho", {
+            flash(C::Star, 150, 0.10, White, Wind, 2.6),
+            splash,
+            gust,
+            wave(C::Ring, F::Axis, 40, 230, 0.22, White, Wind, 2.6),
+            with(wave(C::Ring, F::Axis, 35, 180, 0.28, Wind, DeepFlow, 2), 0.06, 95),
+            sparks(24, 1500, 60, 9, 0.42, White, Wind, 8),
+            shards(7, 760, 60, 10, 0.55, Rock, Rock, FxBlend::Alpha, 1),
+        }, light(Wind, 2.4, 620, 0.16)});
+        r.push_back({"contra_directo", {
+            flash(C::Star, 150, 0.10, White, Wind, 2.6),
+            splash,
+            flash(C::Speed, 330, 0.13, White, Wind, 1.4),
+            gust,
+            wave(C::Ring, F::Axis, 45, 280, 0.22, White, Wind, 2.6),
+            with(wave(C::Ring, F::Axis, 40, 220, 0.28, Wind, DeepFlow, 2), 0.05, 110),
+            sparks(26, 1700, 55, 9, 0.40, White, Wind, 8),
+            dust(6, 420, 85, 48, 0.5, Dust, 0.28),
+        }, light(Wind, 2.4, 620, 0.16)});
+    }
     r.push_back({"contraataque", {
         flash(C::Glint, 300, 0.20, White, Flow, 12),
         wave(C::Speed, F::Camera, 120, 330, 0.18, hot, Flow, 4),

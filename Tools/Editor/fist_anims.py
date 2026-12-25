@@ -572,4 +572,7 @@ def all_anims():
     importlib.reload(combo_chains)
     import slide_anims
     importlib.reload(slide_anims)
-    return [_snap_to_frames(flow_anims.apply_steps(f())) for f in ALL + flow_anims.ALL + anime_anims.ALL + combo_chains.ALL + slide_anims.ALL]
+    import counter_anims
+    importlib.reload(counter_anims)
+    return [_snap_to_frames(flow_anims.apply_steps(f())) for f in ALL + flow_anims.ALL + anime_anims.ALL + combo_chains.ALL + slide_anims.ALL
+                                                                + counter_anims.ALL]

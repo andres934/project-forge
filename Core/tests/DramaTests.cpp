@@ -166,3 +166,43 @@ TEST_CASE("Esquive perfecto: el mundo se frena sin color, el jugador casi no lo 
     CHECK(felt > 0.8 && felt <= 1);
     CHECK(s.freeze == 0 && s.impactFrame == 0);
 }
+
+TEST_CASE("Contraataque: espera agazapado y llega justo al enemigo, esté pegado o a cinco metros") {
+    for (const bool dodge : {true, false}) {
+        const AttackAction a = answerAction(dodge);
+        CHECK(isAnswer(a.id) && a.damageMultiplier == gauntletMoveset().counter.damageMultiplier);
+        const double windup = a.windup * 1.4;
+        for (const double start : {0.0, 60.0, dodge ? 500.0 : 180.0}) {
+            for (const double fps : {30.0, 60.0, 144.0}) {
+                const double dt = 1 / fps;
+                double room = start;
+                CHECK(counterApproach(windup * 0.9, windup, room, 0, dt) == 0);
+                for (double t = dt; t < windup; t += dt) room -= counterApproach(windup - t, windup, room, 0, dt) * dt;
+                CHECK(room > -1e-6 && room < 12);
+            }
+        }
+    }
+}
+
+TEST_CASE("Contraataque: el mundo sigue sin color hasta que llega el puño y luego vuelve solo") {
+    const DramaConfig cfg;
+    const double windup = 0.30;
+    const Staging s = counterHold(windup, cfg);
+    double own = 0, real = 0;
+    while (own < windup && real < 2) {
+        const double speed = worldSpeed(s, real);
+        CHECK(dodgeGray(speed, cfg) == 1);
+        own += speed * dodgeOwnSpeed(speed, cfg) / 240;
+        real += 1.0 / 240;
+    }
+    CHECK(real < 0.5);
+    CHECK(worldSpeed(s, s.slowSeconds) == 1);
+    BeatInput in;
+    in.counter = true;
+    in.impact = 30;
+    CHECK(beatOf(in) == Beat::Counter);
+    in.brokeGuard = true;
+    CHECK(beatOf(in) == Beat::Break);
+    in.finisher = true;
+    CHECK(beatOf(in) == Beat::Finisher);
+}

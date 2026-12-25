@@ -15,6 +15,7 @@ namespace forge {
 enum class Beat {
     Tap,       // Golpe normal del combo
     Accent,    // Último golpe del combo, cargado y habilidades pesadas
+    Counter,   // Contraataque tras parry o esquive perfecto: al mundo le vuelve el color
     Break,     // Rompe la guardia: «ahora»
     Finisher,  // Remate a un enemigo roto
 };
@@ -25,6 +26,7 @@ struct BeatInput {
     double impact = 0;    // De la acción, sin el arma
     int hits = 1;         // Impactos de la acción: las ráfagas no se paran en cada puño
     bool channel = false; // Puños de la Ráfaga
+    bool counter = false; // Contraataque tras parry o esquive perfecto
 };
 
 // Posición de la cámara respecto a la de siempre.
@@ -62,6 +64,16 @@ struct DramaConfig {
     double dodgeSlow = 0.30;
     double dodgeSlowSeconds = 0.55;
     double dodgeOwnPace = 0.85;       // 1 = el jugador no nota el freno; 0 = se frena como todo
+    // Parry: el mismo mundo sin color, más corto. El contraataque lo mantiene hasta que llega el puño, y entonces el color vuelve de golpe.
+    double parryFreeze = 0.08;
+    double parrySlowSeconds = 0.50;
+    double counterFreeze = 0.17;
+    double counterSlow = 0.40;
+    double counterSlowSeconds = 0.42;
+    double counterThrow = 240;        // cm/s: el directo empuja...
+    double counterLift = 240;         // ...y el gancho levanta
+    double counterLeaveFrom = 0.38;   // Fracción de la preparación que pasa agazapado antes de cruzar
+    double counterDashSpeed = 3600;   // cm/s como mucho al cruzar
     double impactFrame = 0.085;
     double finisherThrow = 420;
     double finisherLift = 260;
@@ -82,6 +94,11 @@ FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
 FORGECORE_API Staging stagingFor(Beat beat, const DramaConfig& cfg = {});
 
 FORGECORE_API Staging dodgeStaging(const DramaConfig& cfg = {});
+FORGECORE_API Staging parryStaging(const DramaConfig& cfg = {});
+// Mientras se prepara el contraataque (windup, s del jugador), el mundo sigue frenado y sin color; si el golpe no llega, vuelve solo.
+FORGECORE_API Staging counterHold(double windup, const DramaConfig& cfg = {});
+// Velocidad del cruce (cm/s) a left segundos del impacto: agazapado y, de golpe, hasta el enemigo.
+FORGECORE_API double counterApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg = {});
 // Por cuánto hay que acelerar al jugador cuando el mundo va a speed, y cuánto color ha perdido el mundo (0–1).
 FORGECORE_API double dodgeOwnSpeed(double speed, const DramaConfig& cfg = {});
 FORGECORE_API double dodgeGray(double speed, const DramaConfig& cfg = {});

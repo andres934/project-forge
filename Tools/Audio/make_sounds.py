@@ -311,6 +311,13 @@ def rayo(k, i):
     return k.room(drive(x, 2.2), 0.6, 0.22, 6500)
 
 
+def contragolpe(k, i):
+    # Todo se calla y vuelve de golpe: aspiración muy corta, contacto seco y una cola de aire que se abre.
+    x = mix((punch(k, 0.95, 0.34), 1, 0), (k.thump(84, 30, 0.8, 0.11), 0.95, 0.003), (k.crack(900, 7500, 3, 0.008, 0.010), 0.5, 0.002),
+            (k.whoosh(0.5, 240, 3400, 0.10, 1.4), 0.45, 0.01), (k.rumble(0.7, 34, 190), 0.3, 0.02))
+    return k.room(drive(x, 2.2), 0.55, 0.22)
+
+
 def critico(k, i):
     base = (1318, 1480, 1568)[i % 3]
     return k.room(mix((k.bell(base, 0.55, 0.26), 0.8, 0), (k.crack(2600, 11000, 2, 0.006, 0.006), 0.6, 0), (k.metal(2300, 0.3, tau=0.07), 0.3, 0)), 0.3, 0.2, 9000)
@@ -918,7 +925,7 @@ def campana(k, i):
 # contacto y el golpe suena a bombo lejano. Cuanto más grande el golpe, más grave; los premios, más brillo.
 SHARES = {
     "chispazo": (3, 17, 42, 38), "rayo": (28, 26, 21, 25),
-    "golpe_ligero": (14, 42, 26, 18), "golpe_medio": (24, 38, 23, 15), "golpe_pesado": (34, 33, 20, 13), "golpe_remate": (38, 30, 18, 14),
+    "golpe_ligero": (14, 42, 26, 18), "golpe_medio": (24, 38, 23, 15), "golpe_pesado": (34, 33, 20, 13), "golpe_remate": (38, 30, 18, 14), "contragolpe": (36, 30, 19, 15),
     "ruptura": (30, 20, 16, 34), "enemigo_cae": (28, 40, 20, 12), "pisoton": (38, 33, 18, 11), "suelo_roto": (42, 30, 17, 11),
     "palma": (34, 30, 20, 16), "onda_lanzar": (18, 28, 24, 30), "onda_choque": (26, 32, 22, 20), "definitiva": (38, 28, 18, 16),
     "deslizar": (6, 34, 38, 22), "postura": (28, 22, 30, 20), "esquiva_perfecta": (26, 12, 32, 30), "carga_lista": (16, 24, 25, 35), "carga": (4, 56, 24, 16),

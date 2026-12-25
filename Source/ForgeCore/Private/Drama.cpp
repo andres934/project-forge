@@ -16,6 +16,7 @@ double mix(double a, double b, double u) { return a + (b - a) * u; }
 Beat beatOf(const BeatInput& in, const DramaConfig& cfg) {
     if (in.finisher) return Beat::Finisher;
     if (in.brokeGuard) return Beat::Break;
+    if (in.counter && !in.channel && in.hits <= 1) return Beat::Counter;
     return !in.channel && in.hits <= 1 && in.impact >= cfg.accentImpact ? Beat::Accent : Beat::Tap;
 }
 
@@ -30,6 +31,13 @@ Staging stagingFor(Beat beat, const DramaConfig& cfg) {
         s.freeze = cfg.accentFreeze;
         s.ghosts = 3;
         s.camera = {{0.04, {-22, 1.6}}, {0.16, {-16, 1.2}}, {0.50, {0, 0}}};
+        break;
+    case Beat::Counter:
+        s.freeze = cfg.counterFreeze;
+        s.slowScale = cfg.counterSlow;
+        s.slowSeconds = cfg.counterSlowSeconds;
+        s.ghosts = 4;
+        s.camera = {{0.05, {-38, 3.5}}, {0.30, {-34, 2.5}}, {0.75, {0, 0}}};
         break;
     case Beat::Break:
         s.freeze = cfg.breakFreeze;
@@ -58,6 +66,29 @@ Staging dodgeStaging(const DramaConfig& cfg) {
     s.slowSeconds = cfg.dodgeSlowSeconds;
     s.camera = {{0.05, {38, -2}}, {0.30, {32, -1.5}}, {0.75, {0, 0}}};
     return s;
+}
+
+Staging parryStaging(const DramaConfig& cfg) {
+    Staging s = dodgeStaging(cfg);
+    s.freeze = cfg.parryFreeze;
+    s.slowSeconds = cfg.parrySlowSeconds;
+    s.camera = {{0.05, {46, 2.5}}, {0.28, {40, 2}}, {0.70, {0, 0}}};
+    return s;
+}
+
+Staging counterHold(double windup, const DramaConfig& cfg) {
+    Staging s;
+    s.slowScale = cfg.dodgeSlow;
+    // Lo que tarda en llegar el puño, en segundos reales, y un margen por si el enemigo recula.
+    s.freeze = windup / std::max(0.05, cfg.dodgeSlow * dodgeOwnSpeed(cfg.dodgeSlow, cfg)) + 0.05;
+    s.slowSeconds = s.freeze + 0.20;
+    s.camera = {{s.freeze * 0.6, {72, -3}}, {s.freeze + 0.05, {72, -3}}, {s.freeze + 0.45, {0, 0}}};
+    return s;
+}
+
+double counterApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg) {
+    if (left <= 0 || windup <= 0 || room <= 0 || 1 - left / windup < cfg.counterLeaveFrom) return 0;
+    return std::clamp(room / std::max({left, dt, 1e-3}) + std::max(0.0, away), 0.0, cfg.counterDashSpeed);
 }
 
 double dodgeOwnSpeed(double speed, const DramaConfig& cfg) {
