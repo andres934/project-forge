@@ -88,7 +88,8 @@ Staging counterHold(double windup, const DramaConfig& cfg) {
 
 double counterApproach(double left, double windup, double room, double away, double dt, const DramaConfig& cfg) {
     if (left <= 0 || windup <= 0 || room <= 0 || 1 - left / windup < cfg.counterLeaveFrom) return 0;
-    return std::clamp(room / std::max({left, dt, 1e-3}) + std::max(0.0, away), 0.0, cfg.counterDashSpeed);
+    // Llega un fotograma antes: el del impacto ya no avanza, y repartiendo hasta él se quedaba unos cm corto y el puño no llegaba.
+    return std::clamp(room / std::max({left - dt, dt, 1e-3}) + std::max(0.0, away), 0.0, cfg.counterDashSpeed);
 }
 
 double dodgeOwnSpeed(double speed, const DramaConfig& cfg) {

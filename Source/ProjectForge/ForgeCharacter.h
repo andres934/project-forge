@@ -927,6 +927,7 @@ private:
 	// Cruce: salta o da el paso, se clava cargando y cruza en el latigazo. Seguir: Puño plantado a un enemigo recién roto que recula.
 	enum class EChase : uint8 { None, Cross, Follow, Answer };
 	EChase Chase = EChase::None;
+	FQuat AnswerFrom = FQuat::Identity;  // Hacia dónde miraba al acabar la defensa: el contraataque gira desde ahí
 	float ChaseAirRoom = 0.f;  // cm que le quedan por cruzar sin enemigo delante
 	void StepBackFromBody(float DeltaSeconds);
 	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe

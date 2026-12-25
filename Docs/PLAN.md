@@ -116,7 +116,8 @@ Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `
   tras el **esquive perfecto**, un gancho que cruza rozando el suelo (hasta 7 m) y sube entero, y levanta un poco al enemigo; tras el **parry**, que
   ahora tiene gesto propio, un directo al estómago por debajo del brazo desviado, que lo empuja. Aire blanco verdoso, sin elemento.
   Los dos hacen lo mismo: el daño del contraataque de siempre (antes, tras un parry salía el primer puño del combo, con el
-  55 %). Si el parry rompe al enemigo, sale el remate. Con espada y con `ForgeAnime 0`, los contraataques de antes. PROVISIONAL.
+  55 %). A los enemigos bajos (lobo, larva, jabalí) les entra el directo también tras el esquive: el gancho les
+  pasa por encima. Si el parry rompe al enemigo, sale el remate. Con espada y con `ForgeAnime 0`, los contraataques de antes. PROVISIONAL.
 - Con varios enemigos delante, el golpe elige antes al que está roto, y el Puño plantado sigue al recién roto que recula.
 - `ForgeAnime 0|1` compara con el combate de antes (combo Aguja de brújula); `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
 

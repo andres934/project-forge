@@ -178,7 +178,7 @@ TEST_CASE("Contraataque: espera agazapado y llega justo al enemigo, esté pegado
                 double room = start;
                 CHECK(counterApproach(windup * 0.9, windup, room, 0, dt) == 0);
                 for (double t = dt; t < windup; t += dt) room -= counterApproach(windup - t, windup, room, 0, dt) * dt;
-                CHECK(room > -1e-6 && room < 12);
+                CHECK(std::abs(room) < 1);  // El gancho solo tiene unos cm de margen
             }
         }
     }

@@ -131,19 +131,35 @@ void AForgeCharacter::EndDodgeSlow()
 bool AForgeCharacter::StartAnswer()
 {
 	const bool bDodge = Defense.counterFromDodge();
-	UAnimSequence* Anim = UsesDrama() ? NamedAnim(bDodge ? TEXT("contra_esquive") : TEXT("contra_parry")) : nullptr;
+	const double Range = forge::answerAction(bDodge).gapClose;
+	const AActor* Near = FindGapCloseTarget(Range);
+	bool bRise = bDodge;
+	if (Near && bDodge)
+	{
+		// A un lobo o una larva el gancho les pasa por encima: tras el esquive también entra el directo, desde igual de lejos.
+		float Radius = 0.f, HalfHeight = 0.f;
+		Near->GetSimpleCollisionCylinder(Radius, HalfHeight);
+		bRise = 2.f * HalfHeight >= LowReachTop;
+	}
+	UAnimSequence* Anim = UsesDrama() ? NamedAnim(bRise ? TEXT("contra_esquive") : TEXT("contra_parry")) : nullptr;
 	if (!Anim)
 	{
 		return false;
 	}
-	const forge::AttackAction Answer = forge::answerAction(bDodge);
-	const IForgeCombatant* Target = Cast<IForgeCombatant>(FindGapCloseTarget(Answer.gapClose));
+	forge::AttackAction Answer = forge::answerAction(bRise);
+	Answer.gapClose = Range;
+	const IForgeCombatant* Target = Cast<IForgeCombatant>(Near);
 	if (!bDodge && (!Target || Target->GetBreak().vulnerable()))
 	{
 		return false;  // Si el parry lo ha roto, toca el remate; si no hay nadie a mano (un proyectil), el combo
 	}
 	bChainingHit = true;  // Sale de la pose en que haya quedado la defensa, sin pasar por la guardia
+	AnswerFrom = GetActorQuat();
 	StartAttack(Answer, Anim);
+	if (AttackTarget.IsValid())
+	{
+		SetActorRotation(AnswerFrom);  // Gira mientras está agazapado (ChaseTarget), no de golpe
+	}
 	Chase = EChase::Answer;
 	ChaseAirRoom = static_cast<float>(DramaRules.airDash);
 	CurrentLungeSpeed = 0.f;
@@ -227,7 +243,13 @@ void AForgeCharacter::ChaseTarget(float DeltaSeconds)
 	}
 	// Que el límite de velocidad al andar no frene el avance; UpdateSpeed lo restaura al acabar.
 	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(GetCharacterMovement()->MaxWalkSpeed, FMath::Abs(CurrentLungeSpeed));
-	SetActorRotation(To.Rotation());
+	FQuat Facing = To.ToOrientationQuat();
+	if (Chase == EChase::Answer && Target)
+	{
+		const float Crouched = FMath::Max(0.01f, static_cast<float>(CurrentAttack.windup * DramaRules.counterLeaveFrom));
+		Facing = FQuat::Slerp(AnswerFrom, Facing, FMath::SmoothStep(0.f, 1.f, AttackElapsed / Crouched));
+	}
+	SetActorRotation(Facing);
 }
 
 void AForgeCharacter::RefreshComboStyle()

@@ -45,7 +45,7 @@ WeaponMoveset gauntletMoveset() {
 
 AttackAction answerAction(bool fromDodge) {
     AttackAction a = fromDodge
-        ? AttackAction{"uppercut_contraataque", "Gancho desde el suelo", 1.0, 30, 1.5, 0.4, 18 * kFrame, 30 * kFrame, 190, 70, 0.070, 0.6, 700}
+        ? AttackAction{"uppercut_contraataque", "Gancho desde el suelo", 1.0, 30, 1.5, 0.4, 18 * kFrame, 30 * kFrame, 180, 70, 0.070, 0.6, 700}
         : AttackAction{"contragolpe_parry", "Contragolpe", 1.0, 30, 1.5, 0.4, 13 * kFrame, 28 * kFrame, 190, 70, 0.070, 0.6, 320};
     a.chain = (fromDodge ? 16 : 13) * kFrame;
     a.settle = 14 * kFrame;
