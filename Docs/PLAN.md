@@ -96,8 +96,9 @@ Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `
   según el tipo de guantelete. Sin construir.
 - **Contraste.** Los primeros golpes apenas paran el tiempo. Lo grande se guarda para el último, romper la guardia y rematar.
 - **Romper la guardia** es un «ahora»: cámara lenta corta y la cámara se acerca.
-- **Remate propio** con el golpe ligero a un enemigo roto: se planta, un instante de calma y sale. Mismo daño y experiencia que
-  el golpe que tocaba; cambia el tiempo (0,24 s de preparación). Pausa de 0,24 s, fotograma de impacto de
+- **Remate propio** con el golpe ligero a un enemigo roto: se planta, un instante de calma y sale. Siempre es el golpe más fuerte
+  (Paola, 25 dic): pega como el que tocaba, pero nunca menos que `finisherDamage` (1,25; antes un remate con el primer puño hacía
+  menos que un contraataque). Preparación de 0,24 s. Pausa de 0,24 s, fotograma de impacto de
   0,085 s (dos dibujos), cámara lenta y el enemigo sale despedido (los jefes no).
   Recién roto, el enemigo recula casi un metro: el remate da el paso al principio, se queda clavado cargando y cruza lo que falte en el latigazo. Los
   efectos se libran en parte de la cámara lenta (`SlowMotionEscape`) para que se vea al enemigo salir despedido.

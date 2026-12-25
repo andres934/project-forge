@@ -104,6 +104,7 @@ double dodgeGray(double speed, const DramaConfig& cfg) {
 AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg) {
     AttackAction a = light;
     a.name = "Remate";
+    a.damageMultiplier = std::max(a.damageMultiplier, cfg.finisherDamage);
     a.windup = cfg.finisherWindup;
     a.recovery = cfg.finisherRecovery;
     a.cameraShake = std::max(a.cameraShake, 0.6);

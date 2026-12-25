@@ -43,12 +43,29 @@ TEST_CASE("Puesta en escena: las ráfagas no se paran en cada puño, pero romper
     CHECK(stage(true, false, 5, 5).impactFrame > 0);
 }
 
-TEST_CASE("Puesta en escena: el remate solo cambia los tiempos del golpe, no lo que vale") {
+TEST_CASE("Puesta en escena: el remate cambia los tiempos y siempre es el golpe más fuerte") {
     const AttackAction light = gauntletMoveset().combo[1];
     const AttackAction f = finisherAction(light);
     CHECK(f.windup > light.windup && f.recovery > light.recovery);
-    CHECK(f.id == light.id && f.damageMultiplier == light.damageMultiplier && f.impact == light.impact && f.reach == light.reach);
+    CHECK(f.id == light.id && f.impact == light.impact && f.reach == light.reach);
     CHECK(f.technicalCoef == light.technicalCoef && f.powerCoef == light.powerCoef);
+    // Con la suerte en contra (remate con el puño más flojo) gana a todo lo demás: contraataque, combo y carga completa.
+    const WeaponMoveset set = gauntletMoveset();
+    const auto damage = [](const AttackAction& a, bool broken, bool counter) {
+        Random rng(1);
+        HitContext ctx;
+        ctx.baseDamage = 100;
+        ctx.targetVulnerable = broken;
+        ctx.counter = counter;
+        return resolvePlayerHit(a, ctx, rng).damage;
+    };
+    for (const AttackAction& step : set.combo) {
+        const double finisher = damage(finisherAction(step), true, false);
+        CHECK(finisher > damage(answerAction(true), false, true) && finisher > damage(answerAction(false), false, true));
+        CHECK(finisher > damage(chargedAction(set, set.charge.fullCharge), false, false));
+        for (const AttackAction& other : set.combo) CHECK(finisher > damage(other, false, false));
+        CHECK(finisherAction(step).damageMultiplier >= step.damageMultiplier);  // Nunca lo baja
+    }
     const AttackAction last = finisherAction(gauntletMoveset().combo.back());
     CHECK(last.backstep == 0 && last.chain < 0);  // Sus tiempos y su avance son los del remate
     // La preparación cabe de sobra en el tiempo que el enemigo queda roto.

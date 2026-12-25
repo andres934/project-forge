@@ -2,7 +2,7 @@
 // cada golpe, cuándo va el mundo a cámara lenta, qué hace la cámara y cuándo salta el fotograma de impacto.
 // La regla que lo ordena todo es el contraste: los golpes normales apenas se detienen para que el combo corra, y lo
 // grande se reserva a tres momentos (el último golpe del combo, romper la guardia y el remate). Si todo es especial, nada lo es.
-// No cambia daño, impacto ni experiencia. El remate sí tiene tiempos propios. Cifras PROVISIONALES.
+// No cambia impacto ni alcance. El remate sí tiene tiempos propios y un daño mínimo. Cifras PROVISIONALES.
 #pragma once
 
 #include "forge/Combat.h"
@@ -80,6 +80,9 @@ struct DramaConfig {
     // Remate de un golpe normal a un enemigo roto: se planta, un instante de calma y sale. Segundos del núcleo.
     double finisherWindup = 0.24;
     double finisherRecovery = 0.46;
+    // Daño mínimo del remate (multiplicador, antes del crítico): sea cual sea el golpe que tocaba, siempre pega más que un contraataque,
+    // que el último golpe del combo y que la carga completa (Paola, 25 dic).
+    double finisherDamage = 1.25;
     // Avance del remate, al compás de FA_A_Remate (fracciones de la preparación): da el paso, se queda clavado cargando y
     // cruza lo que falte en el latigazo. Avanzar durante la quietud haría patinar los pies.
     double finisherStepUntil = 0.30;
@@ -103,7 +106,7 @@ FORGECORE_API double counterApproach(double left, double windup, double room, do
 FORGECORE_API double dodgeOwnSpeed(double speed, const DramaConfig& cfg = {});
 FORGECORE_API double dodgeGray(double speed, const DramaConfig& cfg = {});
 
-// El golpe ligero que tocaba, con el tiempo del remate: mismo daño, impacto, alcance y experiencia.
+// El golpe ligero que tocaba, con el tiempo del remate: mismo impacto y alcance, y al menos el daño de finisherDamage.
 FORGECORE_API AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg = {});
 // Velocidad del avance del remate (cm/s) a left segundos del impacto: room es lo que falta hasta la distancia del puño, away lo
 // deprisa que se aleja el enemigo y dt lo que dura este fotograma. Con backstep, en vez de dar el paso salta esos cm hacia atrás.
