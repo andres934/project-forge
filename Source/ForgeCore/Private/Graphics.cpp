@@ -5,16 +5,16 @@
 namespace forge {
 
 namespace {
-// Medido el 25 dic a 2560x1440 (ForgeGraphicsBench): calidad alta menos lo mismo sin el elemento, media de cinco vistas; la
+// Medido el 25 dic (segunda vuelta) a 2560x1440 (ForgeGraphicsBench): calidad alta menos lo mismo sin el elemento, media de cinco vistas; la
 // niebla, solo en la mazmorra. De aquí sale el orden en que cada calidad apaga elementos. Las sombras clásicas cuestan más
 // que las suaves: por eso son las últimas y ninguna calidad las apaga.
 const GraphicsInfo kInfo[kGraphicsElements] = {
     {"lumen", "Luz rebotada", "El sol y las luces iluminan de rebote las zonas en sombra", 1.23},
     {"sombras", "Sombras suaves", "Nítidas junto al objeto y más suaves al alejarse; apagarlas no ahorra", -0.73},
-    {"niebla", "Niebla volumétrica", "Las luces de la mazmorra se ven en el aire", 0.99},
+    {"niebla", "Niebla volumétrica", "Las luces de la mazmorra se ven en el aire", 0.76},
     {"ruido", "Ruido procedural", "Pinceladas en suelo, piedra y madera", 0.19},
     {"traslucidez", "Paso de luz en hojas y telas", "Hojas y banderines dejan pasar el sol", 0.02},
-    {"relieve", "Relieve fino", "Cantos de losas, vetas y juntas de piedra", 0.24},
+    {"relieve", "Relieve fino", "Cantos de losas, vetas y juntas de piedra", 0.10},
     {"oclusion", "Oclusión ambiental", "Sombra en rincones y apoyos; con la luz rebotada ya va incluida", 0.0},
     {"rugosidad", "Rugosidad variada", "Piedra pisada, madera y zonas húmedas reflejan distinto", 0.05},
     {"bloom", "Resplandor", "Halo de runas, faroles y magia", 0.20},

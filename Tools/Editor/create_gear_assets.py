@@ -57,6 +57,14 @@ link(wear, tone, "Alpha", "R")
 base = node(unreal.MaterialExpressionMultiply, -400, -150)
 link(color, base, "A")
 link(tone, base, "B")
+# Con luz rebotada el metal recoge mucho más del entorno y, a contraluz, se encendía de naranja: se oscurece lo justo para
+# quedar como sin ella. El interruptor vale 1 cuando está apagada.
+calm = node(unreal.MaterialExpressionLinearInterpolate, -400, 0, const_a=0.25, const_b=1.0)
+link(gp.node(lambda cls, **values: node(cls, -1000, 1200, **values), "RellenoSombra"), calm, "Alpha")
+bronze = base
+base = node(unreal.MaterialExpressionMultiply, -250, -150)
+link(bronze, base, "A")
+link(calm, base, "B")
 result(base, unreal.MaterialProperty.MP_BASE_COLOR)
 
 # Rugosidad: algo menor en los cantos y con ruido pequeño en espacio local (no se arrastra al moverse).
@@ -87,11 +95,6 @@ edge.set_editor_property("inputs", pins)
 for label, source in rim.items():
     link(source, edge, label)
 result(edge, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-
-# Con luz rebotada, el metal en sombra se encendía de naranja: ahí recoge algo menos. El interruptor vale 1 sin ella.
-shade = node(unreal.MaterialExpressionLinearInterpolate, -450, 1200, const_a=0.15, const_b=1.0)
-link(gp.node(lambda cls, **values: node(cls, -1000, 1200, **values), "RellenoSombra"), shade, "Alpha")
-result(shade, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
 
 # No del todo metálico: con 0,95 las caras a la sombra quedaban negras (sin reflejos de Lumen).
 result(node(unreal.MaterialExpressionConstant, -300, 100, r=0.7), unreal.MaterialProperty.MP_METALLIC)

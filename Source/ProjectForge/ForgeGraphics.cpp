@@ -184,6 +184,7 @@ void AForgeGraphics::ApplyEngine(bool bBounce, bool bSoftShadows)
 	{
 		Scalability::SetQualityLevels(Levels);
 	}
+	SetCVar(TEXT("r.Streaming.PoolSize"), 1500);  // MB de texturas. Con la de Media no cabía la zona y salía un aviso rojo
 	SetCVar(TEXT("r.Shadow.Virtual.Enable"), bSoftShadows ? 1 : 0);
 
 	FPostProcessSettings& S = Image->Settings;
