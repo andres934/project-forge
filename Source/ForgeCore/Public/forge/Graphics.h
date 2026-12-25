@@ -32,7 +32,7 @@ struct GraphicsInfo {
     const char* id;
     const char* name;
     const char* hint;
-    double costMs;  // ms de tarjeta gráfica que ahorra apagarlo, medidos en el PC de referencia (RX 6700 XT, 1440p)
+    double costMs;  // ms de tarjeta gráfica que ahorra apagarlo, medidos en el PC de referencia (RX 6700 XT, 1440p). Negativo: apagarlo cuesta más
 };
 FORGECORE_API const GraphicsInfo& graphicsInfo(GraphicsElement e);
 FORGECORE_API const char* graphicsLevelName(GraphicsLevel level);

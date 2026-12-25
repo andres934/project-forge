@@ -89,7 +89,7 @@ Normal = N;
 }
 Rugoso = lerp(0.90, lerp(0.92 - 0.14 * trazo, 0.30, humedo), Rugosidad);
 Brillo = lerp(0.35, 0.55, humedo);
-return saturate(color);""" % (gp.FAR, gp.slopes("""(k.mancha({q} * float2(3.6, 2.2) + 13.0) * 0.016
+return saturate(color);""" % (gp.FAR, gp.slopes("""(k.n({q} * float2(3.6, 2.2) + 13.0) * 0.016
         + (llano ? smoothstep(0.02, 0.16, k.losa({q} * 0.75).x) * 0.030 : smoothstep(0.0, 0.06, k.sillar({q}, float2(1.15, 0.52)).x) * 0.018))""", "0.02"), gp.FAR)
 
 stone = Builder(FOLDER, "M_MazmorraPiedra", keep=True, used_with_instanced_static_meshes=True, tangent_space_normal=False)

@@ -1049,7 +1049,7 @@ Luz = tipo == 6 ? color * 0.42 * Decorado : color * float3(1.14, 1.0, 0.82) * (0
 Paso = color * (tipo == 7 ? 0.55 : 0.40);
 Deja = (tipo == 5 || tipo == 7) ? PasoDeLuz : 0.0;
 return color;
-""" % (gp.FAR, gp.slopes("k.mancha({q} * escala + 5.0) * hondo", "0.01"), gp.FAR,
+""" % (gp.FAR, gp.slopes("k.n({q} * escala + 5.0) * hondo", "0.01"), gp.FAR,
        math.cos(math.radians(SUN_YAW)), math.sin(math.radians(SUN_YAW)))
 
 

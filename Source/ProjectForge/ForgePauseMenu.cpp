@@ -128,7 +128,6 @@ void FForgePause::Open()
 	GEngine->GameViewport->AddViewportWidgetContent(Root.ToSharedRef(), 100);
 	Controller->bShowMouseCursor = true;
 	FInputModeUIOnly Mode;
-	Mode.SetWidgetToFocus(Root);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	Controller->SetInputMode(Mode);
 }
@@ -166,7 +165,7 @@ TSharedRef<SWidget> FForgePause::MakeWidget()
 		[
 			SNew(SBox).WidthOverride(560.f)
 			[
-				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PanelColor).Padding(FMargin(28.f, 24.f))
+				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PanelColor.CopyWithNewOpacity(0.97f)).Padding(FMargin(28.f, 24.f))
 				[
 					SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]() { return bSettings ? 1 : 0; })
 					+ SWidgetSwitcher::Slot()[MakeMainPage()]
@@ -227,7 +226,7 @@ TSharedRef<SWidget> FForgePause::MakeSettingsPage()
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 0.f)
 				[
-					SNew(STextBlock).Font(Font(9)).ColorAndOpacity(TextDim).Text(Txt(FString::Printf(TEXT("%.1f ms"), Info.costMs).Replace(TEXT("."), TEXT(","))))
+					SNew(STextBlock).Font(Font(9)).ColorAndOpacity(TextDim).Text(Txt(Info.costMs < 0.05 ? FString(TEXT("casi nada")) : FString::Printf(TEXT("%.1f ms"), Info.costMs).Replace(TEXT("."), TEXT(","))))
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[

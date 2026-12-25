@@ -77,8 +77,8 @@ def ground_code(slabs):
     return "\n".join(lines)
 
 
-# Altura del suelo en metros: matices de tierra pisada y, en el camino, losas con el canto hundido.
-GROUND_HEIGHT = ("k.mancha(float2(dot({q}, float2(0.82, 0.57)), dot({q}, float2(-0.57, 0.82))) * float2(1.7, 4.2) + 9.0) * (0.012 + 0.022 * tierra)"
+# Altura del suelo en metros, con ruido suave (los bordes de mancha() salían como baldosas en la hierba): matices de tierra pisada y, en el camino, losas con el canto hundido.
+GROUND_HEIGHT = ("k.n(float2(dot({q}, float2(0.82, 0.57)), dot({q}, float2(-0.57, 0.82))) * float2(1.7, 4.2) + 9.0) * (0.012 + 0.022 * tierra)"
                  " + (senda > 0.05 ? senda * smoothstep(0.02, 0.20, k.losa({q} * 1.25).x) * 0.035 : 0.0)")
 GROUND_SURFACE = """
 Normal = float3(0.0, 0.0, 1.0);

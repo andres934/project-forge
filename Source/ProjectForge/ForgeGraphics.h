@@ -48,10 +48,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float OcclusionRadius = 80.f;     // cm
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float BloomStrength = 0.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float DecorGlow = 0.75f;          // Ventanas y adornos, para que mande lo importante
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float RimStrength = 0.55f;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float RimStrengthDungeon = 0.35f;
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float ShadeFillWithBounce = 0.35f; // Relleno a mano del pueblo cuando ya hay luz rebotada
-	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float DungeonFogDensity = 0.05f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float RimStrength = 1.1f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float RimStrengthDungeon = 0.5f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float ShadeFillWithBounce = 0.6f; // Relleno a mano del pueblo cuando ya hay luz rebotada
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float DungeonFogDensity = 0.03f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float DungeonBounce = 0.45f;        // Luz rebotada en la mazmorra: entera, las luces violetas lo tiñen todo
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float DungeonFogDistance = 6000.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Grafica") float DungeonBelow = -10000.f;    // Por debajo de esta altura (cm) es la mazmorra
 

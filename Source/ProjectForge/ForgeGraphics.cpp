@@ -178,8 +178,7 @@ void AForgeGraphics::ApplyEngine(bool bBounce, bool bSoftShadows)
 	const Scalability::FQualityLevels Before = Levels;
 	Levels.ViewDistanceQuality = Levels.AntiAliasingQuality = Levels.ReflectionQuality = Detail;
 	Levels.PostProcessQuality = Levels.TextureQuality = Levels.EffectsQuality = Levels.FoliageQuality = Levels.ShadingQuality = Detail;
-	// Sombras por debajo de 2 apagan también la niebla volumétrica: si se pide a mano, se respeta.
-	Levels.ShadowQuality = Has(GraphicsElement::VolumetricFog) ? FMath::Max(Detail, 2) : Detail;
+	Levels.ShadowQuality = FMath::Max(Detail, 2);  // Por debajo, los personajes pierden la sombra y parecen flotar
 	Levels.GlobalIlluminationQuality = 2;  // El nivel que Epic calcula para 60 FPS; el 3 es para 30
 	if (!(Levels == Before))
 	{
@@ -231,6 +230,8 @@ void AForgeGraphics::ApplyImage()
 	S.bOverride_AmbientOcclusionIntensity = S.bOverride_AmbientOcclusionRadius = true;
 	S.AmbientOcclusionIntensity = Has(GraphicsElement::Occlusion) ? OcclusionStrength : 0.f;
 	S.AmbientOcclusionRadius = OcclusionRadius;
+	S.bOverride_IndirectLightingIntensity = true;
+	S.IndirectLightingIntensity = bInDungeon ? DungeonBounce : 1.f;
 	S.bOverride_BloomIntensity = true;
 	S.BloomIntensity = Has(GraphicsElement::Bloom) ? BloomStrength : 0.f;
 
@@ -242,9 +243,9 @@ void AForgeGraphics::ApplyImage()
 	S.bOverride_ColorGainShadows = S.bOverride_ColorGainHighlights = bTone;
 	if (bInDungeon)
 	{
-		S.ColorSaturation = FVector4(1.f, 1.f, 1.f, 1.05f);
+		S.ColorSaturation = FVector4(1.f, 1.f, 1.f, 0.88f);
 		S.ColorContrast = FVector4(1.f, 1.f, 1.f, 1.02f);
-		S.ColorGainShadows = FVector4(0.98f, 0.98f, 1.06f, 1.06f);
+		S.ColorGainShadows = FVector4(1.f, 1.f, 1.f, 1.06f);
 		S.ColorGainHighlights = FVector4(1.02f, 1.f, 0.98f, 1.f);
 		S.FilmToe = 0.50f;
 	}
@@ -273,11 +274,13 @@ void AForgeGraphics::ApplyFog()
 	{
 		Fog->SetVolumetricFogDistance(DungeonFogDistance);
 		Fog->SetVolumetricFogScatteringDistribution(0.35f);
-		Fog->SetVolumetricFogAlbedo(FColor(214, 208, 235));
+		Fog->SetVolumetricFogAlbedo(FColor(226, 224, 230));
 	}
 	// Bajo tierra, ni el sol ni el cielo tiñen la niebla: solo las luces de las salas.
 	if (Sun.IsValid())
 	{
+		// Bajo tierra el sol no pinta nada: apagarlo ahorra sus sombras y evita que se cuele por las juntas.
+		Sun->SetVisibility(bOriginal || !bInDungeon);
 		Sun->SetVolumetricScatteringIntensity(bOn ? 0.f : FogBefore.SunScatter);
 	}
 	if (Sky.IsValid())

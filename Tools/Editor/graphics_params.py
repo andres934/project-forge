@@ -12,7 +12,7 @@ SCALARS = {
     "Relieve": 1.0,
     "Rugosidad": 1.0,
     "PasoDeLuz": 1.0,       # Subsurface de hojas y telas
-    "Contorno": 0.55,       # Fuerza de la luz de contorno
+    "Contorno": 1.1,       # Fuerza de la luz de contorno
     "Decorado": 1.0,        # Brillo de ventanas y adornos
     "RellenoSombra": 1.0,   # Luz a mano en la sombra del pueblo: baja cuando hay luz rebotada
 }
@@ -58,7 +58,7 @@ RIM = """
 if (Fuerza < 0.01) return float3(0.0, 0.0, 0.0);
 float3 n = normalize(N);
 float borde = 1.0 - saturate(dot(n, normalize(V)));
-float lado = smoothstep(-0.25, 0.7, dot(n, normalize(Desde.xyz)));
+float lado = smoothstep(-0.6, 0.6, dot(n, normalize(Desde.xyz)));
 return Tinte.rgb * (0.12 + 0.88 * Base.rgb) * borde * borde * borde * lado * Fuerza;
 """
 

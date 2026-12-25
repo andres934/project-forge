@@ -5,19 +5,21 @@
 namespace forge {
 
 namespace {
-// costMs PROVISIONAL hasta medir en el PC de Paola: de aquí sale el orden en que cada calidad apaga elementos.
+// Medido el 25 dic a 2560x1440 (ForgeGraphicsBench): calidad alta menos lo mismo sin el elemento, media de cinco vistas; la
+// niebla, solo en la mazmorra. De aquí sale el orden en que cada calidad apaga elementos. Las sombras clásicas cuestan más
+// que las suaves: por eso son las últimas y ninguna calidad las apaga.
 const GraphicsInfo kInfo[kGraphicsElements] = {
-    {"lumen", "Luz rebotada", "El sol y las luces iluminan de rebote las zonas en sombra", 4.0},
-    {"sombras", "Sombras suaves", "Nítidas junto al objeto y más suaves al alejarse", 2.0},
-    {"niebla", "Niebla volumétrica", "Las luces de la mazmorra se ven en el aire", 1.0},
-    {"ruido", "Ruido procedural", "Pinceladas en suelo, piedra y madera", 0.6},
-    {"traslucidez", "Paso de luz en hojas y telas", "Hojas y banderines dejan pasar el sol", 0.4},
-    {"relieve", "Relieve fino", "Cantos de losas, vetas y juntas de piedra", 0.35},
-    {"oclusion", "Oclusión ambiental", "Sombra de contacto en rincones y apoyos", 0.3},
-    {"rugosidad", "Rugosidad variada", "Piedra pisada, madera y zonas húmedas reflejan distinto", 0.15},
-    {"bloom", "Resplandor", "Halo de runas, faroles y magia", 0.12},
-    {"contorno", "Luz de contorno", "Borde cálido que separa a los personajes del fondo", 0.08},
-    {"tono", "Tono fílmico (ACES)", "Contraste y color finales de la imagen", 0.02},
+    {"lumen", "Luz rebotada", "El sol y las luces iluminan de rebote las zonas en sombra", 1.23},
+    {"sombras", "Sombras suaves", "Nítidas junto al objeto y más suaves al alejarse; apagarlas no ahorra", -0.73},
+    {"niebla", "Niebla volumétrica", "Las luces de la mazmorra se ven en el aire", 0.99},
+    {"ruido", "Ruido procedural", "Pinceladas en suelo, piedra y madera", 0.19},
+    {"traslucidez", "Paso de luz en hojas y telas", "Hojas y banderines dejan pasar el sol", 0.02},
+    {"relieve", "Relieve fino", "Cantos de losas, vetas y juntas de piedra", 0.24},
+    {"oclusion", "Oclusión ambiental", "Sombra en rincones y apoyos; con la luz rebotada ya va incluida", 0.0},
+    {"rugosidad", "Rugosidad variada", "Piedra pisada, madera y zonas húmedas reflejan distinto", 0.05},
+    {"bloom", "Resplandor", "Halo de runas, faroles y magia", 0.20},
+    {"contorno", "Luz de contorno", "Borde cálido que separa a los personajes del fondo", 0.01},
+    {"tono", "Tono fílmico (ACES)", "Contraste y color finales de la imagen", 0.0},
 };
 const char* const kLevelIds[] = {"baja", "media", "alta", "personalizada"};
 

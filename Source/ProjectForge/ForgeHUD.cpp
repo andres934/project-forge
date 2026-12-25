@@ -192,7 +192,7 @@ void AForgeHUD::DrawHUD()
 	}
 	else
 	{
-		DrawText(TEXT("Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 270.f, 20.f, GEngine->GetSmallFont());
+		DrawText(TEXT("Esc: pausa   |   Tab: menu   |   K: habilidades   |   F10: pruebas"), FLinearColor(1.f, 1.f, 1.f, 0.5f), Canvas->ClipX - 350.f, 20.f, GEngine->GetSmallFont());
 	}
 
 	if (Hero->IsClimbableAhead() && !Hero->IsGathering() && !Hero->IsCrafting() && !Hero->FindInteractable())

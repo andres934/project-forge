@@ -88,6 +88,11 @@ for label, source in rim.items():
     link(source, edge, label)
 result(edge, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
+# Con luz rebotada, el metal en sombra se encendía de naranja: ahí recoge algo menos. El interruptor vale 1 sin ella.
+shade = node(unreal.MaterialExpressionLinearInterpolate, -450, 1200, const_a=0.15, const_b=1.0)
+link(gp.node(lambda cls, **values: node(cls, -1000, 1200, **values), "RellenoSombra"), shade, "Alpha")
+result(shade, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
 # No del todo metálico: con 0,95 las caras a la sombra quedaban negras (sin reflejos de Lumen).
 result(node(unreal.MaterialExpressionConstant, -300, 100, r=0.7), unreal.MaterialProperty.MP_METALLIC)
 mel.recompile_material(mat)
