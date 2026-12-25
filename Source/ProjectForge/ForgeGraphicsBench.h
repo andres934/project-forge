@@ -1,6 +1,7 @@
 // Medida de los ajustes gráficos: recorre vistas fijas con cada combinación, saca una captura y apunta FPS y ms de
 // tarjeta gráfica. Solo arranca desde la línea de comandos y cierra el juego al acabar:
-//   UnrealEditor.exe ProjectForge.uproject -game -windowed -ResX=2560 -ResY=1440 -ForgeMedir=todo
+//   UnrealEditor.exe ProjectForge.uproject -game -windowed -ResX=2560 -ResY=1440 -ForceRes -ForgeMedir=todo
+// Sin -ForceRes, el motor encoge la ventana al tamaño del escritorio (1600x900 en uno de 1920x1080) y la medida no vale.
 // «antes»: solo la imagen anterior (con los materiales de antes). «todo»: calidades, cada elemento apagado y el menú.
 // Resultado en Saved/Metricas/Grafica/<modo>: un CSV y las capturas. Usa la ranura «Pruebas».
 #pragma once
