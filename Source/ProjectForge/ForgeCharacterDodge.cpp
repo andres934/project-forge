@@ -20,13 +20,14 @@ const TCHAR* const WindBones[] = {TEXT("head"), TEXT("hand_l"), TEXT("hand_r"), 
 constexpr float WindWidths[] = {8.f, 6.f, 5.f, 11.f, 6.f};
 constexpr float MarkEvery = 32.f;   // cm entre briznas o nubes de polvo
 constexpr float FurrowHalf = 24.f;  // cm del centro a cada orilla del surco
+constexpr float FurrowLift = 14.f;  // cm sobre el suelo: más abajo la hierba lo corta a trozos
+constexpr float KeyLeeway = 35.f;   // Grados entre la cámara y el enemigo fijado que se le perdonan a la tecla
 } // namespace
 
 void AForgeCharacter::StartSlide(const FVector& Direction, float Distance, float Duration)
 {
 	forge::DodgeConfig Rules;
 	Rules.orbitMax = SlideOrbitDegrees;
-	const forge::Flat Want{Direction.X, Direction.Y};
 	const double Yaw = FMath::DegreesToRadians(GetActorRotation().Yaw);
 	if (const AActor* Target = LockedTarget.Get())
 	{
@@ -37,10 +38,17 @@ void AForgeCharacter::StartSlide(const FVector& Direction, float Distance, float
 		Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
 		Rules.nearEnd = SlideNearEnd + Bulk;
 		const FVector To = Target->GetActorLocation() - GetActorLocation();
+		// La cámara no está justo detrás: sin esto, «izquierda» sale algo hacia atrás, acaba lejos y el golpe no llega.
+		FVector Asked = Direction;
+		const double Skew = FRotator::NormalizeAxis(To.Rotation().Yaw - GetControlRotation().Yaw);
+		if (!GetLastMovementInputVector().IsNearlyZero() && FMath::Abs(Skew) <= KeyLeeway)
+		{
+			Asked = Direction.RotateAngleAxis(Skew, FVector::UpVector);
+		}
 		const double Bodies = GetCapsuleComponent()->GetScaledCapsuleRadius() + FMath::Max(Radius, 32.f + Bulk);
 		// Yendo recto hacia él se cruza por el lado hacia el que ya mira la cámara; empatados, por la derecha.
 		const double Hint = FVector::DotProduct(To, GetControlRotation().RotateVector(FVector::RightVector)) > 1.0 ? -1.0 : 1.0;
-		SlidePath = forge::DodgePath::locked(Want, Distance, {To.X, To.Y}, Bodies, Hint, Rules);
+		SlidePath = forge::DodgePath::locked({Asked.X, Asked.Y}, Distance, {To.X, To.Y}, Bodies, Hint, Rules);
 	}
 	else
 	{
@@ -48,7 +56,7 @@ void AForgeCharacter::StartSlide(const FVector& Direction, float Distance, float
 		{
 			SetActorRotation(Direction.Rotation());
 		}
-		SlidePath = forge::DodgePath::straight(Want, Distance, bDodgeKeepsFacing ? Yaw : FMath::DegreesToRadians(Direction.Rotation().Yaw), Rules);
+		SlidePath = forge::DodgePath::straight({Direction.X, Direction.Y}, Distance, bDodgeKeepsFacing ? Yaw : FMath::DegreesToRadians(Direction.Rotation().Yaw), Rules);
 	}
 	bSliding = bSlideBraking = true;
 	SlideElapsed = 0.f;
@@ -87,6 +95,11 @@ void AForgeCharacter::UpdateSlide(float DeltaSeconds)
 		UpdateSpeed();
 		AForgeFeel::Fx(this, "ras_freno", FeelFeet() + FVector(0.f, 0.f, 6.f), DodgeVelocity.GetSafeNormal2D());
 		ComboMontage = SlideMontage;  // Se levanta frenando, salvo que se haga otra cosa
+		UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+		if (AnimInstance && SlideMontage.IsValid())
+		{
+			AnimInstance->Montage_SetPlayRate(SlideMontage.Get(), 1.f);  // Un esquive lento no alarga la frenada
+		}
 		if (bQueuedLight)
 		{
 			bQueuedLight = false;
@@ -133,8 +146,8 @@ void AForgeCharacter::FeelSlide()
 	const FVector Side(-Along.Y, Along.X, 0.0);
 	for (const float Sign : {-1.f, 1.f})
 	{
-		const FVector Off = Side * FurrowHalf * Sign + FVector(0.f, 0.f, 5.f);
-		AForgeFeel::Trail(this, SlideFrom + Off, Feet + Off, 7.f, 0.5f, WindColor, 0.45f);
+		const FVector Off = Side * FurrowHalf * Sign + FVector(0.f, 0.f, FurrowLift);
+		AForgeFeel::Trail(this, SlideFrom + Off, Feet + Off, 9.f, 0.5f, WindColor, 0.45f);
 	}
 	FVector Point;
 	forge::Surface Surface = forge::Surface::Grass;
