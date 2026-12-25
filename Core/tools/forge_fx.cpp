@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
         FxSpawn where;
         where.floor = 0;
         where.at = {85, 0, 125};  // Contacto del puño
-        for (const char* floor : {"pisoton", "suelo_roto", "suelo_enemigo", "aterrizaje", "paso", "embestida_enemigo", "muerte", "postura", "rayo_salida"}) {
+        for (const char* floor : {"pisoton", "suelo_roto", "suelo_enemigo", "aterrizaje", "paso", "embestida_enemigo", "muerte", "postura", "rayo_salida", "ras_"}) {
             if (id.rfind(floor, 0) == 0) where.at = {0, 0, 4}, where.axis = {0, 0, 1};
         }
         for (const char* body : {"torsion", "hacha", "mil_direcciones", "esquiva", "embestida", "carga", "rayo_carga"}) {

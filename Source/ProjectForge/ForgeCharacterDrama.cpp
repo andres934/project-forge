@@ -49,9 +49,81 @@ void AForgeCharacter::SetupDrama()
 		FrameLeft = WarmUpSeconds;
 		FrameTotal = 0.f;
 	}
-	else
+	if (UMaterialInterface* Gray = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Local/Combate/M_MundoSinColor.M_MundoSinColor"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		GrayPaint = UMaterialInstanceDynamic::Create(Gray, this);
+		GrayPaint->SetScalarParameterValue(TEXT("Fuerza"), 0.f);
+		FollowCamera->PostProcessSettings.AddBlendable(GrayPaint.Get(), 1.f);
+		GrayWarmUp = WarmUpSeconds;
+	}
+	if (!FramePaint)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Combate] Falta M_FotogramaImpacto: ejecuta Tools/Editor/create_combat_fx.py"));
+	}
+}
+
+void AForgeCharacter::StageDodge()
+{
+	if (!bAnimeCombat || DramaSlowMotion <= 0.f)
+	{
+		return;
+	}
+	SlowStage = forge::dodgeStaging(DramaRules);
+	SlowStart = GetWorld()->GetRealTimeSeconds();
+	bSlowing = bDodgeSlow = true;
+	DramaCamera.play(SlowStage.camera);
+	if (!GrayPaint || DramaGray <= 0.f)
+	{
+		return;
+	}
+	// El jugador se distingue por su profundidad propia: solo la escribe él, y solo este rato.
+	TInlineComponentArray<UPrimitiveComponent*> Parts(this);
+	for (UPrimitiveComponent* Part : Parts)
+	{
+		if (Part->IsVisible() && !Part->bRenderCustomDepth && !Ghosts.ContainsByPredicate([Part](const FGhost& G) { return G.Body == Part; }))
+		{
+			Part->SetRenderCustomDepth(true);
+			GrayParts.Add(Part);
+		}
+	}
+	FollowCamera->PostProcessSettings.AddBlendable(GrayPaint.Get(), 1.f);
+}
+
+void AForgeCharacter::UpdateDodgeGray(double WorldSpeed)
+{
+	if (HitstopEndRealTime <= 0.0)
+	{
+		CustomTimeDilation = static_cast<float>(forge::dodgeOwnSpeed(WorldSpeed, DramaRules));
+	}
+	if (GrayPaint)
+	{
+		GrayPaint->SetScalarParameterValue(TEXT("Fuerza"), static_cast<float>(forge::dodgeGray(WorldSpeed, DramaRules)) * FMath::Clamp(DramaGray, 0.f, 1.f));
+	}
+}
+
+void AForgeCharacter::EndDodgeSlow()
+{
+	if (!bDodgeSlow)
+	{
+		return;
+	}
+	bDodgeSlow = false;
+	if (HitstopEndRealTime <= 0.0)
+	{
+		CustomTimeDilation = 1.f;
+	}
+	for (const TWeakObjectPtr<UPrimitiveComponent>& Part : GrayParts)
+	{
+		if (Part.IsValid())
+		{
+			Part->SetRenderCustomDepth(false);
+		}
+	}
+	GrayParts.Reset();
+	if (GrayPaint)
+	{
+		GrayPaint->SetScalarParameterValue(TEXT("Fuerza"), 0.f);
+		FollowCamera->PostProcessSettings.RemoveBlendable(GrayPaint.Get());
 	}
 }
 
@@ -157,6 +229,7 @@ bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit
 		DramaCamera.play(Stage.camera);
 		if (Stage.slowSeconds > 0.0 && DramaSlowMotion > 0.f)
 		{
+			EndDodgeSlow();  // Romper o rematar mandan sobre lo que quede del esquive
 			SlowStage = Stage;
 			SlowStart = GetWorld()->GetRealTimeSeconds();
 			bSlowing = true;
@@ -298,6 +371,10 @@ void AForgeCharacter::UpdateGhosts(float RealDelta)
 	{
 		return;
 	}
+	if (bSliding && MoveState == EForgeMoveState::Dodging)
+	{
+		return;  // A ras de suelo deja aire, no siluetas
+	}
 	if (MoveState == EForgeMoveState::Dodging)
 	{
 		GhostTimer = 0.045f;
@@ -326,10 +403,23 @@ void AForgeCharacter::UpdateDrama()
 	{
 		const double Since = GetWorld()->GetRealTimeSeconds() - SlowStart;
 		const double Speed = forge::worldSpeed(SlowStage, Since);
-		UGameplayStatics::SetGlobalTimeDilation(this, FMath::Lerp(1.f, static_cast<float>(Speed), FMath::Clamp(DramaSlowMotion, 0.f, 1.f)));
+		const float World = FMath::Lerp(1.f, static_cast<float>(Speed), FMath::Clamp(DramaSlowMotion, 0.f, 1.f));
+		UGameplayStatics::SetGlobalTimeDilation(this, World);
+		if (bDodgeSlow)
+		{
+			UpdateDodgeGray(World);
+		}
 		if (Since >= SlowStage.slowSeconds)
 		{
 			StopSlowMotion();
+		}
+	}
+	if (GrayWarmUp > 0.f)
+	{
+		GrayWarmUp -= RealDelta;
+		if (GrayWarmUp <= 0.f && !bDodgeSlow)
+		{
+			FollowCamera->PostProcessSettings.RemoveBlendable(GrayPaint.Get());
 		}
 	}
 	if (FrameLeft > 0.f)
@@ -380,6 +470,7 @@ void AForgeCharacter::UpdateDrama()
 
 void AForgeCharacter::StopSlowMotion()
 {
+	EndDodgeSlow();
 	if (bSlowing)
 	{
 		bSlowing = false;

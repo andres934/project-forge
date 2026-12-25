@@ -178,6 +178,7 @@ const std::vector<SoundCue>& soundCatalog() {
         {"definitiva", 1, 0.90, 0.00, 1500, 6000, 1},
         // Defensa
         {"esquiva", 3, 0.50, 0.06, 800, 2000, 2},
+        {"deslizar", 3, 0.50, 0.06, 800, 2200, 2},
         {"esquiva_perfecta", 1, 0.75, 0.02, 1000, 3000, 1},
         {"bloqueo", 4, 0.75, 0.06, 900, 3500, 3},
         {"bloqueo_perfecto", 2, 0.85, 0.03, 1000, 4000, 2},

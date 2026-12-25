@@ -155,3 +155,14 @@ TEST_CASE("Los golpes del combo cruzan hasta el enemigo cercano, pero no persigu
     CHECK(stepStretch(cfg.comboDash + 1, 14, cfg) == 1);         // Lejos: solo su paso
     CHECK(stepStretch(80, 0, cfg) == 1);
 }
+
+TEST_CASE("Esquive perfecto: el mundo se frena sin color, el jugador casi no lo nota y todo vuelve solo") {
+    const DramaConfig cfg;
+    const Staging s = dodgeStaging(cfg);
+    CHECK(std::abs(worldSpeed(s, 0) - cfg.dodgeSlow) < 1e-9 && worldSpeed(s, s.slowSeconds) == 1);
+    CHECK(dodgeGray(cfg.dodgeSlow, cfg) == 1 && dodgeGray(1, cfg) == 0);
+    CHECK(dodgeOwnSpeed(1, cfg) == 1);
+    const double felt = dodgeOwnSpeed(cfg.dodgeSlow, cfg) * cfg.dodgeSlow;  // Velocidad real del jugador
+    CHECK(felt > 0.8 && felt <= 1);
+    CHECK(s.freeze == 0 && s.impactFrame == 0);
+}

@@ -199,6 +199,11 @@ void AForgeCharacter::AttackReleased()
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;
 
+	if (bSliding && MoveState == EForgeMoveState::Dodging && Held < Moveset.charge.minHold && !IsDead() && !HandsBusy())
+	{
+		bQueuedLight = true;  // Clic mientras se desliza: el golpe sale al llegar
+		return;
+	}
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
 	{
@@ -227,6 +232,11 @@ void AForgeCharacter::AttackReleased()
 		StartAttack(Charged, ChargedAnimFor());
 		return;
 	}
+	LightAttack();
+}
+
+void AForgeCharacter::LightAttack()
+{
 	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (acercamiento + golpe).
 	if (MoveState != EForgeMoveState::Attacking && Defense.counterFromDodge() && Moveset.counter.gapClose > 0.0)
 	{
@@ -353,6 +363,7 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 		StartAttack(Strike, Anim, Ability);  // Ya está pegado: golpe directo
 		return;
 	}
+	bSliding = false;
 	const float Duration = FMath::Max(0.05f, Ability ? AbilityDashDuration : CounterDashDuration);
 	DodgeVelocity = Direction * (Gap / Duration);
 	DodgeTimeLeft = Duration;

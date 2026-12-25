@@ -58,6 +58,10 @@ struct DramaConfig {
     double breakSlowSeconds = 0.40;
     double finisherSlow = 0.18;
     double finisherSlowSeconds = 0.75;
+    // Esquive perfecto: el mundo se frena y pierde el color; el jugador sigue a su velocidad (menos lo que quite dodgeOwnPace).
+    double dodgeSlow = 0.30;
+    double dodgeSlowSeconds = 0.55;
+    double dodgeOwnPace = 0.85;       // 1 = el jugador no nota el freno; 0 = se frena como todo
     double impactFrame = 0.085;
     double finisherThrow = 420;
     double finisherLift = 260;
@@ -76,6 +80,11 @@ struct DramaConfig {
 
 FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
 FORGECORE_API Staging stagingFor(Beat beat, const DramaConfig& cfg = {});
+
+FORGECORE_API Staging dodgeStaging(const DramaConfig& cfg = {});
+// Por cuánto hay que acelerar al jugador cuando el mundo va a speed, y cuánto color ha perdido el mundo (0–1).
+FORGECORE_API double dodgeOwnSpeed(double speed, const DramaConfig& cfg = {});
+FORGECORE_API double dodgeGray(double speed, const DramaConfig& cfg = {});
 
 // El golpe ligero que tocaba, con el tiempo del remate: mismo daño, impacto, alcance y experiencia.
 FORGECORE_API AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg = {});

@@ -413,6 +413,13 @@ def esquiva(k, i):
     return mix((k.whoosh(0.24 * k.vary(0.1), 320, 1900 * k.vary(0.12), 0.35, 1.9), 1, 0), (k.whoosh(0.2, 1500, 4600, 0.3, 2.6), 0.2, 0), (k.body(90, 400, 0.12, 0.02), 0.35, 0))
 
 
+def deslizar(k, i):
+    # A ras de suelo: el aire que se corta y la ropa arrastrando por la tierra.
+    t = secs(0.34)
+    drag = band(k.noise(0.34), 300, 2400 * k.vary(0.12)) * curve(t, [(0, 0), (0.04, 1), (0.2, 0.7), (0.34, 0)])
+    return mix((k.whoosh(0.3 * k.vary(0.1), 260, 1700 * k.vary(0.12), 0.3, 1.8), 1, 0), (norm(drag), 0.5, 0.01), (k.grains(0.3, 26, 500, 2600), 0.25, 0.03), (k.body(80, 360, 0.14, 0.03), 0.6, 0))
+
+
 def esquiva_perfecta(k, i):
     # El mundo se frena: aire que se hunde, campanada y latido grave.
     t = secs(0.7)
@@ -914,7 +921,7 @@ SHARES = {
     "golpe_ligero": (14, 42, 26, 18), "golpe_medio": (24, 38, 23, 15), "golpe_pesado": (34, 33, 20, 13), "golpe_remate": (38, 30, 18, 14),
     "ruptura": (30, 20, 16, 34), "enemigo_cae": (28, 40, 20, 12), "pisoton": (38, 33, 18, 11), "suelo_roto": (42, 30, 17, 11),
     "palma": (34, 30, 20, 16), "onda_lanzar": (18, 28, 24, 30), "onda_choque": (26, 32, 22, 20), "definitiva": (38, 28, 18, 16),
-    "postura": (28, 22, 30, 20), "esquiva_perfecta": (26, 12, 32, 30), "carga_lista": (16, 24, 25, 35), "carga": (4, 56, 24, 16),
+    "deslizar": (6, 34, 38, 22), "postura": (28, 22, 30, 20), "esquiva_perfecta": (26, 12, 32, 30), "carga_lista": (16, 24, 25, 35), "carga": (4, 56, 24, 16),
     "bloqueo": (16, 34, 25, 25), "bloqueo_perfecto": (18, 20, 24, 38), "parry": (20, 16, 24, 40), "guardia_rota": (32, 26, 21, 21),
     "recibido_ligero": (26, 46, 22, 6), "recibido_pesado": (32, 42, 20, 6), "enemigo_suelo": (44, 31, 16, 9), "aviso_imparable": (14, 8, 55, 23),
     "jefe_paso": (52, 32, 12, 4), "jefe_caida": (46, 31, 15, 8), "jefe_rugido": (16, 38, 34, 12), "aterrizaje": (26, 42, 22, 10),

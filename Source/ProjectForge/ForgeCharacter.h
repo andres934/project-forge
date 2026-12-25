@@ -13,6 +13,7 @@
 #include "forge/Crafting.h"
 #include "forge/Death.h"
 #include "forge/Defense.h"
+#include "forge/Dodge.h"
 #include "forge/Drama.h"
 #include "forge/DungeonRun.h"
 #include "forge/LowReach.h"
@@ -374,6 +375,13 @@ public:
 	// Animación de la esquiva por clase de peso: ligera (dash), media (rodada), pesada (salto corto). Vacía: locomoción.
 	// Animación de la esquiva según hacia dónde va respecto a donde mira: delante, atrás, izquierda, derecha.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> DodgeAnimPaths;
+	// Esquive a ras de suelo (Paola, 25 dic), en el mismo orden. Los primeros SlideTravelSeconds son el recorrido; el resto, la frenada.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> SlideAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideTravelSeconds = 0.2f;
+	// Con un enemigo fijado: distancia a su cuerpo a la que se acaba si se empezó más cerca, y cuánto se rodea como mucho.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideNearEnd = 230.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideOrbitDegrees = 100.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGray = 1.f;  // Color que pierde el mundo en el esquive perfecto (0–1)
 	// La esquiva no gira al personaje: mantiene la guardia y sale hacia el lado pedido (se gira al terminar).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") bool bDodgeKeepsFacing = true;
 	// Reacción al recibir un golpe sin bloquear: delante, detrás, izquierda, derecha (se elige por la dirección).
@@ -612,6 +620,15 @@ private:
 
 	void StartDodge();
 	void UpdateDodge(float DeltaSeconds);
+	// Esquive a ras de suelo (forge/Dodge.h): el recorrido se fija al salir y con un enemigo fijado se adapta a él.
+	bool UsesSlide() const { return bAnimeCombat && SlideAnims.Num() == 4; }
+	void StartSlide(const FVector& Direction, float Distance, float Duration);
+	void UpdateSlide(float DeltaSeconds);
+	void FeelSlide();
+	// Esquive perfecto: el mundo se frena y pierde el color; el jugador no.
+	void StageDodge();
+	void UpdateDodgeGray(double WorldSpeed);
+	void EndDodgeSlow();
 	void UpdateSprint(float DeltaSeconds);
 	void UpdateSpeed();
 
@@ -626,6 +643,7 @@ private:
 
 	void GrantStaminaExperience();
 	void AttackPressed();
+	void LightAttack();
 	void AttackReleased();
 	void TogglePanel();
 	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim, const forge::AbilityDef* Ability = nullptr);
@@ -861,6 +879,16 @@ private:
 
 	FVector DodgeVelocity = FVector::ZeroVector;
 	float DodgeTimeLeft = 0.f;
+	forge::DodgePath SlidePath;
+	bool bSliding = false;
+	bool bSlideBraking = false;    // Sin el frenado de andar mientras se desliza
+	float SlideElapsed = 0.f;
+	float SlideDuration = 0.2f;
+	float SlideMarkLeft = 0.f;     // cm hasta la próxima marca en el suelo
+	FVector SlideFrom = FVector::ZeroVector;  // Pies en el fotograma anterior
+	TArray<FVector> SlidePoints;   // Puntos del cuerpo en el fotograma anterior: estelas de aire
+	TWeakObjectPtr<UAnimMontage> SlideMontage;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SlideAnims;
 	float InvulnerableTime = 0.f;
 
 	FVector ClimbNormal = FVector::ZeroVector;
@@ -944,6 +972,10 @@ private:
 	uint64 DramaFrame = 0;
 	double SlowStart = 0.0;
 	bool bSlowing = false;
+	bool bDodgeSlow = false;    // La cámara lenta en curso es la del esquive perfecto
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GrayPaint;  // El mundo sin color
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> GrayParts;       // Partes del jugador, que lo conservan
+	float GrayWarmUp = 0.f;
 	bool bFinisherStrike = false;
 	bool bLeftForDash = false;  // Ya ha sonado y levantado polvo la salida del cruce
 	float ChargeSparkTimer = 0.f;

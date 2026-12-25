@@ -7,6 +7,7 @@ Todo es nuestro y sale de Tools/Arte (make_fx_textures.py) y Tools/Audio (make_s
   Datos por instancia: 0–2 color, 3 opacidad, 4 casilla de la rejilla de 4 x 4, 5 cuánto está deshecha.
 - M_Aura: capa sobre un cuerpo; parámetros «Color», «Fuerza» y «Borde» (0 = todo el cuerpo, 1 = solo la silueta).
 - M_FotogramaImpacto: posproceso del remate; parámetros «Centro» (pantalla, 0 a 1), «Fase» (0 claro, 1 oscuro) y «Fuerza».
+- M_MundoSinColor: posproceso del esquive perfecto; todo pierde el color menos el jugador. Parámetro «Fuerza».
 - Sonidos/S_<id>_<n>.
 Se puede repetir las veces que haga falta. Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_combat_fx.py"
@@ -209,4 +210,19 @@ return lerp(Escena.rgb, lerp(fondo, figura, cuerpo), Fuerza);""",
 output(drawing, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 finish(frame)
 
-unreal.log(f"[Combate] Listo: 2 texturas, {len(waves)} sonidos y 4 materiales en {FOLDER}")
+# Esquive perfecto: el mundo en grises fríos y algo más oscuro; quien escribe profundidad propia (el jugador) conserva su color.
+gray = new_material("M_MundoSinColor", unreal.BlendMode.BLEND_OPAQUE, material_domain=unreal.MaterialDomain.MD_POST_PROCESS,
+                    blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+scene, depth, own = (node(gray, unreal.MaterialExpressionSceneTexture, -1100, y, scene_texture_id=kind) for y, kind in (
+    (-300, unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0), (0, unreal.SceneTextureId.PPI_SCENE_DEPTH), (300, unreal.SceneTextureId.PPI_CUSTOM_DEPTH)))
+washed = custom(gray, -500, 0, unreal.CustomMaterialOutputType.CMOT_FLOAT3, """
+float jugador = (Propia.r < 1000000.0 && Propia.r < Fondo.r + 25.0) ? 1.0 : 0.0;
+float luz = dot(Escena.rgb, float3(0.30, 0.59, 0.11));
+float3 frio = luz * float3(0.76, 0.80, 0.88);
+return lerp(Escena.rgb, frio, Fuerza * (1.0 - jugador));""",
+                Escena=(scene, "Color"), Fondo=(depth, "Color"), Propia=(own, "Color"),
+                Fuerza=node(gray, unreal.MaterialExpressionScalarParameter, -1100, 600, parameter_name="Fuerza", default_value=0.0))
+output(washed, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+finish(gray)
+
+unreal.log(f"[Combate] Listo: 2 texturas, {len(waves)} sonidos y 5 materiales en {FOLDER}")

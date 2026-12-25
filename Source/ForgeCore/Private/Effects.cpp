@@ -387,6 +387,14 @@ std::vector<FxRecipe> buildCatalog() {
         soft.bright = 2.2;
         soft.from = Steel;
         r.push_back({"esquiva", {soft, dust(6, 260, 85, 36, 0.45, Dust, 0.26)}, {}});
+        // Esquive a ras de suelo: sale con un soplo, abre un surco (briznas en la hierba, polvo en lo demás) y frena.
+        r.push_back({"ras_salida", {wave(C::DustRing, F::Ground, 50, 270, 0.30, White, Wind, 0.7), dust(5, 280, 85, 36, 0.45, Dust, 0.26)}, {}});
+        FxEmitter blades = shards(7, 300, 80, 17, 0.60, FxColor{0.42, 0.62, 0.14}, FxColor{0.20, 0.32, 0.06}, FxBlend::Alpha, 1);
+        blades.lift = 290;
+        blades.gravity = 900;
+        r.push_back({"ras_hierba", {blades, dust(1, 150, 85, 30, 0.40, Dust, 0.20)}, {}});
+        r.push_back({"ras_polvo", {dust(3, 210, 85, 36, 0.50, Dust, 0.28)}, {}});
+        r.push_back({"ras_freno", {dust(8, 330, 80, 44, 0.55, Dust, 0.32)}, {}});
         r.push_back({"esquiva_perfecta", {
             flash(C::Glint, 260, 0.24, White, FxColor{0.25, 1.0, 0.45}, 9),
             wave(C::Ring, F::Camera, 60, 420, 0.34, White, FxColor{0.15, 0.9, 0.4}, 4),

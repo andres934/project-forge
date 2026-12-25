@@ -52,6 +52,23 @@ Staging stagingFor(Beat beat, const DramaConfig& cfg) {
     return s;
 }
 
+Staging dodgeStaging(const DramaConfig& cfg) {
+    Staging s;
+    s.slowScale = cfg.dodgeSlow;
+    s.slowSeconds = cfg.dodgeSlowSeconds;
+    s.camera = {{0.05, {38, -2}}, {0.30, {32, -1.5}}, {0.75, {0, 0}}};
+    return s;
+}
+
+double dodgeOwnSpeed(double speed, const DramaConfig& cfg) {
+    speed = std::clamp(speed, 0.05, 1.0);
+    return mix(1, 1 / speed, std::clamp(cfg.dodgeOwnPace, 0.0, 1.0));
+}
+
+double dodgeGray(double speed, const DramaConfig& cfg) {
+    return std::clamp((1 - speed) / std::max(1e-3, 1 - cfg.dodgeSlow), 0.0, 1.0);
+}
+
 AttackAction finisherAction(const AttackAction& light, const DramaConfig& cfg) {
     AttackAction a = light;
     a.name = "Remate";
