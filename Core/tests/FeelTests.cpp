@@ -50,6 +50,10 @@ TEST_CASE("Sensación: todo efecto y sonido nombrado existe en su catálogo") {
             const ImpactFeel f = impactFeel(in);
             effects.insert(f.effects.begin(), f.effects.end());
             for (const SoundPlay& s : f.sounds) sounds.insert(s.id);
+            in.action = "relampago_uno";
+            const ImpactFeel ray = impactFeel(in);
+            effects.insert(ray.effects.begin(), ray.effects.end());
+            for (const SoundPlay& s : ray.sounds) sounds.insert(s.id);
             sounds.insert(whooshFor(impact));
         }
     }
@@ -79,6 +83,40 @@ TEST_CASE("Sensación: todo efecto y sonido nombrado existe en su catálogo") {
     sounds.erase("");
     for (const std::string& id : effects) CHECK(findFx(id) != nullptr);
     for (const std::string& id : sounds) CHECK(findSound(id) != nullptr);
+}
+
+TEST_CASE("Sensación: el combo Relámpago es dorado, su último golpe atraviesa y el remate sigue siendo el remate") {
+    double bolt = 0;
+    std::set<std::string> looks;
+    for (const AttackAction& a : gauntletMoveset().combo) {
+        ImpactInput in = hit(a.impact);
+        in.action = a.id;
+        const ImpactFeel f = impactFeel(in);
+        CHECK(isLightning(a.id) && f.bolt >= bolt);
+        bolt = f.bolt;
+        looks.insert(f.effects[0]);
+        in.finisher = true;
+        CHECK(impactFeel(in).effects[0] == "golpe_remate" && impactFeel(in).bolt == 0);
+    }
+    CHECK(looks.size() == 3 && bolt > 250);
+    CHECK(impactFeel(hit(60)).bolt == 0);
+}
+
+TEST_CASE("Efectos: el rayo une sus dos puntos, espera su turno y respeta el tope de partículas") {
+    FxSystem fx(3, 40);
+    std::vector<FxQuad> quads;
+    fx.bolt({0, 0, 100}, {300, 0, 100}, 20, 0.2, 30, fxcolor::Gold, 4, 0.05);
+    CHECK(fx.particles().front().at.x == 0 && fx.particles().back().end.x == 300);
+    for (std::size_t i = 1; i < fx.particles().size(); ++i) CHECK(fx.particles()[i].at.x == fx.particles()[i - 1].end.x);
+    fx.layout({0, -400, 200}, quads);
+    CHECK(quads.empty());
+    fx.tick(0.06);
+    fx.layout({0, -400, 200}, quads);
+    CHECK(quads.size() == fx.particles().size());
+    for (int i = 0; i < 20; ++i) fx.bolt({0, 0, 0}, {300, 0, 0}, 20, 0.2, 30, fxcolor::Gold, 4);
+    CHECK(fx.particles().size() <= 40);
+    fx.tick(1);
+    CHECK(fx.particles().empty());
 }
 
 TEST_CASE("Sensación: los ids de efectos y sonidos no se repiten y sus cifras tienen sentido") {

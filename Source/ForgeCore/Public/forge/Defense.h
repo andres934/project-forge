@@ -91,6 +91,8 @@ public:
 
     // El siguiente golpe del jugador es contraataque si cae dentro de la ventana; lo consume.
     bool consumeCounter();
+    // El contraataque ya ha salido: que la ventana no se cierre antes de que llegue el puño.
+    void holdCounter(double seconds);
 
     bool blocking() const { return blockHeld_ && canDefend(); }
     bool canDefend() const { return guardBrokenLeft_ <= 0 && parryRecoveryLeft_ <= 0; }

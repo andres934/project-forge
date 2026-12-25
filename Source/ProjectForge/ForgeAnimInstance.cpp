@@ -141,6 +141,7 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 		}
 	}
 
+	UpdateLean(DeltaSeconds);
 	UpdateGround(DeltaSeconds);
 
 	// Golpe a un enemigo bajo: al acabar se mantiene la última medida mientras se incorpora.
@@ -166,6 +167,26 @@ void UForgeAnimInstance::UpdateChargeOverlay(float DeltaSeconds)
 	LowerFactor = FMath::FInterpTo(LowerFactor, WantLower, DeltaSeconds, 10.f);
 }
 
+void UForgeAnimInstance::UpdateLean(float DeltaSeconds)
+{
+	Lean = forge::GroundLean();
+	const AForgeCharacter* Character = Cast<AForgeCharacter>(TryGetPawnOwner());
+	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+	if (!Character || !Mesh || !bPlantFeet)
+	{
+		return;
+	}
+	FVector Normal;
+	const bool bSlide = Character->IsSlidePose(Normal);
+	if (bSlide)
+	{
+		LeanNormal = LeanWeight <= 0.f ? Normal : FMath::Lerp(LeanNormal, Normal, 1.0 - FMath::Exp(-FootGroundRate * DeltaSeconds)).GetSafeNormal();
+	}
+	LeanWeight = FMath::Clamp(LeanWeight + (bSlide ? DeltaSeconds / FMath::Max(0.01f, SlideLeanIn) : -DeltaSeconds / FMath::Max(0.01f, SlideLeanOut)), 0.f, 1.f);
+	const FVector Local = Mesh->GetComponentTransform().InverseTransformVectorNoScale(LeanNormal);
+	Lean = forge::leanOnGround({Local.Y, Local.X, Local.Z}, LeanWeight, SlideLeanMax);
+}
+
 void UForgeAnimInstance::UpdateGround(float DeltaSeconds)
 {
 	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
@@ -185,8 +206,11 @@ void UForgeAnimInstance::UpdateGround(float DeltaSeconds)
 	{
 		// Donde estaba el pie en el fotograma anterior: el núcleo sigue el plano hasta donde esté en este.
 		const FVector Foot = Mesh->GetSocketLocation(Balls[i]);
+		// Tumbado cuesta arriba, el suelo del pie estirado queda más alto de lo normal.
+		const FVector Out = Foot - ToWorld.GetLocation();
+		const double Uphill = LeanWeight > 0.f ? FMath::Max(0.0, -(LeanNormal.X * Out.X + LeanNormal.Y * Out.Y) / FMath::Max(0.3, LeanNormal.Z)) : 0.0;
 		FHitResult Hit;
-		const bool bGround = Mesh->GetWorld()->LineTraceSingleByChannel(Hit, FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z + FootTraceUp),
+		const bool bGround = Mesh->GetWorld()->LineTraceSingleByChannel(Hit, FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z + FootTraceUp + Uphill),
 				FVector(Foot.X, Foot.Y, ToWorld.GetLocation().Z - FootTraceDown), ECC_Visibility, Params) && Hit.ImpactNormal.Z >= FootMinNormalZ;
 		// Sin suelo (un borde, o demasiado abajo) el pie vuelve a la animación poco a poco, no de un tirón.
 		SpotWeight[i] = FMath::FInterpConstantTo(SpotWeight[i], bGround ? 1.f : 0.f, DeltaSeconds, FootPlantRate);
@@ -306,6 +330,7 @@ void FForgeAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		Ground[0] = Instance->GetGround(0);
 		Ground[1] = Instance->GetGround(1);
 		Feet = Instance->GetFeetConfig();
+		Lean = Instance->GetLean();
 		ToeTip[0] = Instance->GetToeTip(0);
 		ToeTip[1] = Instance->GetToeTip(1);
 		Heel[0] = Instance->GetHeel(0);
@@ -451,10 +476,21 @@ double FForgeAnimInstanceProxy::PlantFeet(FCompactPose& Pose)
 			return 0.0;  // De lejos, con menos huesos
 		}
 		const forge::RigPoint Ball = Core(Legs[i].Toes.GetLocation());
-		Placed[i] = forge::groundFoot(Core(Legs[i].Ankle.GetLocation()), Ball, Core(Legs[i].Ankle.TransformPosition(Heel[i])), Ground[i], FootWeight[i], Feet);
+		Placed[i] = forge::groundFoot(Core(Legs[i].Ankle.GetLocation()), Ball, Core(Legs[i].Ankle.TransformPosition(Heel[i])), forge::seenFrom(Lean, Ground[i]), FootWeight[i], Feet);
 		Bend[i] = Ground[i].found ? forge::toeBend(Ball, Core(Legs[i].Toes.TransformPosition(ToeTip[i])), Feet) * FootWeight[i] : 0.0;
 		bFlat &= FMath::Abs(Placed[i].rise) < 0.2 && Placed[i].degrees < 0.5 && Bend[i] < 1.0;
 	}
+	// El cuerpo entero gira alrededor del punto del suelo que tiene debajo; piernas y brazos van con la cadera.
+	const auto LieOnSlope = [&]()
+	{
+		if (Lean.degrees > 0.1)
+		{
+			const FQuat Turn(FVector(Lean.axis.y, Lean.axis.x, Lean.axis.z), -FMath::DegreesToRadians(Lean.degrees));
+			const FVector At = Turn.RotateVector(ComponentSpaceOf(Pose, Pelvis).GetLocation());
+			Rig.Turn(Pelvis, Turn);
+			Pose[Pelvis].SetTranslation(ComponentSpaceOf(Pose, Rig.Bones.GetParentBoneIndex(Pelvis)).InverseTransformPosition(At));
+		}
+	};
 	double WantedHip = 0.0;
 	for (int32 i = 0; !bFlat && i < 2; ++i)
 	{
@@ -468,6 +504,7 @@ double FForgeAnimInstanceProxy::PlantFeet(FCompactPose& Pose)
 	HipOffset = FMath::FInterpTo(HipOffset, WantedHip, static_cast<double>(GetDeltaSeconds()), static_cast<double>(HipRate));
 	if (bFlat && HipOffset > -0.1)
 	{
+		LieOnSlope();
 		return 0.0;
 	}
 	const double Drop = HipOffset;
@@ -482,6 +519,7 @@ double FForgeAnimInstanceProxy::PlantFeet(FCompactPose& Pose)
 		const FQuat Up(FVector::CrossProduct(Ahead, FVector::UpVector), FMath::DegreesToRadians(Bend[i]));
 		Rig.MoveLeg(Legs[i], FVector(Placed[i].ankle.y, Placed[i].ankle.x, Placed[i].ankle.z), Tilt, Ahead.IsNearlyZero() ? Tilt : Tilt * Up);
 	}
+	LieOnSlope();
 	return FMath::Max3(0.0, Placed[0].rise, Placed[1].rise);
 }
 

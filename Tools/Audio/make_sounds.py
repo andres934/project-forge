@@ -283,6 +283,41 @@ def golpe_remate(k, i):
     return k.room(drive(x, 2.6), 0.6, 0.24)
 
 
+def spark(k, d, rate, lo, hi):
+    """Electricidad: descargas muy cortas que se van espaciando, con un zumbido roto por debajo."""
+    t = secs(d)
+    snaps = np.zeros(len(t))
+    at = 0.0
+    while at < d:
+        on = t >= at
+        snaps[on] += k.r.uniform(0.35, 1) * np.exp(-(t[on] - at) / 0.0016)
+        at += k.r.exponential(1 / rate) * (1 + 3 * at / d)
+    buzz = np.sign(tone(np.full(len(t), 118.0 * k.vary(0.1)))) * band(k.noise(d), 900, 5200)
+    return norm(band(k.noise(d) * snaps, lo, hi) + 0.25 * norm(buzz) * snaps)
+
+
+def chispazo(k, i):
+    d = 0.11
+    fall = np.exp(-secs(d) / 0.03)
+    return mix((spark(k, d, 160, 2400, 12000) * fall, 0.9, 0), (k.crack(3200, 13000, 2, 0.004, 0.003), 0.6, 0), (k.metal(3100, 0.12, tau=0.02), 0.18, 0.001))
+
+
+def rayo(k, i):
+    # El trallazo primero, seco; el trueno llega un pelo después y rueda por debajo.
+    d = 0.42
+    fall = np.exp(-secs(d) / 0.11)
+    x = mix((k.crack(900, 13000, 6, 0.007, 0.012), 1, 0), (spark(k, d, 120, 1800, 11000) * fall, 0.55, 0.004), (k.thump(105, 34, 0.7, 0.09), 0.9, 0.006),
+            (k.rumble(1.1, 34, 260, 0.30), 0.55, 0.02), (k.whoosh(0.35, 500, 5200, 0.08, 1.5), 0.3, 0.004))
+    return k.room(drive(x, 2.2), 0.6, 0.22, 6500)
+
+
+def contragolpe(k, i):
+    # Todo se calla y vuelve de golpe: aspiración muy corta, contacto seco y una cola de aire que se abre.
+    x = mix((punch(k, 0.95, 0.34), 1, 0), (k.thump(84, 30, 0.8, 0.11), 0.95, 0.003), (k.crack(900, 7500, 3, 0.008, 0.010), 0.5, 0.002),
+            (k.whoosh(0.5, 240, 3400, 0.10, 1.4), 0.45, 0.01), (k.rumble(0.7, 34, 190), 0.3, 0.02))
+    return k.room(drive(x, 2.2), 0.55, 0.22)
+
+
 def critico(k, i):
     base = (1318, 1480, 1568)[i % 3]
     return k.room(mix((k.bell(base, 0.55, 0.26), 0.8, 0), (k.crack(2600, 11000, 2, 0.006, 0.006), 0.6, 0), (k.metal(2300, 0.3, tau=0.07), 0.3, 0)), 0.3, 0.2, 9000)
@@ -383,6 +418,13 @@ def definitiva(k, i):
 
 def esquiva(k, i):
     return mix((k.whoosh(0.24 * k.vary(0.1), 320, 1900 * k.vary(0.12), 0.35, 1.9), 1, 0), (k.whoosh(0.2, 1500, 4600, 0.3, 2.6), 0.2, 0), (k.body(90, 400, 0.12, 0.02), 0.35, 0))
+
+
+def deslizar(k, i):
+    # A ras de suelo: el aire que se corta y la ropa arrastrando por la tierra.
+    t = secs(0.34)
+    drag = band(k.noise(0.34), 300, 2400 * k.vary(0.12)) * curve(t, [(0, 0), (0.04, 1), (0.2, 0.7), (0.34, 0)])
+    return mix((k.whoosh(0.3 * k.vary(0.1), 260, 1700 * k.vary(0.12), 0.3, 1.8), 1, 0), (norm(drag), 0.5, 0.01), (k.grains(0.3, 26, 500, 2600), 0.25, 0.03), (k.body(80, 360, 0.14, 0.03), 0.6, 0))
 
 
 def esquiva_perfecta(k, i):
@@ -882,10 +924,11 @@ def campana(k, i):
 # Reparto de energía de cada sonido (%): menos de 80 Hz, 80–250, 250–1000 y más de 1000. Sin esto el grave se come el
 # contacto y el golpe suena a bombo lejano. Cuanto más grande el golpe, más grave; los premios, más brillo.
 SHARES = {
-    "golpe_ligero": (14, 42, 26, 18), "golpe_medio": (24, 38, 23, 15), "golpe_pesado": (34, 33, 20, 13), "golpe_remate": (38, 30, 18, 14),
+    "chispazo": (3, 17, 42, 38), "rayo": (28, 26, 21, 25),
+    "golpe_ligero": (14, 42, 26, 18), "golpe_medio": (24, 38, 23, 15), "golpe_pesado": (34, 33, 20, 13), "golpe_remate": (38, 30, 18, 14), "contragolpe": (36, 30, 19, 15),
     "ruptura": (30, 20, 16, 34), "enemigo_cae": (28, 40, 20, 12), "pisoton": (38, 33, 18, 11), "suelo_roto": (42, 30, 17, 11),
     "palma": (34, 30, 20, 16), "onda_lanzar": (18, 28, 24, 30), "onda_choque": (26, 32, 22, 20), "definitiva": (38, 28, 18, 16),
-    "postura": (28, 22, 30, 20), "esquiva_perfecta": (26, 12, 32, 30), "carga_lista": (16, 24, 25, 35), "carga": (4, 56, 24, 16),
+    "deslizar": (6, 34, 38, 22), "postura": (28, 22, 30, 20), "esquiva_perfecta": (26, 12, 32, 30), "carga_lista": (16, 24, 25, 35), "carga": (4, 56, 24, 16),
     "bloqueo": (16, 34, 25, 25), "bloqueo_perfecto": (18, 20, 24, 38), "parry": (20, 16, 24, 40), "guardia_rota": (32, 26, 21, 21),
     "recibido_ligero": (26, 46, 22, 6), "recibido_pesado": (32, 42, 20, 6), "enemigo_suelo": (44, 31, 16, 9), "aviso_imparable": (14, 8, 55, 23),
     "jefe_paso": (52, 32, 12, 4), "jefe_caida": (46, 31, 15, 8), "jefe_rugido": (16, 38, 34, 12), "aterrizaje": (26, 42, 22, 10),

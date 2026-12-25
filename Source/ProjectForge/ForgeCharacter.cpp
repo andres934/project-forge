@@ -167,12 +167,20 @@ void AForgeCharacter::BeginPlay()
 	{
 		ComboAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
 	}
+	SetupDrama();
 	ChargedAnim = Cast<UAnimSequence>(ChargedAnimPath.TryLoad());
 	ChargePoseAnim = Cast<UAnimSequence>(ChargePoseAnimPath.TryLoad());
 	CounterAnim = Cast<UAnimSequence>(CounterAnimPath.TryLoad());
 	for (const FSoftObjectPath& Path : DodgeAnimPaths)
 	{
 		DodgeAnims.Add(Cast<UAnimSequence>(Path.TryLoad()));
+	}
+	for (const FSoftObjectPath& Path : SlideAnimPaths)
+	{
+		if (UAnimSequence* Anim = Cast<UAnimSequence>(Path.TryLoad()))
+		{
+			SlideAnims.Add(Anim);
+		}
 	}
 	for (const FSoftObjectPath& Path : HitReactAnimPaths)
 	{
@@ -214,6 +222,7 @@ void AForgeCharacter::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		ExportMetrics();
 	}
+	StopSlowMotion();
 	Super::EndPlay(Reason);
 }
 
@@ -464,12 +473,14 @@ void AForgeCharacter::ShiftReleased()
 void AForgeCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateDrama();
 
 	// Muerte, bolsa y puntos seguros (hito 5). Caído, solo corre el tiempo hasta reaparecer.
 	UpdateDeathAndOuting(DeltaSeconds);
 	UpdateAutosave(DeltaSeconds);
 	if (IsDead())
 	{
+		UpdateComboPose();
 		UpdateHitstop();
 		UpdateCameraShake(DeltaSeconds);
 		UpdateDeathPose(DeltaSeconds);
@@ -533,6 +544,16 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 		UpdateSpeed();
 	}
 
+	UpdateComboPose();
+	if (bSlideBraking && MoveState != EForgeMoveState::Dodging)
+	{
+		// Acabado o interrumpido (tambaleo, muerte): vuelve el frenado de andar.
+		bSliding = bSlideBraking = false;
+		if (MoveState != EForgeMoveState::Attacking)
+		{
+			SetDashBraking(false);
+		}
+	}
 	UpdateLockOn(DeltaSeconds);
 	UpdateExhaustionBreathing(DeltaSeconds);
 	UpdateFeel(DeltaSeconds);
@@ -662,11 +683,17 @@ void AForgeCharacter::StartDodge()
 		break;
 	}
 
+	bQueuedLight = false;
 	DodgeVelocity = Direction * (Distance / FMath::Max(0.05f, Duration));
 	DodgeTimeLeft = Duration;
 	InvulnerableTime = Invulnerability;
 	MoveState = EForgeMoveState::Dodging;
 	Defense.startDodge(Invulnerability > 0.f, GetWeightClass());
+	if (UsesSlide())
+	{
+		StartSlide(Direction, Distance, Duration);
+		return;
+	}
 	FeelDash(Direction, false);
 	// Sin fijar objetivo también se mantiene la guardia: la animación dice hacia dónde sale.
 	const bool bKeepFacing = bDodgeKeepsFacing || LockedTarget.IsValid();
@@ -703,6 +730,11 @@ void AForgeCharacter::StartDodge()
 
 void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 {
+	if (bSliding)
+	{
+		UpdateSlide(DeltaSeconds);
+		return;
+	}
 	DodgeTimeLeft -= DeltaSeconds;
 	if (DodgeTimeLeft <= 0.f)
 	{

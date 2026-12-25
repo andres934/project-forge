@@ -128,6 +128,8 @@ public:
     void spawn(const FxRecipe& recipe, const FxSpawn& where);
     // Tramo de estela entre dos posiciones seguidas del puño o del arma.
     void segment(const FxVec& a, const FxVec& b, double width, double life, const FxColor& color, double bright);
+    // Rayo quebrado entre dos puntos: cada vez sale distinto. sway: cm que se aparta de la recta; delay: s hasta que aparece.
+    void bolt(const FxVec& a, const FxVec& b, double width, double life, double sway, const FxColor& color, double bright, double delay = 0);
     void tick(double dt);
     void clear() { particles_.clear(); }
     void setBudget(int budget) { budget_ = budget; }
@@ -148,6 +150,8 @@ constexpr FxColor White{1.0, 1.0, 1.0};
 constexpr FxColor Flow{0.10, 0.72, 1.0};
 constexpr FxColor DeepFlow{0.03, 0.22, 0.95};
 constexpr FxColor Gold{1.0, 0.66, 0.14};
+constexpr FxColor Volt{1.0, 0.50, 0.05};  // Rayo del combo Relámpago
+constexpr FxColor Wind{0.45, 1.0, 0.72};  // Aire del esquive a ras de suelo
 constexpr FxColor Ember{1.0, 0.30, 0.05};
 constexpr FxColor Hurt{1.0, 0.07, 0.10};
 constexpr FxColor DarkHurt{0.45, 0.0, 0.05};

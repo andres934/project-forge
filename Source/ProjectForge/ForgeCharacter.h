@@ -13,6 +13,8 @@
 #include "forge/Crafting.h"
 #include "forge/Death.h"
 #include "forge/Defense.h"
+#include "forge/Dodge.h"
+#include "forge/Drama.h"
 #include "forge/DungeonRun.h"
 #include "forge/LowReach.h"
 #include "forge/Metrics.h"
@@ -50,6 +52,7 @@ class AForgeRift;
 class USceneComponent;
 class UAudioComponent;
 class UMaterialInstanceDynamic;
+class UPoseableMeshComponent;
 
 // Menú lateral (Tab y K, 20 dic): no pausa el juego (13.5).
 enum class EForgeMenuTab : uint8
@@ -109,6 +112,8 @@ public:
 	// Pose de carga (puñetazo cargado): animación y tiempo en ella (= fracción de carga) mientras se mantiene el botón.
 	// Devuelve false si ahora no toca mostrarla. La aplica UForgeAnimInstance encima de la locomoción.
 	bool GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const;
+	// Deslizándose o frenando a ras de suelo, con suelo bajo los pies: hacia dónde mira ese suelo.
+	bool IsSlidePose(FVector& OutFloorNormal) const;
 	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
 	bool IsGuardPose() const { return MoveState == EForgeMoveState::Blocking && ActiveFamily == forge::WeaponFamily::Gauntlets && DrinkLeft <= 0.f; }
 	const TSharedPtr<const forge::HeadShape>& GetHeadShape() const { return ArmourVisual.GetHead(); }
@@ -317,6 +322,8 @@ public:
 	UFUNCTION(Exec) void ForgeEfecto(const FString& Id, float Segundo);     // Sin segundo lo reproduce; con él, lo deja congelado
 	UFUNCTION(Exec) void ForgeSonido(const FString& Id);
 	UFUNCTION(Exec) void ForgeEfectos(int32 Activos);
+	UFUNCTION(Exec) void ForgeAnime(int32 Activo);                          // 1: combate anime; 0: el de antes
+	UFUNCTION(Exec) void ForgeRomper();                                     // Rompe la guardia del enemigo de delante
 	UFUNCTION(Exec) void ForgeVolumen(float Volumen);                       // 0 a 2
 	UFUNCTION(Exec) void ForgeEnemigos(int32 Activos);
 	UFUNCTION(Exec) void ForgeArma(const FString& Arma);
@@ -370,6 +377,14 @@ public:
 	// Animación de la esquiva por clase de peso: ligera (dash), media (rodada), pesada (salto corto). Vacía: locomoción.
 	// Animación de la esquiva según hacia dónde va respecto a donde mira: delante, atrás, izquierda, derecha.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> DodgeAnimPaths;
+	// Esquive a ras de suelo (Paola, 25 dic), en el mismo orden. Los primeros SlideTravelSeconds son el recorrido; el resto, la frenada.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") TArray<FSoftObjectPath> SlideAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideTravelSeconds = 0.2f;
+	// Con un enemigo fijado: distancia a su cuerpo a la que se acaba si se empezó más cerca, y cuánto se rodea como mucho.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideNearEnd = 230.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideOrbitDegrees = 100.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") float SlideFloorReach = 60.f;  // cm a cada lado en los que se mira la cuesta para tumbarse
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGray = 1.f;  // Color que pierde el mundo en el esquive perfecto (0–1)
 	// La esquiva no gira al personaje: mantiene la guardia y sale hacia el lado pedido (se gira al terminar).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Esquiva") bool bDodgeKeepsFacing = true;
 	// Reacción al recibir un golpe sin bloquear: delante, detrás, izquierda, derecha (se elige por la dirección).
@@ -401,6 +416,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float StatCritChance = 0.05f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float LungeSpeed = 350.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AssistRange = 350.f;  // Orientación suave sin fijar (2.9)
+	// Un enemigo roto cuenta como si estuviera estos cm más cerca: con varios delante, el golpe va a rematarlo.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float BrokenTargetBonus = 200.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float ChargedFollowRange = 120.f;  // cm que el Puño plantado persigue a un roto
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float HitstopScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float AttackTimeScale = 1.4f;  // >1 = golpes más pausados
 	// Fracción de la recuperación tras el último impacto que debe pasar antes de que salga el golpe ya pulsado:
@@ -408,6 +426,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float ComboCancelFraction = 0.3f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
+	// Puesta en escena de anime (forge/Drama.h), solo con guanteletes. Cada parte va de 0 (sin ella) a 1.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") bool bAnimeCombat = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaSlowMotion = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaCameraMove = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaImpactFrame = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaGhosts = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DashShowDistance = 35.f;  // cm de más que cruza un golpe del combo desde los que deja silueta y polvo
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float DramaDim = 0.45f;  // Cuánto se oscurece la escena en el silencio
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") TArray<FSoftObjectPath> AnimeComboAnimPaths;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargedAnimPath;
 	// Pose mientras se carga (guanteletes): su tiempo, de 0 a 1 s, es la fracción de carga.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") FSoftObjectPath ChargePoseAnimPath;
@@ -596,6 +623,16 @@ private:
 
 	void StartDodge();
 	void UpdateDodge(float DeltaSeconds);
+	// Esquive a ras de suelo (forge/Dodge.h): el recorrido se fija al salir y con un enemigo fijado se adapta a él.
+	bool UsesSlide() const { return bAnimeCombat && SlideAnims.Num() == 4; }
+	void StartSlide(const FVector& Direction, float Distance, float Duration);
+	void UpdateSlide(float DeltaSeconds);
+	void FeelSlide();
+	void FeelWind();  // Aire que dejan atrás la cabeza, las manos, el pecho y el pie
+	// Esquive perfecto: el mundo se frena y pierde el color; el jugador no.
+	void StagePerfect(const forge::Staging& Stage);  // También el parry y la preparación del contraataque
+	void UpdateDodgeGray(double WorldSpeed);
+	void EndDodgeSlow();
 	void UpdateSprint(float DeltaSeconds);
 	void UpdateSpeed();
 
@@ -610,6 +647,8 @@ private:
 
 	void GrantStaminaExperience();
 	void AttackPressed();
+	void LightAttack();
+	bool StartAnswer();  // Contraataque de anime: el esquive perfecto o el parry siguen en el golpe
 	void AttackReleased();
 	void TogglePanel();
 	void StartAttack(const forge::AttackAction& Action, UAnimSequence* Anim, const forge::AbilityDef* Ability = nullptr);
@@ -645,6 +684,19 @@ private:
 	void FeelTrails();
 	void FeelAura(float DeltaSeconds);
 	void UpdateFeel(float DeltaSeconds);
+	// Puesta en escena (ForgeCharacterDrama.cpp)
+	void SetupDrama();
+	void RefreshComboStyle();    // Relámpago, o el combo anterior con «ForgeAnime 0»
+	bool UsesDrama() const;
+	void StartComboHit();        // Golpe ligero que toca, o el remate si el enemigo está roto
+	// true si ya ha puesto la micro-pausa del golpe.
+	bool StageImpact(AActor* Victim, const forge::AttackAction& Hit, const forge::HitOutcome& Outcome, const FVector& Direction, bool bFromProjectile);
+	void ShowImpactFrame(AActor* Victim, float Seconds);
+	void HideImpactFrame();
+	void LeaveGhost(float Life, float Strength, const FLinearColor& Color);
+	void UpdateGhosts(float RealDelta);
+	void UpdateDrama();
+	void StopSlowMotion();
 	void KickCamera(const FVector& Direction, float Centimeters);
 	FVector FeelFeet() const;    // Punto del suelo entre los pies
 	FVector FeelBone(const TCHAR* Bone) const;
@@ -806,6 +858,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> SkillMenuAction;
 	UPROPERTY() TObjectPtr<UInputAction> InventoryMenuAction;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> ComboAnims;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> AnimeComboAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargedAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> ChargePoseAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> CounterAnim;
@@ -831,6 +884,16 @@ private:
 
 	FVector DodgeVelocity = FVector::ZeroVector;
 	float DodgeTimeLeft = 0.f;
+	forge::DodgePath SlidePath;
+	bool bSliding = false;
+	bool bSlideBraking = false;    // Sin el frenado de andar mientras se desliza
+	float SlideElapsed = 0.f;
+	float SlideDuration = 0.2f;
+	float SlideMarkLeft = 0.f;     // cm hasta la próxima marca en el suelo
+	FVector SlideFrom = FVector::ZeroVector;  // Pies en el fotograma anterior
+	TArray<FVector> SlidePoints;   // Puntos del cuerpo en el fotograma anterior: estelas de aire
+	TWeakObjectPtr<UAnimMontage> SlideMontage;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SlideAnims;
 	float InvulnerableTime = 0.f;
 
 	FVector ClimbNormal = FVector::ZeroVector;
@@ -857,6 +920,15 @@ private:
 	float AttackStopDistance = 0.f;
 	bool bAttackRootMotion = false;  // La animación del golpe trae sus pasos (el avance sale de ella)
 	void HoldAttackSpacing();
+	void UpdateComboPose();
+	bool bHoldLedge = false;  // Durante un golpe del combo anime no se sale de los bordes
+	TWeakObjectPtr<UAnimMontage> ComboMontage;  // Golpe del combo cuya pose espera al siguiente clic
+	void ChaseTarget(float DeltaSeconds);  // Golpes cuyo avance lo lleva el código fotograma a fotograma (EChase)
+	// Cruce: salta o da el paso, se clava cargando y cruza en el latigazo. Seguir: Puño plantado a un enemigo recién roto que recula.
+	enum class EChase : uint8 { None, Cross, Follow, Answer };
+	EChase Chase = EChase::None;
+	FQuat AnswerFrom = FQuat::Identity;  // Hacia dónde miraba al acabar la defensa: el contraataque gira desde ahí
+	float ChaseAirRoom = 0.f;  // cm que le quedan por cruzar sin enemigo delante
 	void StepBackFromBody(float DeltaSeconds);
 	bool bDashStrikePending = false;  // El dash (contraataque o habilidad) termina en golpe
 	forge::AttackAction PendingDashStrike;
@@ -874,6 +946,7 @@ private:
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;
 	bool bQueuedLight = false;
+	bool bChainingHit = false;
 	double HitstopEndRealTime = 0.0;
 	TArray<TWeakObjectPtr<AActor>> HitstopActors;
 	float ShakeStrength = 0.f;
@@ -883,6 +956,40 @@ private:
 	// Efectos y sonidos
 	FVector CameraKickOffset = FVector::ZeroVector;  // En ejes de la cámara
 	float FovPunchLeft = 0.f;
+
+	// Puesta en escena
+	struct FGhost
+	{
+		UPoseableMeshComponent* Body = nullptr;     // Los guardan GhostBodies y GhostPaints
+		UMaterialInstanceDynamic* Paint = nullptr;
+		float Life = 0.f;
+		float Left = 0.f;
+		float Strength = 0.f;
+	};
+	TArray<FGhost> Ghosts;
+	UPROPERTY() TArray<TObjectPtr<UPoseableMeshComponent>> GhostBodies;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GhostPaints;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FramePaint;  // Fotograma de impacto
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> FrameParts;
+	forge::DramaConfig DramaRules;
+	forge::CameraTrack DramaCamera;
+	forge::Staging SlowStage;
+	forge::Beat DramaBeat = forge::Beat::Tap;
+	uint64 DramaFrame = 0;
+	double SlowStart = 0.0;
+	bool bSlowing = false;
+	bool bDodgeSlow = false;    // La cámara lenta en curso es la del esquive perfecto
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GrayPaint;  // El mundo sin color
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> GrayParts;       // Partes del jugador, que lo conservan
+	float GrayWarmUp = 0.f;
+	bool bFinisherStrike = false;
+	bool bLeftForDash = false;  // Ya ha sonado y levantado polvo la salida del cruce
+	float ChargeSparkTimer = 0.f;
+	float DimLevel = 0.f;       // 0–1: la escena se apaga en el silencio del combo
+	float FrameLeft = 0.f;
+	float FrameTotal = 0.f;
+	float GhostTimer = 0.f;
+	int32 NextGhost = 0;
 	float BaseFov = 90.f;
 	float HurtGlow = 0.f;
 	float FeelChargeDone = 0.f;    // Carga del golpe que está saliendo
@@ -944,6 +1051,8 @@ private:
 	forge::DefenseState Defense;
 	bool bBlockHeld = false;
 	float ParryPoseLeft = 0.f;
+	bool bParryLanded = false;  // Desviado: el clic ya puede salir en contraataque
+	TWeakObjectPtr<UAnimMontage> ParryMontage;
 	float StaggerTimeLeft = 0.f;
 	float SinceCombat = 1e6f;
 

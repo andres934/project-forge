@@ -44,6 +44,7 @@ struct ImpactFeel {
     double kick = 0;        // cm que la cámara se va con el golpe
     double fovPunch = 0;    // grados que se cierra el campo de visión
     double flash = 0;       // 0–1: destello blanco del cuerpo golpeado
+    double bolt = 0;        // cm que un rayo sigue por detrás del golpeado (0 = sin rayo)
 };
 
 struct FeelConfig {
@@ -54,7 +55,11 @@ struct FeelConfig {
 };
 
 FORGECORE_API ImpactTier impactTier(const ImpactInput& in, const FeelConfig& cfg = {});
+// Golpes del combo Relámpago: dorados, con rayos.
+FORGECORE_API bool isLightning(const std::string& action);
 FORGECORE_API ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg = {});
+// Los rayos de ese golpe: entran por el puño y salen reach cm por la espalda del enemigo. Se redibujan un par de veces, como a mano.
+FORGECORE_API void strikeLightning(FxSystem& fx, const FxVec& at, const FxVec& axis, double reach);
 
 // Hacia dónde va el golpe, en ejes del personaje: x delante, y derecha, z arriba (normalizado).
 FORGECORE_API FxVec strikeAxis(const std::string& action);

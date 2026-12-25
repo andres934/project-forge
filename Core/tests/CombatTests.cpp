@@ -1,6 +1,7 @@
 #include "Test.h"
 
 #include "forge/Combat.h"
+#include "forge/Weapons.h"
 #include "forge/Metrics.h"
 
 #include <cmath>
@@ -10,12 +11,40 @@ using namespace forge;
 TEST_CASE("El combo de guanteletes avanza y se reinicia tras una pausa") {
     const WeaponMoveset m = gauntletMoveset();
     ComboTracker combo(&m);
-    CHECK(combo.nextLight().id == "punetazo_rapido");
-    CHECK(combo.nextLight().id == "directo_al_cuerpo");
+    CHECK(combo.nextLight().id == "relampago_uno");
+    CHECK(combo.nextLight().id == "relampago_dos");
     combo.tick(0.5);
-    CHECK(combo.nextLight().id == "gancho");
+    CHECK(combo.nextLight().id == "relampago_tres");
     combo.tick(m.comboResetTime + 0.01);
-    CHECK(combo.nextLight().id == "punetazo_rapido");
+    CHECK(combo.nextLight().id == "relampago_uno");
+}
+
+TEST_CASE("El combo Relámpago corre sin parones, hace un silencio y por segundo pega como el anterior") {
+    const WeaponMoveset m = gauntletMoveset();
+    const auto perSecond = [](const std::vector<AttackAction>& combo, double lastFreeze) {
+        double damage = 0, time = lastFreeze;
+        for (const AttackAction& a : combo) {
+            damage += a.damageMultiplier;
+            time += (a.windup + (a.chain >= 0 ? a.chain : a.recovery * 0.3)) * 1.4 + a.hitstop;
+        }
+        return damage / time;
+    };
+    CHECK(std::abs(perSecond(m.combo, 0) / perSecond(needleCombo(), 0.03) - 1) < 0.06);
+    for (const AttackAction& a : m.combo) CHECK(a.chain > 0 && a.chain < a.recovery);
+    // De puño a puño, unos 0,12 s; antes del último, al menos medio segundo.
+    for (std::size_t i = 1; i < 3; ++i) CHECK((m.combo[i - 1].chain + m.combo[i].windup) * 1.4 < 0.13);
+    CHECK(m.combo.back().windup * 1.4 > 0.5);
+    Weapon fast = makeGauntlets();
+    fast.speed = 2;
+    CHECK(std::abs(applyWeapon(m.combo[0], fast).chain - m.combo[0].chain / 2) < 1e-9);
+    CHECK(applyWeapon(needleCombo()[0], fast).chain < 0);
+    // Con un clic cada 0,5 s la pose aún espera (la vuelta a la guardia son los últimos 16 fotogramas).
+    CHECK(std::abs(applyWeapon(m.combo[0], fast).settle - m.combo[0].settle / 2) < 1e-9);
+    for (std::size_t i = 0; i + 1 < m.combo.size(); ++i) {
+        const AttackAction& a = m.combo[i];
+        CHECK((a.windup + a.recovery + a.settle) * 1.4 - 16 / 60.0 > 0.5);
+        CHECK((a.windup + a.recovery + a.settle) * 1.4 < m.comboResetTime * 1.4);
+    }
 }
 
 TEST_CASE("El combo vuelve a empezar tras el ultimo golpe") {
@@ -68,7 +97,7 @@ TEST_CASE("Los enemigos resistentes rompen mas despacio") {
 
 TEST_CASE("El remate es critico por ejecucion y no se acumula con el estadistico") {
     Random rng(3);
-    const AttackAction punch = gauntletMoveset().combo[0];
+    const AttackAction punch = needleCombo()[0];
     HitContext ctx;
     ctx.baseDamage = 100;
     ctx.statCritChance = 1.0;  // Siempre critico estadistico
@@ -85,7 +114,7 @@ TEST_CASE("El dano efectivo no cuenta lo que sobra de la vida del enemigo") {
     ctx.baseDamage = 100;
     ctx.statCritChance = 0;
     ctx.targetHealth = 30;
-    const HitOutcome out = resolvePlayerHit(gauntletMoveset().combo[0], ctx, rng);
+    const HitOutcome out = resolvePlayerHit(needleCombo()[0], ctx, rng);
     CHECK(out.damage == 80);
     CHECK(out.effectiveDamage == 30);
 }

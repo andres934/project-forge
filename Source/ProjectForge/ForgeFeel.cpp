@@ -174,6 +174,15 @@ void AForgeFeel::LightUp(const forge::FxLight& Light, const FVector& At, float S
 	Lamp->SetIntensity(Fades[Best].Strength);
 }
 
+void AForgeFeel::Lightning(const UObject* Context, const FVector& At, const FVector& Axis, float Reach)
+{
+	AForgeFeel* Feel = Get(Context);
+	if (Feel && Feel->HasVisuals() && !Feel->bFrozen)
+	{
+		forge::strikeLightning(Feel->System, ToFx(At), ToFx(Axis.GetSafeNormal()), Reach * Feel->EffectScale);
+	}
+}
+
 void AForgeFeel::Trail(const UObject* Context, const FVector& From, const FVector& To, float Width, float Life, const FLinearColor& Color, float Bright)
 {
 	AForgeFeel* Feel = Get(Context);
@@ -254,6 +263,11 @@ void AForgeFeel::SetVisuals(bool bOn)
 void AForgeFeel::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	const float Dilation = UGameplayStatics::GetGlobalTimeDilation(this);
+	if (Dilation > 0.01f && Dilation < 1.f)
+	{
+		DeltaSeconds *= FMath::Lerp(Dilation, 1.f, FMath::Clamp(SlowMotionEscape, 0.f, 1.f)) / Dilation;
+	}
 	if (!bFrozen)
 	{
 		System.tick(FMath::Min(DeltaSeconds, 0.05f));

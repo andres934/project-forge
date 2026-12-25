@@ -3,6 +3,7 @@
 #include "ForgeCharacter.h"
 
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -11,6 +12,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "ForgeFeel.h"
 #include "ForgeHUD.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -197,8 +199,13 @@ void AForgeCharacter::AttackReleased()
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;
 
+	if (bSliding && MoveState == EForgeMoveState::Dodging && Held < Moveset.charge.minHold && !IsDead() && !HandsBusy())
+	{
+		bQueuedLight = true;  // Clic mientras se desliza: el golpe sale al llegar
+		return;
+	}
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
-		MoveState == EForgeMoveState::Parrying || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
+		(MoveState == EForgeMoveState::Parrying && !bParryLanded) || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
 	{
 		return;
 	}
@@ -225,6 +232,15 @@ void AForgeCharacter::AttackReleased()
 		StartAttack(Charged, ChargedAnimFor());
 		return;
 	}
+	LightAttack();
+}
+
+void AForgeCharacter::LightAttack()
+{
+	if (MoveState != EForgeMoveState::Attacking && Defense.counterReady() && StartAnswer())
+	{
+		return;
+	}
 	// Tras una esquiva perfecta, el golpe básico es el contraataque del arma (acercamiento + golpe).
 	if (MoveState != EForgeMoveState::Attacking && Defense.counterFromDodge() && Moveset.counter.gapClose > 0.0)
 	{
@@ -239,9 +255,7 @@ void AForgeCharacter::AttackReleased()
 		bQueuedLight = true;
 		return;
 	}
-	const int32 Step = Combo.step();
-	const forge::AttackAction& Action = Combo.nextLight();
-	StartAttack(Action, ComboAnimFor(Step));
+	StartComboHit();
 }
 
 void AForgeCharacter::TogglePanel()
@@ -301,9 +315,11 @@ AActor* AForgeCharacter::FaceAttackTarget()
 			}
 			const FVector To = Candidate->GetActorLocation() - GetActorLocation();
 			const float Dist = static_cast<float>(DistanceTo2D(Candidate));
-			if (Dist < Best && (To.GetSafeNormal2D() | Want) > 0.5f)
+			const IForgeCombatant* Combatant = Cast<IForgeCombatant>(Candidate);
+			const float Score = Dist - (Combatant && Combatant->GetBreak().vulnerable() ? BrokenTargetBonus : 0.f);
+			if (Dist < AssistRange && Score < Best && (To.GetSafeNormal2D() | Want) > 0.5f)
 			{
-				Best = Dist;
+				Best = Score;
 				Target = Candidate;
 			}
 		}
@@ -351,6 +367,7 @@ void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSe
 		StartAttack(Strike, Anim, Ability);  // Ya está pegado: golpe directo
 		return;
 	}
+	bSliding = false;
 	const float Duration = FMath::Max(0.05f, Ability ? AbilityDashDuration : CounterDashDuration);
 	DodgeVelocity = Direction * (Gap / Duration);
 	DodgeTimeLeft = Duration;
@@ -432,6 +449,8 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	CurrentAttack.windup *= TimeScale;
 	CurrentAttack.recovery *= TimeScale;
 	CurrentAttack.hitInterval *= TimeScale;
+	CurrentAttack.chain *= TimeScale;
+	CurrentAttack.settle *= TimeScale;
 	CurrentAbility = Ability;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
@@ -439,6 +458,12 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	HitboxIndex = -1;
 	HitboxPending.Reset();
 	bQueuedLight = false;
+	bFinisherStrike = false;
+	bLeftForDash = false;
+	ChaseAirRoom = 0.f;
+	Chase = EChase::None;
+	const bool bChained = bChainingHit;
+	bChainingHit = false;
 	MoveState = EForgeMoveState::Attacking;
 	bSprinting = false;
 	AActor* Faced = FaceAttackTarget();
@@ -476,6 +501,21 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		}
 		CounterTarget.Reset();
 	}
+	if (CurrentAttack.backstep > 0.0)
+	{
+		Chase = EChase::Cross;
+		ChaseAirRoom = static_cast<float>(CurrentAttack.backstep + DramaRules.airDash);
+		CurrentLungeSpeed = 0.f;
+		SetDashBraking(true);  // El frenado de andar se comía un tercio del salto; se restaura en el impacto o al cancelar
+	}
+	else if (!Ability && Action.id == Moveset.charged.id && !bAttackRootMotion && UsesDrama())
+	{
+		const IForgeCombatant* Broken = Cast<IForgeCombatant>(Faced);
+		if (Broken && Broken->GetBreak().vulnerable() && DistanceTo2D(Faced) <= StopDistance + ChargedFollowRange)
+		{
+			Chase = EChase::Follow;
+		}
+	}
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->Velocity = GetActorForwardVector() * CurrentLungeSpeed;
 	SetAnimRootMotionTranslationScale(1.f);
@@ -488,17 +528,39 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 			FAnimExtractContext()).GetTranslation().Size2D());
 		SetAnimRootMotionTranslationScale(Steps > 1.f ? FMath::Clamp(Room / Steps, 0.f, GetLowCloser(Faced) > 1.f ? FMath::Max(1.f, LowReachStepStretch) : 1.f) : 1.f);
 	}
+	// La animación se ajusta a la duración del golpe para que encaje con la lógica.
+	const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery + CurrentAttack.settle +
+		FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
+	const float Rate = Anim ? FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.3f, 3.f) : 1.f;
+	if (bAttackRootMotion && Faced && !Ability && UsesDrama() && CurrentAttack.chain >= 0.0)
+	{
+		// Combo anime: si el enemigo no está al alcance del paso, el golpe cruza lo que falte y llega con el puño.
+		const float Room = DistanceTo2D(Faced) - StopDistance;
+		const float Steps = static_cast<float>(Anim->ExtractRootMotionFromRange(0.0, FMath::Min(Anim->GetPlayLength(), static_cast<float>(CurrentAttack.windup) * Rate),
+			FAnimExtractContext()).GetTranslation().Size2D());
+		const float Stretch = static_cast<float>(forge::stepStretch(Room, Steps, DramaRules));
+		SetAnimRootMotionTranslationScale(FMath::Max(GetAnimRootMotionTranslationScale(), Stretch));
+		if (Stretch > 1.f && Room - Steps > DashShowDistance)
+		{
+			LeaveGhost(0.22f, 0.5f, FLinearColor(1.f, 0.66f, 0.14f));
+			AForgeFeel::Fx(this, "rayo_salida", FeelFeet() + FVector(0.f, 0.f, 4.f));
+		}
+	}
 	HoldAttackSpacing();
+	// El combo anime cruza más de un metro: que no se tire por un borde detrás del enemigo.
+	bHoldLedge = !Ability && UsesDrama() && CurrentAttack.chain >= 0.0;
+	GetCharacterMovement()->bCanWalkOffLedges = !bHoldLedge;
 
+	ComboMontage.Reset();
 	if (Anim)
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
-			// La animación se ajusta a la duración del golpe para que encaje con la lógica.
-			const float Duration = static_cast<float>(CurrentAttack.windup + CurrentAttack.recovery +
-				FMath::Max(0, CurrentAttack.hits - 1) * CurrentAttack.hitInterval);
-			const float Rate = FMath::Clamp(Anim->GetPlayLength() / FMath::Max(0.1f, Duration), 0.3f, 3.f);
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, 0.05f, 0.1f, Rate);
+			UAnimMontage* Montage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, bChained ? 0.12f : 0.05f, 0.1f, Rate);
+			if (CurrentAttack.settle > 0.0)
+			{
+				ComboMontage = Montage;
+			}
 		}
 	}
 }
@@ -523,12 +585,41 @@ void AForgeCharacter::CancelAttack()
 	UpdateSpeed();
 }
 
+void AForgeCharacter::UpdateComboPose()
+{
+	if (bHoldLedge && MoveState != EForgeMoveState::Attacking)
+	{
+		bHoldLedge = false;
+		GetCharacterMovement()->bCanWalkOffLedges = true;
+	}
+	// Tras un golpe del combo la pose espera al clic siguiente, pero cualquier otra cosa manda: andar, saltar, cargar, cubrirse...
+	UAnimMontage* Montage = ComboMontage.Get();
+	if (!Montage || MoveState == EForgeMoveState::Attacking)
+	{
+		return;
+	}
+	UAnimSequence* Pose = nullptr;
+	float PoseTime = 0.f;
+	const bool bWaiting = (MoveState == EForgeMoveState::Walking || MoveState == EForgeMoveState::Exhausted) && !IsDead() &&
+		GetLastMovementInputVector().IsNearlyZero() && GetPendingMovementInputVector().IsNearlyZero() &&
+		!GetCharacterMovement()->IsFalling() && !GetChargePose(Pose, PoseTime);
+	if (!bWaiting)
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+		{
+			AnimInstance->Montage_Stop(0.15f, Montage);
+		}
+		ComboMontage.Reset();
+	}
+}
+
 void AForgeCharacter::HoldAttackSpacing()
 {
 	// Ya a la distancia del arma: ni el avance del golpe ni el de la animación acercan más.
 	const AActor* Target = AttackTarget.Get();
 	const float Stop = bAttackRootMotion ? FMath::Max(0.f, AttackStopDistance - AttackStepOverlap) : AttackStopDistance;
-	if (Target && DistanceTo2D(Target) <= Stop)
+	// Saltando hacia atrás no hay nada que frenar.
+	if (Target && CurrentLungeSpeed >= 0.f && DistanceTo2D(Target) <= Stop)
 	{
 		SetAnimRootMotionTranslationScale(0.f);
 		CurrentLungeSpeed = 0.f;
@@ -579,6 +670,7 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		return;
 	}
 	AttackElapsed += DeltaSeconds;
+	ChaseTarget(DeltaSeconds);
 	HoldAttackSpacing();
 	StepBackFromBody(DeltaSeconds);
 	const int32 Hits = FMath::Max(1, CurrentAttack.hits);
@@ -617,8 +709,10 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 	const float LastHit = static_cast<float>(CurrentAttack.windup + (Hits - 1) * CurrentAttack.hitInterval);
 	const float Total = LastHit + static_cast<float>(CurrentAttack.recovery);
 	// Golpe ya pulsado: sale tras una parte de la recuperación, al ritmo de los clics (las habilidades acaban enteras).
-	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits &&
-		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	// Los golpes encadenados dicen ellos cuándo: su animación acaba justo en la pose en que empieza la siguiente.
+	const float Chain = CurrentAttack.chain >= 0.0 ? static_cast<float>(CurrentAttack.chain)
+		: static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f);
+	const bool bCancel = bQueuedLight && !CurrentAbility && HitsDone >= Hits && AttackElapsed >= LastHit + Chain;
 	// Remate marcial: el Puño plantado que remató encadena el puño al suelo tras parte de la recuperación.
 	if (bGroundFinisherPending && HitsDone >= Hits &&
 		AttackElapsed >= LastHit + static_cast<float>(CurrentAttack.recovery) * FMath::Clamp(ComboCancelFraction, 0.f, 1.f))
@@ -641,9 +735,8 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		UpdateSpeed();
 		if (bChain)
 		{
-			const int32 Step = Combo.step();
-			const forge::AttackAction& Next = Combo.nextLight();
-			StartAttack(Next, ComboAnimFor(Step));
+			bChainingHit = Combo.step() == 0;  // Del último golpe al primero hay más cuerpo que recoger
+			StartComboHit();
 		}
 	}
 }
@@ -995,7 +1088,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	}
 
 	// Sensación de fuerza (2.2): micro-pausa y sacudida proporcionales al golpe. Las ondas lejanas no paran al jugador.
-	if (!bFromProjectile)
+	if (!StageImpact(Victim, Hit, Outcome, Direction, bFromProjectile) && !bFromProjectile)
 	{
 		const float Hitstop = static_cast<float>(Hit.hitstop) * HitstopScale * (Outcome.finisher ? 2.f : 1.f);
 		StartHitstop(Hitstop, Victim);
@@ -1105,7 +1198,7 @@ void AForgeCharacter::UpdateHitstop()
 void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 {
 	// Tiempo real para que la sacudida se vea también durante la micro-pausa.
-	const float RealDelta = CustomTimeDilation > 0.f ? DeltaSeconds / CustomTimeDilation : DeltaSeconds;
+	const float RealDelta = FMath::Min(static_cast<float>(GetWorld()->DeltaRealTimeSeconds), 0.1f);
 	ShakeStrength = FMath::Max(0.f, ShakeStrength - RealDelta * 4.f);
 	const float Amount = ShakeStrength * ShakeStrength * 12.f;
 	// Empujón hacia donde va el golpe (o el que se recibe) y golpe de campo de visión: vuelven solos muy deprisa.
@@ -1114,6 +1207,9 @@ void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 	HurtGlow = FMath::Max(0.f, HurtGlow - RealDelta * 1.7f);
 	CameraBoom->SocketOffset = BaseSocketOffset + CameraKickOffset + FVector(0.f, FMath::FRandRange(-Amount, Amount), FMath::FRandRange(-Amount, Amount));
 	FollowCamera->SetFieldOfView(BaseFov - FovPunchLeft);
+	const forge::CameraPose& Pose = DramaCamera.pose();
+	CameraBoom->TargetArmLength = CameraDistance - static_cast<float>(Pose.dolly) * DramaCameraMove;
+	FollowCamera->SetRelativeRotation(FRotator(0.f, 0.f, static_cast<float>(Pose.roll) * DramaCameraMove));
 }
 
 // ---------------------------------------------------------------- Panel de pruebas

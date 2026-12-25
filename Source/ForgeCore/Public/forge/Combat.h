@@ -33,7 +33,17 @@ struct AttackAction {
     bool thrust = false;      // Estocada (frente a corte): la pasiva Versatilidad premia alternarlos
     double launch = 0;        // cm/s hacia arriba: lanza al enemigo al aire
     double knockback = 0;     // cm/s: empuja al enemigo
+    // Golpes encadenados: el final de cada uno es la carga del siguiente, así que cada golpe dice cuándo puede salir el otro.
+    double chain = -1;        // s tras el impacto (menos de 0: la fracción de la recuperación de siempre)
+    double settle = 0;        // s que el cuerpo aguanta la pose tras la recuperación, ya libre para moverse o seguir el combo
+    double backstep = 0;      // cm que salta hacia atrás al cargar, antes de cruzar de golpe hasta el enemigo
 };
+
+// Contraataque de anime con guanteletes (Paola, 25 dic): tras un esquive perfecto, un gancho que sale del suelo; tras un parry, un
+// directo que entra por debajo del brazo desviado. Los dos cuentan como «contraataque perfecto» (1.3.1). Tiempos al compás de
+// Tools/Editor/counter_anims.py.
+FORGECORE_API AttackAction answerAction(bool fromDodge);
+FORGECORE_API bool isAnswer(const std::string& action);
 
 struct ChargeConfig {
     double minHold = 0.30;        // s: por debajo es un golpe ligero
@@ -54,7 +64,10 @@ struct WeaponMoveset {
     double comboResetTime = 0.9;  // s sin golpear para volver al primer golpe
 };
 
+// Combo Relámpago (elegido por Paola el 24 dic): tres puños seguidos, gancho al costado, un silencio y un directo que atraviesa.
 FORGECORE_API WeaponMoveset gauntletMoveset();
+// Combo anterior, Aguja de brújula (20 dic): el de «ForgeAnime 0».
+FORGECORE_API std::vector<AttackAction> needleCombo();
 // Espada convencional (hito 6): versátil, alterna cortes y estocadas; golpes algo más lentos y con más impacto.
 FORGECORE_API WeaponMoveset swordMoveset();
 

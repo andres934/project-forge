@@ -6,6 +6,8 @@ Todo es nuestro y sale de Tools/Arte (make_fx_textures.py) y Tools/Audio (make_s
 - M_EfectoLuz (se suma, sin iluminar) y M_EfectoMateria (polvo y esquirlas, tapa): los dibuja AForgeFeel con instancias.
   Datos por instancia: 0–2 color, 3 opacidad, 4 casilla de la rejilla de 4 x 4, 5 cuánto está deshecha.
 - M_Aura: capa sobre un cuerpo; parámetros «Color», «Fuerza» y «Borde» (0 = todo el cuerpo, 1 = solo la silueta).
+- M_FotogramaImpacto: posproceso del remate; parámetros «Centro» (pantalla, 0 a 1), «Fase» (0 claro, 1 oscuro) y «Fuerza».
+- M_MundoSinColor: posproceso del esquive perfecto; todo pierde el color menos el jugador. Parámetro «Fuerza».
 - Sonidos/S_<id>_<n>.
 Se puede repetir las veces que haga falta. Uso, con el editor cerrado:
 UnrealEditor-Cmd.exe ProjectForge.uproject -run=pythonscript -script="Tools/Editor/create_combat_fx.py"
@@ -179,4 +181,48 @@ cover = custom(aura, -400, 150, FLOAT1, "return saturate(lerp(1.0, Rim, Edge) * 
 output(cover, unreal.MaterialProperty.MP_OPACITY)
 finish(aura)
 
-unreal.log(f"[Combate] Listo: 2 texturas, {len(waves)} sonidos y 3 materiales en {FOLDER}")
+# Fotograma de impacto del remate: dos dibujos planos con los que pelean en silueta y líneas hacia el golpe. Los colores son
+# crema y azul noche, no blanco y negro puros, para que el destello no moleste.
+frame = new_material("M_FotogramaImpacto", unreal.BlendMode.BLEND_OPAQUE, material_domain=unreal.MaterialDomain.MD_POST_PROCESS,
+                     blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+scene, depth, own = (node(frame, unreal.MaterialExpressionSceneTexture, -1100, y, scene_texture_id=kind) for y, kind in (
+    (-300, unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0), (0, unreal.SceneTextureId.PPI_SCENE_DEPTH), (300, unreal.SceneTextureId.PPI_CUSTOM_DEPTH)))
+drawing = custom(frame, -500, 0, unreal.CustomMaterialOutputType.CMOT_FLOAT3, """
+float3 crema = float3(0.96, 0.93, 0.86), noche = float3(0.030, 0.040, 0.085), brillo = float3(0.55, 0.93, 1.0);
+float cuerpo = (Propia.r < 1000000.0 && Propia.r < Fondo.r + 25.0) ? 1.0 : 0.0;
+float luz = dot(Escena.rgb, float3(0.30, 0.59, 0.11));
+float2 d = (UV - Centro.xy) * float2(1.78, 1.0);
+float r = length(d);
+float a = (atan2(d.y, d.x) / 6.28318 + 0.5) * 150.0;
+float azar = frac(sin(floor(a) * 91.17 + Fase * 13.0) * 43758.5453);
+float filo = 1.0 - abs(frac(a) - 0.5) * 2.0;
+float raya = step(0.52, azar) * step(1.0 - saturate((r - 0.10 - azar * 0.16) * 1.9), filo);
+float3 fondo = Fase < 0.5 ? lerp(crema, noche, raya * 0.85) : lerp(noche, brillo, raya * 0.80);
+// En el claro, silueta lisa: el destello del golpe ilumina a los dos y, con sus luces, desaparecerían sobre el crema.
+float3 figura = Fase < 0.5 ? noche : lerp(crema, noche, smoothstep(0.30, 0.36, 1.0 - luz) * 0.35);
+return lerp(Escena.rgb, lerp(fondo, figura, cuerpo), Fuerza);""",
+                 Escena=(scene, "Color"), Fondo=(depth, "Color"), Propia=(own, "Color"),
+                 UV=node(frame, unreal.MaterialExpressionScreenPosition, -1100, 550),
+                 Centro=node(frame, unreal.MaterialExpressionVectorParameter, -1100, 700, parameter_name="Centro",
+                             default_value=unreal.LinearColor(0.5, 0.5, 0.0, 0.0)),
+                 Fase=node(frame, unreal.MaterialExpressionScalarParameter, -1100, 900, parameter_name="Fase", default_value=0.0),
+                 Fuerza=node(frame, unreal.MaterialExpressionScalarParameter, -1100, 1000, parameter_name="Fuerza", default_value=0.0))
+output(drawing, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+finish(frame)
+
+# Esquive perfecto: el mundo en grises fríos y algo más oscuro; quien escribe profundidad propia (el jugador) conserva su color.
+gray = new_material("M_MundoSinColor", unreal.BlendMode.BLEND_OPAQUE, material_domain=unreal.MaterialDomain.MD_POST_PROCESS,
+                    blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+scene, depth, own = (node(gray, unreal.MaterialExpressionSceneTexture, -1100, y, scene_texture_id=kind) for y, kind in (
+    (-300, unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0), (0, unreal.SceneTextureId.PPI_SCENE_DEPTH), (300, unreal.SceneTextureId.PPI_CUSTOM_DEPTH)))
+washed = custom(gray, -500, 0, unreal.CustomMaterialOutputType.CMOT_FLOAT3, """
+float jugador = (Propia.r < 1000000.0 && Propia.r < Fondo.r + 25.0) ? 1.0 : 0.0;
+float luz = dot(Escena.rgb, float3(0.30, 0.59, 0.11));
+float3 frio = luz * float3(0.76, 0.80, 0.88);
+return lerp(Escena.rgb, frio, Fuerza * (1.0 - jugador));""",
+                Escena=(scene, "Color"), Fondo=(depth, "Color"), Propia=(own, "Color"),
+                Fuerza=node(gray, unreal.MaterialExpressionScalarParameter, -1100, 600, parameter_name="Fuerza", default_value=0.0))
+output(washed, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+finish(gray)
+
+unreal.log(f"[Combate] Listo: 2 texturas, {len(waves)} sonidos y 5 materiales en {FOLDER}")

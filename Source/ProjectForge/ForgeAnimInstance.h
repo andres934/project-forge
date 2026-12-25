@@ -42,6 +42,7 @@ private:
 	FVector Heel[2] = {FVector::ZeroVector, FVector::ZeroVector};    // Talón de la suela, respecto al hueso del pie
 	float PlantWeight = 0.f;           // 1: pisando; 0: en el aire o escalando
 	float FootWeight[2] = {0.f, 0.f};  // El mismo, y además 0 en el pie que no tiene suelo debajo
+	forge::GroundLean Lean;            // Deslizándose, el cuerpo entero se tumba con la cuesta
 	float HipRate = 0.f;
 	float LegStretch = 1.f;
 	double HipOffset = 0.0;            // Lo que baja ahora la cadera, suavizado (0 o negativo)
@@ -115,6 +116,11 @@ public:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootHipRate = 48.f;
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float FootPlantRate = 12.f;
 
+	// Esquive a ras de suelo: s para tumbarse con la cuesta y para volver, y grados como mucho.
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float SlideLeanIn = 0.06f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float SlideLeanOut = 0.2f;
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Forge|Pies") float SlideLeanMax = 45.f;
+
 	// Llamado desde el proxy en el hilo de juego: lee del personaje si está cargando y suaviza los pesos.
 	void UpdateChargeOverlay(float DeltaSeconds);
 
@@ -136,6 +142,7 @@ public:
 	float GetPlantWeight() const { return PlantWeight; }
 	float GetFootWeight(int32 Foot) const { return PlantWeight * SpotWeight[Foot]; }
 	forge::GroundFeetConfig GetFeetConfig() const;
+	const forge::GroundLean& GetLean() const { return Lean; }
 	const forge::LowReach& GetLow() const { return Low; }
 	float GetLowWeight() const { return LowWeight; }
 	const TSharedPtr<const forge::HeadShape>& GetHead() const { return Head; }
@@ -148,7 +155,12 @@ protected:
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override;
 
 private:
+	void UpdateLean(float DeltaSeconds);
 	void UpdateGround(float DeltaSeconds);
+
+	forge::GroundLean Lean;
+	FVector LeanNormal = FVector::UpVector;  // Suelo bajo el cuerpo, en el mundo y suavizado
+	float LeanWeight = 0.f;
 
 	forge::GroundSpot WorldGround[2];  // Suavizado en el mundo: el personaje puede girar de golpe
 	forge::GroundSpot Ground[2];       // El mismo, visto desde la malla

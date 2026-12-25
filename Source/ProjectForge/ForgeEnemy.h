@@ -105,6 +105,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float StaggerImmunity = 1.5f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float ParriedStun = 1.2f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float StaggerPush = 300.f;       // Retroceso al tambalearse
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float BodyThrowSeconds = 0.6f;   // Lo que tarda en frenarse un cuerpo rematado
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float AirGravityScale = 0.55f;   // Lanzado al aire: cae despacio para seguir el combo
 
 	// Percepción y persecución (2.5).
@@ -256,6 +257,7 @@ protected:
 	void Die();
 	void UpdateToken(bool bWants, int32 Cost);  // Pide o suelta su ficha de ataque
 	void UpdateDeath(float DeltaSeconds);
+	void SlideBody(float DeltaSeconds);
 	void LayWeaponDown();
 	bool IsHomeVisibleToPlayer() const;
 	void UpdateVisuals(float DeltaSeconds);
@@ -368,6 +370,7 @@ protected:
 	float CircleTimer = 0.f;
 	float DeadTime = 0.f;
 	float DeathLean = 0.f;
+	FVector BodyThrow = FVector::ZeroVector;  // cm/s: el remate que lo mató lo manda por el suelo
 	FVector2D Tilt = FVector2D::ZeroVector;
 	FVector2D TiltVelocity = FVector2D::ZeroVector;
 	forge::EnemyMode LastMode = forge::EnemyMode::Idle;

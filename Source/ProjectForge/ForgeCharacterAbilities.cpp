@@ -83,7 +83,7 @@ void AForgeCharacter::EquipFamily(forge::WeaponFamily Family)
 	ActiveWeapon = GetWeaponOf(Family);
 	Moveset = forge::movesetOf(Family);
 	Moveset.comboResetTime *= AttackTimeScale;
-	Combo.setMoveset(&Moveset);
+	RefreshComboStyle();
 	LastHitKind = -1;
 	SwordPivot->SetVisibility(Family == forge::WeaponFamily::Sword, true);
 	RefreshGauntletVisual();
@@ -129,6 +129,10 @@ UAnimSequence* AForgeCharacter::ComboAnimFor(int32 Step) const
 	if (ActiveFamily == forge::WeaponFamily::Sword && SwordComboAnims.IsValidIndex(Step) && SwordComboAnims[Step])
 	{
 		return SwordComboAnims[Step].Get();
+	}
+	if (UsesDrama() && AnimeComboAnims.IsValidIndex(Step))
+	{
+		return AnimeComboAnims[Step].Get();
 	}
 	return ComboAnims.IsValidIndex(Step) ? ComboAnims[Step].Get() : nullptr;
 }

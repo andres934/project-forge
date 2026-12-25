@@ -202,7 +202,23 @@ TEST_CASE("El contraataque es critico por ejecucion y no remate") {
     ctx.baseDamage = 100;
     ctx.statCritChance = 0;
     ctx.counter = true;
-    const HitOutcome o = resolvePlayerHit(gauntletMoveset().combo[0], ctx, rng);
+    const HitOutcome o = resolvePlayerHit(needleCombo()[0], ctx, rng);
     CHECK(o.critical && o.counter && !o.finisher);
     CHECK(std::abs(o.damage - 100 * 0.8 * 1.5) < 1e-9);
+}
+
+TEST_CASE("Contraataque pulsado en el último momento: la ventana espera al puño, pero no se abre sola") {
+    Rig r;
+    r.def.holdCounter(1);
+    CHECK(!r.def.counterReady());
+    CHECK(r.def.pressParry());
+    r.def.tick(0.1, false);
+    r.hit(attack(30));
+    r.def.tick(0.98, false);
+    CHECK(r.def.counterReady());
+    r.def.holdCounter(0.5);
+    r.def.tick(0.3, false);
+    CHECK(r.def.counterReady());
+    CHECK(r.def.consumeCounter());
+    CHECK(!r.def.counterReady());
 }

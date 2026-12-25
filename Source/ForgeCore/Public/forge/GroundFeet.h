@@ -40,4 +40,13 @@ FORGECORE_API double toeBend(const RigPoint& ball, const RigPoint& tip, const Gr
 // todo lo que baja el pie de atrás, cuesta arriba la rodilla de delante acabaría en el suelo.
 FORGECORE_API double hipReach(const RigPoint& hip, const RigPoint& ankle, double leg);
 
+// Deslizándose a ras de suelo, el cuerpo entero se tumba con la cuesta: si no, la mano que roza el suelo o el pie estirado se
+// meten en él. Los pies se ajustan antes, con el suelo visto desde el cuerpo ya tumbado (seenFrom), y luego gira todo junto.
+struct GroundLean {
+    RigPoint axis{1, 0, 0};  // Por la regla de la mano derecha, alrededor del punto del suelo bajo el cuerpo
+    double degrees = 0;
+};
+FORGECORE_API GroundLean leanOnGround(const RigPoint& normal, double weight, double most);
+FORGECORE_API GroundSpot seenFrom(const GroundLean& lean, const GroundSpot& spot);
+
 } // namespace forge

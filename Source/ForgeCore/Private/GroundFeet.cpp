@@ -10,7 +10,27 @@ namespace {
 double heightAt(const GroundSpot& spot, double x, double y) {
     return spot.at.z - (spot.normal.x * (x - spot.at.x) + spot.normal.y * (y - spot.at.y)) / spot.normal.z;
 }
+constexpr double kToDegrees = 180 / 3.14159265358979323846;
+
+// Giro alrededor de un eje horizontal que pasa por el origen.
+RigPoint turned(const RigPoint& p, const RigPoint& axis, double degrees) {
+    const double a = degrees / kToDegrees, c = std::cos(a), s = std::sin(a), along = (axis.x * p.x + axis.y * p.y) * (1 - c);
+    return {p.x * c + axis.y * p.z * s + axis.x * along, p.y * c - axis.x * p.z * s + axis.y * along, p.z * c + (axis.x * p.y - axis.y * p.x) * s};
+}
 } // namespace
+
+GroundLean leanOnGround(const RigPoint& normal, double weight, double most) {
+    GroundLean out;
+    const double flat = std::hypot(normal.x, normal.y);
+    if (flat < 1e-6 || normal.z <= 0 || weight <= 0) return out;
+    out.axis = {-normal.y / flat, normal.x / flat, 0};
+    out.degrees = std::min(most, std::atan2(flat, normal.z) * kToDegrees) * std::min(1.0, weight);
+    return out;
+}
+
+GroundSpot seenFrom(const GroundLean& lean, const GroundSpot& spot) {
+    return {spot.found, turned(spot.at, lean.axis, -lean.degrees), turned(spot.normal, lean.axis, -lean.degrees)};
+}
 
 GroundSpot followGround(const GroundSpot& before, const GroundSpot& now, double step) {
     if (!now.found || !before.found || before.normal.z < 0.1) return now;

@@ -195,6 +195,33 @@ std::vector<FxRecipe> buildCatalog() {
         wave(C::Ring, F::Camera, 30, 170, 0.20, Gold, Ember, 4),
         sparks(16, 1500, 110, 9, 0.42, White, Gold, 12),
     }, light(Gold, 2.2, 480, 0.14)});
+    {
+        // Contraataques: un corte de aire en la dirección del golpe. El gancho sube y levanta el suelo; el directo atraviesa.
+        FxEmitter gust = sparks(10, 2600, 9, 13, 0.28, White, Wind, 4);
+        gust.gravity = 0;
+        gust.stretch = 10;
+        FxEmitter splash = flash(C::Splash, 210, 0.20, White, Wind, 1.6);
+        splash.erodeTo = 0.8;
+        r.push_back({"contra_gancho", {
+            flash(C::Star, 150, 0.10, White, Wind, 2.6),
+            splash,
+            gust,
+            wave(C::Ring, F::Axis, 40, 230, 0.22, White, Wind, 2.6),
+            with(wave(C::Ring, F::Axis, 35, 180, 0.28, Wind, DeepFlow, 2), 0.06, 95),
+            sparks(24, 1500, 60, 9, 0.42, White, Wind, 8),
+            shards(7, 760, 60, 10, 0.55, Rock, Rock, FxBlend::Alpha, 1),
+        }, light(Wind, 2.4, 620, 0.16)});
+        r.push_back({"contra_directo", {
+            flash(C::Star, 150, 0.10, White, Wind, 2.6),
+            splash,
+            flash(C::Speed, 330, 0.13, White, Wind, 1.4),
+            gust,
+            wave(C::Ring, F::Axis, 45, 280, 0.22, White, Wind, 2.6),
+            with(wave(C::Ring, F::Axis, 40, 220, 0.28, Wind, DeepFlow, 2), 0.05, 110),
+            sparks(26, 1700, 55, 9, 0.40, White, Wind, 8),
+            dust(6, 420, 85, 48, 0.5, Dust, 0.28),
+        }, light(Wind, 2.4, 620, 0.16)});
+    }
     r.push_back({"contraataque", {
         flash(C::Glint, 300, 0.20, White, Flow, 12),
         wave(C::Speed, F::Camera, 120, 330, 0.18, hot, Flow, 4),
@@ -222,6 +249,62 @@ std::vector<FxRecipe> buildCatalog() {
             wave(C::DustRing, F::Ground, 70, 330, 0.45, Flow, DeepFlow, 1.8),
             dust(9, 300, 180, 60, 0.8, Dust, 0.30),
         }, light(Flow, 1.6, 500, 0.3)});
+    }
+
+    // ================= Combo Relámpago =================
+    const FxColor pale{1.0, 0.86, 0.50};
+    {
+        // Puños repetidos: destellos alargados que salen a la vez alrededor del de verdad.
+        FxEmitter fists = sparks(5, 620, 5, 15, 0.13, pale, Volt, 4);
+        fists.radius = 24;
+        fists.stretch = 5;
+        fists.gravity = 0;
+        fists.along = -30;
+        r.push_back({"rayo_toque", {
+            flash(C::Star, 85, 0.07, pale, Volt, 2.6),
+            flash(C::Glow, 120, 0.11, Volt, Ember, 1.2),
+            fists,
+            sparks(9, 1250, 60, 6, 0.20, pale, Volt, 9),
+        }, light(Volt, 1.2, 340, 0.08)});
+        FxEmitter wide = fists;
+        wide.count = 7;
+        r.push_back({"rayo_costado", {
+            flash(C::Star, 120, 0.09, pale, Volt, 3),
+            flash(C::Splash, 130, 0.13, pale, Volt, 1.4),
+            flash(C::Glow, 180, 0.14, Volt, Ember, 1.4),
+            wave(C::Ring, F::Axis, 30, 140, 0.15, pale, Volt, 1.6),
+            wide,
+            sparks(18, 1500, 58, 8, 0.28, pale, Volt, 10),
+        }, light(Volt, 2.0, 460, 0.12)});
+        FxEmitter splash = flash(C::Splash, 200, 0.17, pale, Volt, 1.6);
+        splash.erodeTo = 0.8;
+        FxEmitter lance = sparks(12, 3400, 7, 15, 0.26, pale, Volt, 10);  // Lo que atraviesa al enemigo y sigue
+        lance.gravity = 0;
+        lance.stretch = 11;
+        r.push_back({"rayo_final", {
+            flash(C::Star, 180, 0.10, pale, Volt, 4),
+            splash,
+            flash(C::Speed, 380, 0.13, Volt, Ember, 1.3),
+            flash(C::Glow, 300, 0.20, Volt, Ember, 1.1),
+            wave(C::Ring, F::Axis, 45, 250, 0.20, pale, Volt, 2),
+            with(wave(C::Ring, F::Axis, 40, 210, 0.26, Volt, Ember, 2), 0.05, 110),
+            lance,
+            sparks(34, 1900, 60, 10, 0.42, pale, Volt, 11),
+            shards(8, 800, 75, 12, 0.6, Rock, Rock, FxBlend::Alpha, 1),
+            dust(9, 520, 88, 55, 0.6, Dust, 0.30),
+        }, light(Volt, 4.2, 800, 0.18)});
+        // El silencio: la luz acude al puño escondido.
+        FxEmitter in = sparks(5, 420, 180, 5, 0.20, Volt, pale, 7);
+        in.inward = true;
+        in.radius = 95;
+        in.gravity = in.drag = 0;
+        in.stretch = 9;
+        in.grow = 0.4;
+        r.push_back({"rayo_carga", {in}, {}});
+        r.push_back({"rayo_salida", {
+            wave(C::DustRing, F::Ground, 60, 420, 0.32, Volt, Ember, 0.9),
+            dust(8, 480, 88, 48, 0.5, Dust, 0.32),
+        }, light(Gold, 1.8, 460, 0.1)});
     }
 
     // ================= Habilidades y acciones =================
@@ -331,6 +414,14 @@ std::vector<FxRecipe> buildCatalog() {
         soft.bright = 2.2;
         soft.from = Steel;
         r.push_back({"esquiva", {soft, dust(6, 260, 85, 36, 0.45, Dust, 0.26)}, {}});
+        // Esquive a ras de suelo: sale con un soplo, abre un surco (briznas en la hierba, polvo en lo demás) y frena.
+        r.push_back({"ras_salida", {wave(C::DustRing, F::Ground, 50, 270, 0.30, White, Wind, 0.7), dust(5, 280, 85, 36, 0.45, Dust, 0.26)}, {}});
+        FxEmitter blades = shards(7, 300, 80, 17, 0.60, FxColor{0.42, 0.62, 0.14}, FxColor{0.20, 0.32, 0.06}, FxBlend::Alpha, 1);
+        blades.lift = 290;
+        blades.gravity = 900;
+        r.push_back({"ras_hierba", {blades, dust(1, 150, 85, 30, 0.40, Dust, 0.20)}, {}});
+        r.push_back({"ras_polvo", {dust(3, 210, 85, 36, 0.50, Dust, 0.28)}, {}});
+        r.push_back({"ras_freno", {dust(8, 330, 80, 44, 0.55, Dust, 0.32)}, {}});
         r.push_back({"esquiva_perfecta", {
             flash(C::Glint, 260, 0.24, White, FxColor{0.25, 1.0, 0.45}, 9),
             wave(C::Ring, F::Camera, 60, 420, 0.34, White, FxColor{0.15, 0.9, 0.4}, 4),
@@ -416,8 +507,8 @@ std::vector<FxRecipe> buildCatalog() {
     // ================= Cuerpos que se deshacen =================
     {
         // Láminas de ceniza: se desprenden despacio, el viento las lleva y se deshacen en el aire. El eje es el viento.
-        const FxColor ash{0.11, 0.092, 0.08}, pale{0.25, 0.23, 0.21};
-        FxEmitter flakes = shards(2, 200, 24, 3.6, 1.7, ash, pale, FxBlend::Alpha, 1);
+        const FxColor ash{0.11, 0.092, 0.08}, paleAsh{0.25, 0.23, 0.21};
+        FxEmitter flakes = shards(2, 200, 24, 3.6, 1.7, ash, paleAsh, FxBlend::Alpha, 1);
         flakes.facing = FxFacing::Velocity;  // Alargadas: de cara a la cámara y tan pequeñas parecían cuadrados
         flakes.stretch = 1.9;
         flakes.grow = 0.25;
@@ -547,6 +638,33 @@ void FxSystem::segment(const FxVec& a, const FxVec& b, double width, double life
     p.cell = FxCell::Trail;
     p.facing = FxFacing::Segment;
     particles_.push_back(p);
+}
+
+void FxSystem::bolt(const FxVec& a, const FxVec& b, double width, double life, double sway, const FxColor& color, double bright, double delay) {
+    const FxVec whole = sub(b, a);
+    const double reach = length(whole);
+    if (reach < 1) return;
+    const FxVec side = sideOf(mul(whole, 1 / reach)), lift = cross(mul(whole, 1 / reach), side);
+    const int parts = std::clamp(static_cast<int>(reach / 24), 3, 16);
+    FxVec from = a;
+    for (int i = 1; i <= parts; ++i) {
+        const double u = static_cast<double>(i) / parts;
+        FxVec to = b;
+        if (i < parts) {
+            // A un lado y a otro, no al azar puro: así se lee como un rayo y no como un hilo arrugado.
+            const double out = (i % 2 ? 1 : -1) * sway * lerp(0.35, 1.0, rng_.unit());
+            const double turn = rng_.unit() * 2 * kPi;
+            to = add(add(a, mul(whole, u)), add(mul(side, out * std::cos(turn)), mul(lift, out * std::abs(std::sin(turn)))));
+        }
+        const std::size_t before = particles_.size();
+        segment(from, to, width * lerp(1.0, 0.35, u), life, color, bright);
+        if (particles_.size() > before) {
+            FxParticle& p = particles_.back();
+            p.age = -delay;
+            p.from = {lerp(color.r, 1, 0.45), lerp(color.g, 1, 0.45), lerp(color.b, 1, 0.45)};  // Más color que la estela de un puño
+        }
+        from = to;
+    }
 }
 
 void FxSystem::tick(double dt) {

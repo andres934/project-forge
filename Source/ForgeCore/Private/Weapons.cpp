@@ -129,6 +129,8 @@ AttackAction applyWeapon(const AttackAction& action, const Weapon& weapon) {
     a.windup /= speed;
     a.recovery /= speed;
     a.hitInterval /= speed;
+    a.chain /= speed;
+    a.settle /= speed;
     a.impact *= weapon.impact;
     a.reach *= weapon.reach;
     return a;

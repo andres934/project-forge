@@ -1,5 +1,7 @@
 #include "forge/Feel.h"
 
+#include "forge/Combat.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -11,6 +13,8 @@ ImpactTier impactTier(const ImpactInput& in, const FeelConfig& cfg) {
     if (in.impact >= cfg.heavyImpact) return ImpactTier::Heavy;
     return in.impact >= cfg.mediumImpact ? ImpactTier::Medium : ImpactTier::Light;
 }
+
+bool isLightning(const std::string& action) { return action.rfind("relampago", 0) == 0; }
 
 ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
     ImpactFeel f;
@@ -47,6 +51,21 @@ ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
         f.flash = 1;
         break;
     }
+    if (isLightning(in.action) && !in.finisher) {
+        // El rayo cambia la forma y el color; lo fuerte que se nota sigue saliendo del impacto.
+        const bool heavy = f.tier == ImpactTier::Heavy, light = f.tier == ImpactTier::Light;
+        f.effects = {heavy ? "rayo_final" : light ? "rayo_toque" : "rayo_costado"};
+        f.sounds.push_back({heavy ? "rayo" : "chispazo", light ? 0.7 : 1.0, heavy ? 1.0 : pitch});
+        f.bolt = heavy ? 330 : light ? 45 : 110;
+    }
+    const bool answer = isAnswer(in.action) && in.counter && !in.finisher;
+    if (answer) {
+        // La respuesta a un parry o a un esquive perfecto: aire, sin elemento, como el esquive a ras de suelo.
+        f.effects = {in.action == "contragolpe_parry" ? "contra_directo" : "contra_gancho"};
+        f.sounds.push_back({"contragolpe", 1.0, 1.0});
+        f.kick = std::max(f.kick, 12.0);
+        f.fovPunch = std::max(f.fovPunch, 3.0);
+    }
     // Capas que se suman encima. El remate ya es crítico y dorado: no repite el destello.
     if (in.critical && !in.finisher) {
         f.effects.push_back("critico");
@@ -56,7 +75,7 @@ ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
         f.flash = 1;
     }
     if (in.counter && !in.finisher) {
-        f.effects.push_back("contraataque");
+        if (!answer) f.effects.push_back("contraataque");
         f.scale = 1.15;
         f.kick *= 1.2;
     }
@@ -75,12 +94,34 @@ ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
     return f;
 }
 
+void strikeLightning(FxSystem& fx, const FxVec& at, const FxVec& axis, double reach) {
+    if (reach <= 0) return;
+    const auto along = [&](double cm, double side, double up) {
+        return FxVec{at.x + axis.x * cm - axis.y * side, at.y + axis.y * cm + axis.x * side, at.z + axis.z * cm + up};
+    };
+    const double back = -30 - reach * 0.25;
+    const bool big = reach > 200;
+    const int redraws = big ? 5 : 2, forks = big ? 6 : reach > 80 ? 4 : 3;
+    // La cámara va detrás: lo que sale recto se ve casi de punta, así que son las ramas hacia los lados las que dibujan el rayo.
+    const double fork = 60 + reach * 0.55, thick = 15 + reach * 0.075;
+    for (int i = 0; i < redraws; ++i) {
+        const double fade = 1 - 0.14 * i, delay = i * 0.045;
+        fx.bolt(along(back, 0, 0), along(reach, 0, 0), thick * 1.3 * fade, 0.09, 5 + reach * 0.06, fxcolor::Volt, 3, delay);
+        for (int k = 0; k < forks; ++k) {
+            const double turn = (k + 0.37 * i) * 6.2832 / forks + 0.5 * std::sin(k * 2.3 + i), far = fork * (0.7 + 0.3 * std::sin(k * 4.1 + i * 1.7)) * fade;
+            fx.bolt(along(0, 0, 0), along(far * 0.3, std::cos(turn) * far, std::sin(turn) * far * 0.85), thick * fade, 0.085, 5 + fork * 0.11, fxcolor::Volt, 2.6, delay + 0.008 * k);
+        }
+    }
+}
+
 FxVec strikeAxis(const std::string& a) {
     FxVec v{1, 0, 0};
     if (a == "directo_al_cuerpo") v = {1, 0, -0.18};
     else if (a == "gancho") v = {0.55, 0.85, 0.05};           // Gancho de izquierda: cruza hacia la derecha
     else if (a == "directo_diagonal") v = {1, 0, 0.55};
+    else if (a == "relampago_costado") v = {0.6, -0.8, 0};     // Gancho de derecha: cruza hacia la izquierda
     else if (a == "uppercut_contraataque") v = {0.45, 0, 1};
+    else if (a == "contragolpe_parry") v = {1, 0, -0.12};
     else if (a == "hacha_invertida") v = {0.3, 0, 1};
     else if (a == "rueda_de_torsion") v = {0.6, 0.8, 0.1};
     else if (a == "remate_marcial_suelo") v = {0.4, 0, 1};
@@ -90,6 +131,7 @@ FxVec strikeAxis(const std::string& a) {
 
 ReleaseFeel releaseFeel(const std::string& a, double charge) {
     if (a == "punetazo_cargado") return {"pisoton", "", "pisoton", 0.25 + 0.35 * std::clamp(charge, 0.0, 1.0)};
+    if (a == "uppercut_contraataque") return {"ras_salida", "", "", 0.15};
     if (a == "rueda_de_torsion") return {"", "torsion", "torsion", 0.15};
     if (a == "hacha_invertida") return {"", "hacha", "torsion", 0.15};
     if (a == "doble_palma") return {"", "palma", "palma", 0.3};
@@ -127,6 +169,9 @@ const std::vector<SoundCue>& soundCatalog() {
         {"golpe_medio", 4, 0.90, 0.05, 900, 4000, 4},
         {"golpe_pesado", 3, 1.00, 0.04, 1000, 5000, 3},
         {"golpe_remate", 2, 1.00, 0.02, 1200, 6000, 2},
+        {"chispazo", 5, 0.50, 0.08, 900, 3500, 5},
+        {"rayo", 3, 0.95, 0.03, 1200, 6000, 2},
+        {"contragolpe", 2, 0.95, 0.03, 1200, 5000, 2},
         {"critico", 3, 0.55, 0.04, 900, 3500, 3},
         {"ruptura", 2, 0.85, 0.03, 1200, 5000, 2},
         {"enemigo_cae", 3, 0.60, 0.06, 800, 3000, 3},
@@ -146,6 +191,7 @@ const std::vector<SoundCue>& soundCatalog() {
         {"definitiva", 1, 0.90, 0.00, 1500, 6000, 1},
         // Defensa
         {"esquiva", 3, 0.50, 0.06, 800, 2000, 2},
+        {"deslizar", 3, 0.50, 0.06, 800, 2200, 2},
         {"esquiva_perfecta", 1, 0.75, 0.02, 1000, 3000, 1},
         {"bloqueo", 4, 0.75, 0.06, 900, 3500, 3},
         {"bloqueo_perfecto", 2, 0.85, 0.03, 1000, 4000, 2},
