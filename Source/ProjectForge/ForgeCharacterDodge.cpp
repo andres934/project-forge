@@ -79,6 +79,19 @@ void AForgeCharacter::StartSlide(const FVector& Direction, float Distance, float
 	AForgeFeel::Sound(this, "deslizar", GetActorLocation());
 }
 
+bool AForgeCharacter::IsSlidePose(FVector& OutFloorNormal) const
+{
+	const UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (!SlideMontage.IsValid() || !AnimInstance || !AnimInstance->Montage_IsActive(SlideMontage.Get()) || !Movement->IsMovingOnGround() ||
+		!Movement->CurrentFloor.IsWalkableFloor())
+	{
+		return false;
+	}
+	OutFloorNormal = Movement->CurrentFloor.HitResult.ImpactNormal;
+	return true;
+}
+
 void AForgeCharacter::UpdateSlide(float DeltaSeconds)
 {
 	const float From = FMath::Min(1.f, SlideElapsed / SlideDuration);

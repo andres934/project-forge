@@ -108,7 +108,8 @@ Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `
   Con un enemigo fijado (`forge/Dodge.h`): de lado lo rodea sin dejar de mirarlo y acaba a distancia de golpe (`SlideNearEnd`,
   230 cm; hasta `SlideOrbitDegrees`, 100°); hacia él lo cruza rozándolo y acaba detrás, vuelto hacia él; hacia atrás se aleja
   toda la distancia. En el **esquive perfecto** el mundo pierde el color y va al 30 % durante medio segundo, y solo el jugador
-  conserva su color y casi su velocidad (`dodgeStaging`, `DramaGray`). Animaciones en `slide_anims.py`. Cifras PROVISIONALES.
+  conserva su color y casi su velocidad (`dodgeStaging`, `DramaGray`). En cuesta, el cuerpo entero se tumba con el suelo
+  (`leanOnGround`), para que ni la mano ni el pie se hundan. Animaciones en `slide_anims.py`. Cifras PROVISIONALES.
 - Con varios enemigos delante, el golpe elige antes al que está roto, y el Puño plantado sigue al recién roto que recula.
 - `ForgeAnime 0|1` compara con el combate de antes (combo Aguja de brújula); `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
 

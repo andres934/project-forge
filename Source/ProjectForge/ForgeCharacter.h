@@ -113,6 +113,8 @@ public:
 	// Devuelve false si ahora no toca mostrarla. La aplica UForgeAnimInstance encima de la locomoción.
 	bool GetChargePose(UAnimSequence*& OutAnim, float& OutTime) const;
 	// Bloqueando con guanteletes: los brazos se apartan de lo que ocupe la cabeza con lo que lleve puesto.
+	// Deslizándose o frenando a ras de suelo, con suelo bajo los pies: hacia dónde mira ese suelo.
+	bool IsSlidePose(FVector& OutFloorNormal) const;
 	bool IsGuardPose() const { return MoveState == EForgeMoveState::Blocking && ActiveFamily == forge::WeaponFamily::Gauntlets && DrinkLeft <= 0.f; }
 	const TSharedPtr<const forge::HeadShape>& GetHeadShape() const { return ArmourVisual.GetHead(); }
 	double GetBracerThickness() const { return ArmourVisual.GetBracer(); }

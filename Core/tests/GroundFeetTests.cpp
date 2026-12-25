@@ -86,3 +86,21 @@ TEST_CASE("Pies en cuesta: la cadera baja lo justo para que la pierna estirada l
     CHECK(drop < 0 && std::abs(std::hypot(40.0, 90 + drop + 5) - 84) < 1e-9);
     CHECK(hipReach({0, 0, 90}, {-90, 0, 0}, 84) == 0);
 }
+
+TEST_CASE("Deslizarse en cuesta: tumbado con el suelo, pies y manos quedan como en llano") {
+    for (const double degrees : {-40.0, -20.0, 20.0, 40.0}) {
+        const GroundSpot ground = slope(degrees, 0);
+        const GroundLean lean = leanOnGround(ground.normal, 1, 45);
+        CHECK(std::abs(lean.degrees - std::abs(degrees)) < 1e-6);
+        for (const double x : {-60.0, 57.0}) {  // Suelo bajo la mano de atrás y bajo el pie estirado
+            const GroundSpot seen = seenFrom(lean, slope(degrees, x));
+            CHECK(std::abs(seen.at.z) < 1e-6 && std::abs(seen.normal.z - 1) < 1e-6);
+            const RigPoint ankle{60, -8, 9}, ball{74, -8, 2};
+            CHECK(gap(groundFoot(ankle, ball, kSole, seen, 1).ankle, ankle) < 1e-6);
+        }
+    }
+    // A medio tumbar, los pies ponen lo que falta; en llano o sin peso no hay giro.
+    CHECK(std::abs(leanOnGround(slope(30, 0).normal, 0.5, 45).degrees - 15) < 1e-6);
+    CHECK(leanOnGround({0, 0, 1}, 1, 45).degrees == 0 && leanOnGround(slope(30, 0).normal, 0, 45).degrees == 0);
+    CHECK(leanOnGround(slope(60, 0).normal, 1, 45).degrees == 45);
+}
