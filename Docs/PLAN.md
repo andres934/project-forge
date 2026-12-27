@@ -314,6 +314,8 @@ Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efe
   juntas, y el árbol se ramifica según la empuñadura (una mano o dos manos). Sustituye al menú K provisional del hito 6.
 - **Alcance por familia de arma (17 dic).** Los puños son el mínimo; las dagas, algo más (~1,15×); la espada,
   bastante más que puños y dagas (~1,7×). El golpe conecta a la distancia del arma, no del puño.
+- **Escalada desactivada (27 dic).** El código se conserva; se reactiva con `bClimbEnabled=True` en `DefaultGame.ini`
+  cuando Paola quiera refinarla.
 - **Habilidades del hito 6:** se quedan como están por ahora y se refinan sobre ellas.
 
 ## Pendientes para el hito 15 (arte y animación)
