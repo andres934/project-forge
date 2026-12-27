@@ -763,7 +763,8 @@ void AForgeCharacter::UpdateDodge(float DeltaSeconds)
 
 bool AForgeCharacter::FindClimbSurface(FHitResult& OutHit) const
 {
-	if (Expedition.inDungeon() && !bClimbInDungeon)
+	// Única puerta de la escalada: sin ella ni se agarra a la pared ni sale el aviso del HUD.
+	if (!bClimbEnabled || (Expedition.inDungeon() && !bClimbInDungeon))
 	{
 		return false;
 	}

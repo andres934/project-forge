@@ -390,7 +390,8 @@ public:
 	// Reacción al recibir un golpe sin bloquear: delante, detrás, izquierda, derecha (se elige por la dirección).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Defensa") TArray<FSoftObjectPath> HitReactAnimPaths;
 
-	// Escalada libre (6.2).
+	// Escalada libre (6.2). Desactivada por Paola el 27 dic hasta refinarla; se reactiva con bClimbEnabled.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") bool bClimbEnabled = false;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbSpeed = 160.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbStaminaPerSecond = 6.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Escalada") float ClimbJumpStaminaCost = 15.f;
