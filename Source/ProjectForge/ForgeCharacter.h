@@ -428,7 +428,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
 	// Respuesta de los controles (1 ene, pulido del combate).
 	// El golpe sale al pulsar, no al soltar. Si se sigue pulsando espera preparado, StrikeHoldBefore s antes de llegar, hasta
-	// saber si es un golpe cargado; un clic normal no llega a esperar.
+	// saber si es un golpe cargado. Un clic corto casi no espera: el golpe llega StrikeHoldBefore s después de soltar, como pronto.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") bool bAttackOnPress = true;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") float StrikeHoldBefore = 0.075f;
 	// s que se recuerda una habilidad o un clic pulsados mientras no se podía (esquivando, parando o tambaleándose). 0 = no se recuerda.

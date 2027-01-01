@@ -868,7 +868,14 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 			return;  // El golpe acabó la acción (p. ej. el jugador murió)
 		}
 	}
-	if (UsesWeaponHitbox())
+	if (HoldsStrike())
+	{
+		// Con el clic aún pulsado el puño no toca: la hitbox se abre antes que la espera y daría un golpe que luego se retira.
+		float Unused = 0.f;
+		HitboxPrevPoints.Reset();
+		GatherHitboxPoints(HitboxPrevPoints, Unused);
+	}
+	else if (UsesWeaponHitbox())
 	{
 		UpdateWeaponHitbox();
 		if (MoveState != EForgeMoveState::Attacking)
