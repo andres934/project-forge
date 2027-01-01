@@ -741,7 +741,7 @@ void AForgeBoss::ClearFight()
 
 void AForgeBoss::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection)
 {
-	const forge::BossHitReaction R = Beast.receiveHit(Outcome.damage, Outcome.impact, Outcome.finisher);
+	const forge::BossHitReaction R = Beast.receiveHit(Outcome.damage, Outcome.impact, Outcome.finisher, Outcome.releases);
 	Flash = Outcome.finisher || Outcome.weakPoint ? 1.f : 0.6f;
 	if (R.died)
 	{

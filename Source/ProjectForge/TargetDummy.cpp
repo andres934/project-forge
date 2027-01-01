@@ -122,7 +122,7 @@ void ATargetDummy::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& F
 {
 	Health = FMath::Max(0.0, Health - Outcome.damage);
 	SinceHit = 0.f;
-	if (Outcome.finisher)
+	if (Outcome.finisher || Outcome.releases)
 	{
 		Break.consumeVulnerability();
 	}

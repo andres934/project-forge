@@ -195,11 +195,170 @@ def javelin_throw():
     ]}
 
 
-ALL = [raider_chop, duelist_quick, duelist_thrust, wallbreaker_hook, wallbreaker_slam, javelin_throw]
+# ------------------------------------------------------------------ Encajar golpes (1 ene, pulido del combate)
+#
+# La primera clave ya es el cuerpo golpeado: el juego la pone sin mezcla y la micro-pausa la congela, así que se ve el golpe
+# entrar. Después el cuerpo cede un poco más y vuelve a su postura. Dos fuerzas (golpe y golpazo) y dos pesos (normal y bruto,
+# que apenas mueve los pies). DefaultGame.ini las lista en este orden: delante, detrás, izquierda y derecha, primero los golpes
+# y luego los golpazos. «Delante» es de dónde viene el golpe.
+
+
+def _mix(a, b, k):
+    return tuple(x + (y - x) * k for x, y in zip(a, b))
+
+
+def _struck(base, side, k):
+    """Postura del cuerpo golpeado desde un lado con fuerza k (1 = golpazo a alguien normal)."""
+    p = dict(base)
+
+    def turn(key, yaw, pitch, roll):
+        r = base[key]
+        p[key] = (r[0] + yaw * k, r[1] + pitch * k, r[2] + roll * k)
+
+    def move(key, fwd, right, up):
+        o = V(fwd * k, right * k, up * k)
+        p[key] = tuple(x + y for x, y in zip(base[key], o))
+
+    if side == "front":
+        # El pecho se hunde hacia atrás, la barbilla sube y los brazos se quedan delante, sueltos.
+        move("pelvis_pos", -13, 0, -6)
+        turn("pelvis_rot", 6, -12, 0)
+        turn("spine_rot", 10, -30, -4)
+        turn("head_rot", -8, -36, 0)
+        move("hand_l", 16, -20, 12)
+        move("hand_r", 8, 20, 4)
+        move("foot_r", -20 if k > 0.8 else 0, 2, 0)
+        p["clav_l"], p["clav_r"] = (16 * k, 6 * k), (14 * k, 4 * k)
+    elif side == "back":
+        # Empujado hacia delante: se dobla por la cintura y la cabeza va detrás.
+        move("pelvis_pos", 14, 0, -8)
+        turn("pelvis_rot", 0, 14, 0)
+        turn("spine_rot", -6, 32, 0)
+        turn("head_rot", 0, -38, 0)
+        move("hand_l", -14, -16, -8)
+        move("hand_r", -16, 16, -4)
+        move("foot_l", 20 if k > 0.8 else 0, 0, 0)
+    else:
+        sign = 1 if side == "left" else -1   # Hacia dónde sale el cuerpo: + = a su derecha
+        move("pelvis_pos", -3, 11 * sign, -7)
+        turn("pelvis_rot", 14 * sign, -2, 7 * sign)
+        turn("spine_rot", 26 * sign, -6, 20 * sign)
+        turn("head_rot", 24 * sign, -4, 20 * sign)
+        move("hand_l", 4, -14 if sign > 0 else 10, 10)
+        move("hand_r", 4, 14 if sign < 0 else 18, 6)
+        if k > 0.8:
+            move("foot_r" if sign > 0 else "foot_l", 0, 14 * sign, 0)
+    return p
+
+
+def _react(name, base, side, k, length):
+    end = dict(base)
+    peak, more = _struck(base, side, k), _struck(base, side, k * 1.22)
+    back = {n: _mix(peak[n], base[n], 0.72) for n in ("pelvis_pos", "pelvis_rot", "spine_rot", "head_rot", "hand_l", "hand_r",
+                                                       "foot_l", "foot_r", "clav_l", "clav_r")}
+    return {"name": name, "length": length, "contact": 0.0, "weapon": 75, "keys": [
+        (0.0, dict(peak, _snap=True)),
+        (0.05, more),
+        (length * 0.36, _struck(base, side, k * 0.8)),
+        (length * 0.70, dict(end, **back)),
+        (length, end),
+    ]}
+
+
+def reactions():
+    """Las dieciséis reacciones: dos pesos, dos fuerzas y cuatro lados."""
+    sides = (("front", "Delante"), ("back", "Detras"), ("left", "Izquierda"), ("right", "Derecha"))
+    out = []
+    for prefix, base, scale in (("EA_", STANCE, 1.0), ("EA_Bruto", BRUTE, 0.5)):
+        for word, k, length in (("Golpe", 0.55, 0.40), ("Golpazo", 1.0, 0.62)):
+            for side, title in sides:
+                out.append(_react(prefix + word + title, base, side, k * scale, length * (1.15 if scale < 1 else 1.0)))
+    return out
+
+
+# Aturdido: rodillas flojas, arma colgando y la cabeza dando vueltas. Roto dura unos 2 s; el juego la repite desde STUN_LOOP.
+STUN_LOOP = 0.60
+
+
+def stunned():
+    sag = s(pelvis_pos=V(-4, 3, -17), pelvis_rot=(10, 10, 4), spine_rot=(6, 26, 6), head_rot=(-6, 46, 10),
+            hand_l=V(10, -30, 84), hand_l_frame=1.0, elbow_l=V(-0.6, -0.6, -1), fist_l=0.2,
+            hand_r=V(14, 32, 80), hand_r_frame=1.0, elbow_r=V(-0.6, 0.6, -1), knuckle_r=V(0.5, 0.2, -1), fist_r=1.0,
+            foot_l=V(14, -20, 8.2), foot_r=V(-16, 22, 8.2), foot_l_rot=(-14, 0, 0), foot_r_rot=(34, 0, 0),
+            knee_l=V(1, 0.3, 0), knee_r=V(1, 0.2, 0))
+    sway = dict(sag, pelvis_pos=V(-1, -5, -20), pelvis_rot=(12, 12, -5), spine_rot=(-4, 28, -7), head_rot=(8, 50, -12),
+                hand_l=V(16, -28, 80), hand_r=V(18, 26, 78))
+    return {"name": "EA_Aturdido", "length": 2.60, "contact": 0.0, "weapon": 75, "keys": [
+        (0.0, dict(_struck(STANCE, "front", 1.1), _snap=True)),
+        (0.07, _struck(STANCE, "front", 1.35)),
+        (0.30, dict(sag, pelvis_pos=V(-12, 2, -12), pelvis_rot=(10, 0, 0), spine_rot=(6, 6, 2), head_rot=(-6, -6, 4))),
+        (STUN_LOOP, sag), (STUN_LOOP + 0.5, sway), (STUN_LOOP + 1.0, sag), (STUN_LOOP + 1.5, sway), (2.60, sag),
+    ]}
+
+
+# Tumbado de espaldas: la cabeza queda detrás de donde miraba y los pies delante.
+LYING = s(pelvis_pos=V(-6, 0, -83), pelvis_rot=(6, -86, 0), spine_rot=(0, -4, 0), head_rot=(-16, 4, 0),
+          hand_l=V(-34, -50, 9), hand_l_frame=1.0, elbow_l=V(0, -1, 0.1), palm_l=V(0, 0, 1), fist_l=0.2, knuckle_l=None,
+          hand_r=V(-30, 52, 9), hand_r_frame=1.0, elbow_r=V(0, 1, 0.1), palm_r=V(0, 0, 1), fist_r=0.6, knuckle_r=None,
+          foot_l=V(70, -18, 9), foot_r=V(58, 20, 9), foot_l_rot=(-16, 72, 0), foot_r_rot=(24, 60, 0),
+          knee_l=V(0, -0.3, 1), knee_r=V(0, 0.5, 1))
+
+
+def thrown():
+    """Por el aire: sale de espaldas con el pecho por delante y brazos y piernas colgando hacia quien le ha pegado."""
+    fly = s(pelvis_pos=V(-8, 0, -4), pelvis_rot=(8, -46, 4), spine_rot=(6, 14, 2), head_rot=(-6, 26, 0),
+            hand_l=V(44, -30, 126), hand_l_frame=1.0, elbow_l=V(0, -1, -0.3), fist_l=0.1,
+            hand_r=V(38, 36, 118), hand_r_frame=1.0, elbow_r=V(0, 1, -0.3), knuckle_r=V(1, 0, 0),
+            foot_l=V(46, -16, 48), foot_l_frame=1.0, foot_r=V(30, 18, 38), foot_r_frame=1.0,
+            foot_l_rot=(0, 10, 0), foot_r_rot=(10, -10, 0), knee_l=V(0.6, -0.1, 1), knee_r=V(0.6, 0.3, 1))
+    tip = dict(fly, pelvis_rot=(8, -70, 2), pelvis_pos=V(-10, 0, -14), hand_l=V(38, -40, 112), hand_r=V(30, 46, 104),
+               foot_l=V(58, -16, 70), foot_r=V(48, 18, 58))
+    return {"name": "EA_Volar", "length": 2.40, "contact": 0.0, "weapon": 75, "keys": [
+        (0.0, dict(_struck(STANCE, "front", 1.5), _snap=True)),
+        (0.10, fly), (0.55, tip), (1.10, dict(tip, pelvis_rot=(8, -78, 0))), (2.40, dict(tip, pelvis_rot=(8, -80, 0))),
+    ]}
+
+
+def get_up():
+    """Cae de espaldas, rebota un poco, rueda sobre el codo y se pone en pie con el arma por delante."""
+    knee = s(pelvis_pos=V(-10, 2, -46), pelvis_rot=(14, 22, 4), spine_rot=(-6, 16, 2), head_rot=(-8, -26, 0),
+             hand_l=V(18, -28, 30), hand_l_frame=1.0, elbow_l=V(-0.6, -0.8, 0.2), fist_l=0.2, palm_l=V(0, 0, -1),
+             hand_r=V(20, 30, 62), hand_r_frame=1.0, foot_l=V(18, -16, 8.2), foot_r=V(-34, 18, 10), foot_r_rot=(30, -45, 0),
+             foot_l_rot=(-8, 0, 0), knee_r=V(0.6, 0.3, -0.6))
+    return {"name": "EA_Levantarse", "length": 1.0, "contact": 0.0, "weapon": 75, "keys": [
+        (0.0, dict(LYING, _snap=True)),
+        (0.07, dict(LYING, pelvis_pos=V(-7, 0, -76), foot_l=V(66, -18, 20), foot_r=V(54, 20, 18), head_rot=(-16, 18, 0))),
+        (0.16, LYING),
+        (0.34, dict(LYING, pelvis_pos=V(-4, 4, -80), pelvis_rot=(30, -52, 16), spine_rot=(10, 30, 8), head_rot=(-20, 24, 0),
+                    hand_l=V(-22, -34, 9), foot_l=V(34, -16, 9), foot_l_rot=(-8, 20, 0), foot_r=V(28, 22, 9),
+                    hand_r=V(18, 40, 34))),
+        (0.60, knee),
+        (0.82, s(pelvis_pos=V(-2, 0, -16), pelvis_rot=(12, 6, 0), spine_rot=(-4, 14, 0), head_rot=(-8, -14, 0))),
+        (1.0, STANCE),
+    ]}
+
+
+def death():
+    """Cae: las rodillas ceden hacia atrás, da con la espalda en el suelo, rebota y se queda. Se aguanta tumbado hasta la ceniza."""
+    return {"name": "EA_Morir", "length": 4.20, "contact": 0.0, "weapon": 75, "keys": [
+        (0.0, dict(_struck(STANCE, "front", 1.3), _snap=True)),
+        (0.10, _struck(STANCE, "front", 1.6)),
+        (0.30, s(pelvis_pos=V(-16, 0, -38), pelvis_rot=(8, -34, 3), spine_rot=(6, -8, 2), head_rot=(-8, 10, 0),
+                 hand_l=V(30, -40, 96), hand_l_frame=1.0, fist_l=0.1, hand_r=V(24, 44, 84), hand_r_frame=1.0,
+                 foot_l=V(30, -16, 8.2), foot_l_rot=(-10, 20, 0), foot_r=V(14, 20, 8.2), foot_r_rot=(28, 0, 0),
+                 knee_l=V(1, -0.2, 0.6), knee_r=V(1, 0.4, 0.6))),
+        (0.50, dict(LYING, hand_l=V(0, -52, 46), hand_r=V(-4, 54, 40), foot_l=V(64, -18, 16), _snap=True)),
+        (0.60, dict(LYING, pelvis_pos=V(-7, 0, -77), head_rot=(-16, 16, 0), foot_l=V(68, -18, 13))),
+        (0.74, LYING),
+        (4.20, LYING),
+    ]}
+
+
+ALL = [raider_chop, duelist_quick, duelist_thrust, wallbreaker_hook, wallbreaker_slam, javelin_throw, stunned, thrown, get_up, death]
 
 FPS = 60
 
 
 def all_anims():
     import fist_anims
-    return [fist_anims._snap_to_frames(f()) for f in ALL]
+    return [fist_anims._snap_to_frames(a) for a in [f() for f in ALL] + reactions()]

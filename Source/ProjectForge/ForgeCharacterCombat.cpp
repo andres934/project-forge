@@ -186,6 +186,124 @@ void AForgeCharacter::AttackPressed()
 	}
 	bAttackHeld = true;
 	AttackHeldTime = 0.f;
+	AttackPress = EAttackPress::None;
+	if (bAttackOnPress)
+	{
+		PressAttack();
+	}
+}
+
+void AForgeCharacter::PressAttack()
+{
+	// Los contraataques siguen saliendo al soltar: mantener el clic ahí es elegir el golpe cargado.
+	if (IsDead() || HandsBusy() || Defense.counterReady())
+	{
+		return;
+	}
+	switch (MoveState)
+	{
+	case EForgeMoveState::Walking:
+	case EForgeMoveState::Sprinting:
+	case EForgeMoveState::Exhausted:
+	case EForgeMoveState::Blocking:
+		FeelChargeDone = 0.f;
+		StartComboHit();
+		AttackPress = EAttackPress::Started;
+		break;
+	case EForgeMoveState::Attacking:
+		bQueuedLight = true;
+		AttackPress = EAttackPress::Queued;
+		break;
+	case EForgeMoveState::Dodging:
+		if (bSliding)
+		{
+			bQueuedLight = true;
+			AttackPress = EAttackPress::Queued;
+			BufferedInput = -1;  // Lo último pulsado manda
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void AForgeCharacter::UpdateAttackPress()
+{
+	if (!bAttackHeld || AttackPress == EAttackPress::None || AttackHeldTime < Moveset.charge.minHold)
+	{
+		return;
+	}
+	// Sigue pulsado: era un golpe cargado. El ligero que esperaba se retira y el combo no cuenta ese paso.
+	if (AttackPress == EAttackPress::Queued)
+	{
+		bQueuedLight = false;
+	}
+	else if (MoveState == EForgeMoveState::Attacking && !CurrentAbility && HitsDone == 0)
+	{
+		Combo.undo();
+		CancelAttack();
+	}
+	AttackPress = EAttackPress::None;
+}
+
+bool AForgeCharacter::HoldsStrike() const
+{
+	return AttackPress == EAttackPress::Started && bAttackHeld && !CurrentAbility && !bChanneling && HitsDone == 0;
+}
+
+// ---------------------------------------------------------------- Memoria de la entrada
+
+bool AForgeCharacter::CanBufferInput() const
+{
+	return InputBufferSeconds > 0.f && !IsDead() && !HandsBusy() &&
+		(MoveState == EForgeMoveState::Staggered || MoveState == EForgeMoveState::Parrying ||
+		(MoveState == EForgeMoveState::Dodging && !bDashStrikePending));
+}
+
+void AForgeCharacter::BufferInput(int32 What)
+{
+	BufferedInput = What;
+	BufferedAt = GetWorld()->GetTimeSeconds();
+	if (What != BufferClick)
+	{
+		bQueuedLight = false;
+	}
+}
+
+void AForgeCharacter::UpdateInputBuffer()
+{
+	if (BufferedInput == -1)
+	{
+		return;
+	}
+	if (IsMenuOpen() || GetWorld()->GetTimeSeconds() - BufferedAt > InputBufferSeconds)
+	{
+		BufferedInput = -1;
+		return;
+	}
+	if (!CanCastNow() || MoveState == EForgeMoveState::Attacking)
+	{
+		return;
+	}
+	const int32 What = BufferedInput;
+	BufferedInput = -1;
+	if (What == BufferClick)
+	{
+		if (MoveState == EForgeMoveState::Stance)
+		{
+			EndStance();
+		}
+		FeelChargeDone = 0.f;
+		LightAttack();
+	}
+	else if (What == BufferUltimate)
+	{
+		UltimatePressed();
+	}
+	else
+	{
+		SlotPressed(What);
+	}
 }
 
 void AForgeCharacter::AttackReleased()
@@ -195,9 +313,15 @@ void AForgeCharacter::AttackReleased()
 		return;  // Pulsado con el menú abierto
 	}
 	const float Held = AttackHeldTime;
-	FeelChargeDone = static_cast<float>(forge::chargeFraction(Moveset.charge, Held));
+	const bool bAnswered = AttackPress != EAttackPress::None;
+	AttackPress = EAttackPress::None;
 	bAttackHeld = false;
 	AttackHeldTime = 0.f;
+	if (bAnswered && Held < Moveset.charge.minHold)
+	{
+		return;  // Su golpe ya salió al pulsar, o espera turno
+	}
+	FeelChargeDone = static_cast<float>(forge::chargeFraction(Moveset.charge, Held));
 
 	if (bSliding && MoveState == EForgeMoveState::Dodging && Held < Moveset.charge.minHold && !IsDead() && !HandsBusy())
 	{
@@ -207,6 +331,10 @@ void AForgeCharacter::AttackReleased()
 	if (MoveState == EForgeMoveState::Climbing || MoveState == EForgeMoveState::Dodging ||
 		(MoveState == EForgeMoveState::Parrying && !bParryLanded) || MoveState == EForgeMoveState::Staggered || IsDead() || HandsBusy())
 	{
+		if (Held < Moveset.charge.minHold && CanBufferInput())
+		{
+			BufferInput(BufferClick);
+		}
 		return;
 	}
 	// Atacar desde una postura la termina (Hoja vigilante: el golpe tras el parry es contraataque).
@@ -326,13 +454,23 @@ AActor* AForgeCharacter::FaceAttackTarget()
 	}
 	if (Target)
 	{
-		SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+		TurnTo((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 	}
 	else if (!GetLastMovementInputVector().IsNearlyZero())
 	{
-		SetActorRotation(GetLastMovementInputVector().GetSafeNormal2D().Rotation());
+		TurnTo(GetLastMovementInputVector().GetSafeNormal2D().Rotation());
 	}
 	return Target;
+}
+
+void AForgeCharacter::TurnTo(const FRotator& Facing)
+{
+	// El personaje ya mira adonde golpea; solo el cuerpo que se ve tarda un instante en llegar (UpdateExhaustionBreathing).
+	if (StrikeTurnRate > 0.f)
+	{
+		TurnOffset = static_cast<float>(FRotator::NormalizeAxis(GetActorRotation().Yaw + TurnOffset - Facing.Yaw));
+	}
+	SetActorRotation(Facing);
 }
 
 void AForgeCharacter::StartDashStrike(const forge::AttackAction& Strike, UAnimSequence* Anim, double Range,
@@ -452,6 +590,11 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	CurrentAttack.chain *= TimeScale;
 	CurrentAttack.settle *= TimeScale;
 	CurrentAbility = Ability;
+	bStrikeHeld = false;
+	if (Ability)
+	{
+		AttackPress = EAttackPress::None;  // El clic a medias ya no tiene golpe
+	}
 	AttackElapsed = 0.f;
 	HitsDone = 0;
 	WhooshesDone = 0;
@@ -490,7 +633,7 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 		AActor* Ahead = Faced && DistanceTo2D(Faced) <= Action.gapClose ? Faced : nullptr;
 		if (AActor* Target = Ability ? Ahead : FindGapCloseTarget(Action.gapClose))
 		{
-			SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+			TurnTo((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 			AttackTarget = Target;
 			StopDistance = AttackStopDistance = StopDistanceFor(CurrentAttack.reach, Target);
 			const float Gap = (DistanceTo2D(Target) - StopDistance) / GroundSlant(Target);
@@ -552,11 +695,13 @@ void AForgeCharacter::StartAttack(const forge::AttackAction& Action, UAnimSequen
 	GetCharacterMovement()->bCanWalkOffLedges = !bHoldLedge;
 
 	ComboMontage.Reset();
+	AttackMontage.Reset();
 	if (Anim)
 	{
 		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 		{
 			UAnimMontage* Montage = AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, ForgeSlot, bChained ? 0.12f : 0.05f, 0.1f, Rate);
+			AttackMontage = Montage;
 			if (CurrentAttack.settle > 0.0)
 			{
 				ComboMontage = Montage;
@@ -573,6 +718,7 @@ void AForgeCharacter::CancelAttack()
 	}
 	SetDashBraking(false);
 	bQueuedLight = false;
+	bStrikeHeld = false;
 	bChanneling = false;
 	ChannelAbility = nullptr;
 	ChannelMontage.Reset();
@@ -669,6 +815,30 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 		UpdateChannel(DeltaSeconds);
 		return;
 	}
+	// Clic aún pulsado: puede acabar siendo un golpe cargado. El golpe espera preparado, sin llegar a salir.
+	const float HoldAt = FMath::Max(0.f, static_cast<float>(CurrentAttack.windup) - StrikeHoldBefore);
+	const bool bHold = HoldsStrike() && AttackElapsed + DeltaSeconds > HoldAt;
+	if (bHold != bStrikeHeld)
+	{
+		bStrikeHeld = bHold;
+		UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+		if (AnimInstance && AttackMontage.IsValid())
+		{
+			if (bHold)
+			{
+				AnimInstance->Montage_Pause(AttackMontage.Get());
+			}
+			else
+			{
+				AnimInstance->Montage_Resume(AttackMontage.Get());
+			}
+		}
+	}
+	if (bHold)
+	{
+		GetCharacterMovement()->Velocity = FVector(0.0, 0.0, GetCharacterMovement()->Velocity.Z);
+		return;
+	}
 	AttackElapsed += DeltaSeconds;
 	ChaseTarget(DeltaSeconds);
 	HoldAttackSpacing();
@@ -725,9 +895,21 @@ void AForgeCharacter::UpdateAttack(float DeltaSeconds)
 			return;
 		}
 	}
-	if (AttackElapsed >= Total || bCancel)
+	// Andar corta el final del golpe: lo que queda es recoger el brazo.
+	const float LeaveShare = CurrentAbility || bFinisherStrike ? MoveCancelAbility : MoveCancelCombo;
+	const bool bLeave = MoveInput.SizeSquared() > 0.04 && !bQueuedLight && !bGroundFinisherPending && HitsDone >= Hits && !IsMenuOpen() &&
+		AttackElapsed >= LastHit + FMath::Max(HitboxTrailSeconds, static_cast<float>(CurrentAttack.recovery) * LeaveShare);
+	if (AttackElapsed >= Total || bCancel || bLeave)
 	{
 		const bool bChain = bQueuedLight;
+		if (bLeave && AttackElapsed < Total)
+		{
+			UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+			if (AnimInstance && AttackMontage.IsValid())
+			{
+				AnimInstance->Montage_Stop(0.18f, AttackMontage.Get());
+			}
+		}
 		CurrentAbility = nullptr;
 		AttackTarget.Reset();
 		SetAnimRootMotionTranslationScale(1.f);
@@ -1044,6 +1226,11 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	forge::AttributeConfig CritSettings = AttributeSettings;
 	CritSettings.critMultiplier += EquipStats[forge::PropertyType::CritDamage];
 	Context.targetVulnerable = Target->GetBreak().vulnerable();
+	// Solo remata el combo básico. Una habilidad saca al enemigo del aturdimiento sin el daño extra (Paola, 1 ene); la que lo ha
+	// roto no gasta su propia ruptura con los golpes que le quedan.
+	const bool bFromAbility = CurrentAbility || bFromProjectile;
+	Context.canFinish = !bFromAbility;
+	Context.ownBreak = bFromAbility && BrokenThisUse.Contains(Victim);
 	Context.counter = bCounter;
 	Context.weakPoint = Target->IsWeakPointExposed();
 	Context.targetHealth = Target->GetHealth();
@@ -1081,6 +1268,14 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	const FVector NumberAt = Victim->GetActorLocation() + FVector(0.f, 0.f, 120.f);
 	Target->ReceiveHit(Outcome, Direction);
 	Outcome.brokeGuard = !bWasVulnerable && Target->GetBreak().vulnerable();
+	if (Outcome.brokeGuard && bFromAbility)
+	{
+		BrokenThisUse.AddUnique(Victim);
+	}
+	else if (!bFromAbility || Outcome.releases)
+	{
+		BrokenThisUse.Remove(Victim);
+	}
 	if (Target->IsAlive() && (Hit.launch > 0.0 || Hit.knockback > 0.0))
 	{
 		// Lanzamiento al aire y empujón (Patada/Tajo ascendente, Golpe de palma).
@@ -1091,7 +1286,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	if (!StageImpact(Victim, Hit, Outcome, Direction, bFromProjectile) && !bFromProjectile)
 	{
 		const float Hitstop = static_cast<float>(Hit.hitstop) * HitstopScale * (Outcome.finisher ? 2.f : 1.f);
-		StartHitstop(Hitstop, Victim);
+		StartHitstop(Hitstop, Victim, true);
 	}
 	ShakeStrength = FMath::Max(ShakeStrength, static_cast<float>(Hit.cameraShake) * CameraShakeScale * (Outcome.finisher ? 1.6f : 1.f) * (bFromProjectile ? 0.5f : 1.f));
 	FeelImpact(Victim, Hit, Outcome, Direction, bFromProjectile);
@@ -1113,6 +1308,7 @@ bool AForgeCharacter::ApplyHitTo(AActor* Victim, const forge::AttackAction& Acti
 	Event.values.push_back({"impacto", Outcome.impact});
 	Event.values.push_back({"critico", Outcome.critical ? 1.0 : 0.0});
 	Event.values.push_back({"remate", Outcome.finisher ? 1.0 : 0.0});
+	Event.values.push_back({"suelta", Outcome.releases ? 1.0 : 0.0});
 	Event.values.push_back({"ruptura", Outcome.brokeGuard ? 1.0 : 0.0});
 	Event.values.push_back({"contraataque", Outcome.counter ? 1.0 : 0.0});
 	Event.values.push_back({"punto_debil", Outcome.weakPoint ? 1.0 : 0.0});
@@ -1161,7 +1357,7 @@ void AForgeCharacter::GrantCombatExperience(const forge::HitOutcome& Outcome, co
 
 // ---------------------------------------------------------------- Sensación de golpe
 
-void AForgeCharacter::StartHitstop(float Seconds, AActor* Other)
+void AForgeCharacter::StartHitstop(float Seconds, AActor* Other, bool bStruck)
 {
 	if (Seconds <= 0.f)
 	{
@@ -1173,6 +1369,11 @@ void AForgeCharacter::StartHitstop(float Seconds, AActor* Other)
 	{
 		Other->CustomTimeDilation = 0.02f;
 		HitstopActors.AddUnique(Other);
+		IForgeCombatant* Struck = bStruck && Seconds >= 0.05f ? Cast<IForgeCombatant>(Other) : nullptr;
+		if (Struck)
+		{
+			Struck->Shudder(Seconds, Other->GetActorLocation() - GetActorLocation());
+		}
 	}
 	HitstopEndRealTime = FMath::Max(HitstopEndRealTime, GetWorld()->GetRealTimeSeconds() + Seconds);
 }
@@ -1199,17 +1400,26 @@ void AForgeCharacter::UpdateCameraShake(float DeltaSeconds)
 {
 	// Tiempo real para que la sacudida se vea también durante la micro-pausa.
 	const float RealDelta = FMath::Min(static_cast<float>(GetWorld()->DeltaRealTimeSeconds), 0.1f);
+	const bool bHeld = HitstopEndRealTime > 0.0;
+	if (ShakeStrength > LastShakeStrength + 0.01f)
+	{
+		// Sacudida nueva: va en la dirección del golpe. Las que no vienen de un golpe son un bote con algo de lado.
+		const bool bAimed = ShakeAxisFrame + 2 >= GFrameCounter && ShakeAxis.SizeSquared() > 0.02;
+		ShakeMotion.hit(ShakeStrength, bAimed ? ShakeAxis.X : 0.3, bAimed ? ShakeAxis.Y : 1.0);
+	}
 	ShakeStrength = FMath::Max(0.f, ShakeStrength - RealDelta * 4.f);
-	const float Amount = ShakeStrength * ShakeStrength * 12.f;
+	LastShakeStrength = ShakeStrength;
+	const forge::ShakeOffset Shake = ShakeMotion.tick(RealDelta, bHeld);
 	// Empujón hacia donde va el golpe (o el que se recibe) y golpe de campo de visión: vuelven solos muy deprisa.
-	CameraKickOffset *= FMath::Exp(-RealDelta * 13.f);
+	// En la micro-pausa el empujón se queda casi quieto: se ve, y suelta cuando sigue el golpe.
+	CameraKickOffset *= FMath::Exp(-RealDelta * (bHeld ? 3.f : 13.f));
 	FovPunchLeft *= FMath::Exp(-RealDelta * 9.f);
 	HurtGlow = FMath::Max(0.f, HurtGlow - RealDelta * 1.7f);
-	CameraBoom->SocketOffset = BaseSocketOffset + CameraKickOffset + FVector(0.f, FMath::FRandRange(-Amount, Amount), FMath::FRandRange(-Amount, Amount));
+	CameraBoom->SocketOffset = BaseSocketOffset + CameraKickOffset + FVector(0.0, Shake.side, Shake.up);
 	FollowCamera->SetFieldOfView(BaseFov - FovPunchLeft);
 	const forge::CameraPose& Pose = DramaCamera.pose();
 	CameraBoom->TargetArmLength = CameraDistance - static_cast<float>(Pose.dolly) * DramaCameraMove;
-	FollowCamera->SetRelativeRotation(FRotator(0.f, 0.f, static_cast<float>(Pose.roll) * DramaCameraMove));
+	FollowCamera->SetRelativeRotation(FRotator(0.f, 0.f, static_cast<float>(Pose.roll) * DramaCameraMove + static_cast<float>(Shake.roll)));
 }
 
 // ---------------------------------------------------------------- Panel de pruebas

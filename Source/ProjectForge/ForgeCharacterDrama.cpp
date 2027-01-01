@@ -178,6 +178,10 @@ bool AForgeCharacter::UsesDrama() const
 
 void AForgeCharacter::StartComboHit()
 {
+	if (AttackPress == EAttackPress::Queued)
+	{
+		AttackPress = bAttackHeld ? EAttackPress::Started : EAttackPress::None;  // Le toca al clic que esperaba
+	}
 	const int32 Step = Combo.step();
 	const forge::AttackAction& Light = Combo.nextLight();
 	UAnimSequence* Final = UsesDrama() ? NamedAnim(TEXT("remate_combo")) : nullptr;
@@ -276,14 +280,20 @@ bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit
 	In.impact = Hit.impact / FMath::Max(0.1, ActiveWeapon.impact);
 	In.hits = Hit.hits;
 	In.channel = bChanneling;
+	IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
+	In.killed = Target && !Target->IsAlive();
+	// Cierres: el remate de la Ráfaga, el último golpe de la definitiva y el cargado al máximo.
+	In.closing = (CurrentAbility && !bChanneling && Hit.id == CurrentAbility->channel.finisher.id) ||
+		(CurrentAbility && CurrentAbility->kind == forge::AbilityKind::Ultimate && HitsDone >= FMath::Max(1, Hit.hits)) ||
+		(!CurrentAbility && Hit.id == Moveset.charged.id && FeelChargeDone >= 1.f);
+	In.crowd = Target && !Target->IsNotable() && HasCrowd(Victim);
 	const forge::Beat Beat = forge::beatOf(In, DramaRules);
-	const forge::Staging Stage = forge::stagingFor(Beat, DramaRules);
+	const forge::Staging Stage = forge::stagingFor(In, DramaRules);
 
 	// Sale despedido, vivo o muerto. No si el golpe ya empuja por su cuenta ni si detrás viene el puño al suelo, que lo necesita cerca.
-	IForgeCombatant* Target = Cast<IForgeCombatant>(Victim);
 	if (Target && Stage.throwSpeed > 0.0 && Hit.knockback <= 0.0 && Hit.launch <= 0.0 && !bGroundFinisherPending)
 	{
-		Target->ApplyKnock(Direction.GetSafeNormal2D() * Stage.throwSpeed + FVector(0.0, 0.0, Stage.throwLift));
+		Target->ApplyKnock(Direction.GetSafeNormal2D() * Stage.throwSpeed + FVector(0.0, 0.0, Stage.throwLift), Outcome.finisher);
 	}
 
 	// El contraataque aparta al enemigo sin sacarlo del alcance del combo: el directo empuja y el gancho levanta.
@@ -316,8 +326,20 @@ bool AForgeCharacter::StageImpact(AActor* Victim, const forge::AttackAction& Hit
 	{
 		return false;  // Ráfagas: la pausa de la propia acción
 	}
-	StartHitstop(FMath::Max(static_cast<float>(Stage.freeze), static_cast<float>(Hit.hitstop)) * HitstopScale, Victim);
+	StartHitstop(FMath::Max(static_cast<float>(Stage.freeze), static_cast<float>(Hit.hitstop)) * HitstopScale, Victim, true);
 	return true;
+}
+
+bool AForgeCharacter::HasCrowd(const AActor* Victim) const
+{
+	TArray<AActor*> Tagged;
+	UGameplayStatics::GetAllActorsWithTag(GetWorld(), TEXT("Fijable"), Tagged);
+	return Tagged.ContainsByPredicate([this, Victim](const AActor* Other)
+	{
+		const IForgeCombatant* Foe = Cast<IForgeCombatant>(Other);
+		return Foe && Other != Victim && Foe->IsAlive() && Foe->IsFighting() &&
+			FVector::DistSquared(Other->GetActorLocation(), GetActorLocation()) < FMath::Square(static_cast<double>(CrowdRange));
+	});
 }
 
 // ---------------------------------------------------------------- Fotograma de impacto

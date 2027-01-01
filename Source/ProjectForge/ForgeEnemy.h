@@ -28,6 +28,7 @@ class UStaticMeshComponent;
 class USceneComponent;
 class UMaterialInstanceDynamic;
 class UAnimSequence;
+class UAnimMontage;
 class AForgeCharacter;
 class AForgeEnemyCamp;
 
@@ -57,7 +58,11 @@ public:
 	// ---- IForgeCombatant ----
 	virtual void ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection) override;
 	virtual void ReceiveParry(double BreakImpact, const FVector& FromDirection) override;
-	virtual void ApplyKnock(const FVector& Velocity) override;
+	virtual void ApplyKnock(const FVector& Velocity, bool bKnockdown = false) override;
+	virtual void Shudder(float Seconds, const FVector& Direction) override;
+	virtual bool IsNotable() const override { return bElite; }
+	virtual bool IsFighting() const override;
+	virtual forge::HitMaterial GetHitMaterial() const override;
 	virtual void Landed(const FHitResult& Hit) override;
 	virtual double GetHealth() const override { return Brain.health(); }
 	virtual double GetMaxHealth() const override { return Brain.maxHealth(); }
@@ -107,6 +112,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float StaggerPush = 300.f;       // Retroceso al tambalearse
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float BodyThrowSeconds = 0.6f;   // Lo que tarda en frenarse un cuerpo rematado
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float AirGravityScale = 0.55f;   // Lanzado al aire: cae despacio para seguir el combo
+	// Peso (1 = saqueador raso; forge::weightResponse): lo que lo mueven los empujones y lanzamientos y lo que acusa cada golpe.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float BodyWeight = 1.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float LandSeconds = 0.35f;      // En recomponerse al caer de un lanzamiento
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo") float KnockdownSeconds = 0.9f;  // En levantarse tras un remate que lo tumba
 
 	// Percepción y persecución (2.5).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|IA") float SightRange = 1800.f;
@@ -189,8 +198,17 @@ public:
 	// Animaciones (con maniquí). Ataques: «tipo|ruta|fracción del contacto», tipo N normal, R rápido, I imparable;
 	// la animación se estira para que el contacto caiga justo al acabar el aviso (la preparación lenta es el aviso).
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FString> AttackAnims;
+	// Según de dónde viene el golpe: delante, detrás, izquierda, derecha. Con ocho, las cuatro últimas son para los golpes fuertes.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") TArray<FSoftObjectPath> HitReactAnimPaths;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") float StrongHitImpact = 30.f;  // Impacto, ya con su peso, desde el que es fuerte
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") FSoftObjectPath StunAnimPath;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") float StunLoopStart = 0.6f;  // s desde los que se repite mientras siga roto
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") FSoftObjectPath LaunchAnimPath;  // Por el aire
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") FSoftObjectPath GetUpAnimPath;   // Al caer: empieza tumbado
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") float GetUpFrom = 0.34f;         // s por los que empieza si no fue un remate
+	// Con animaciones de reacción, parte de la inclinación de antes que conserva el cuerpo entero.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") float HitTiltShare = 0.35f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") float ShudderDistance = 3.5f;    // cm que tiembla en la micro-pausa
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") FSoftObjectPath DeathAnimPath;
 	// Con maniquí el arma va en la mano derecha (postura por los nudillos) en vez de colgar del hombro.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Enemigo|Animacion") bool bWeaponInHand = true;
@@ -258,6 +276,7 @@ protected:
 	void UpdateToken(bool bWants, int32 Cost);  // Pide o suelta su ficha de ataque
 	void UpdateDeath(float DeltaSeconds);
 	void SlideBody(float DeltaSeconds);
+	void DropBody(float DeltaSeconds);
 	void LayWeaponDown();
 	bool IsHomeVisibleToPlayer() const;
 	void UpdateVisuals(float DeltaSeconds);
@@ -267,7 +286,9 @@ protected:
 	void SetGrip(bool bClosed);  // Dedos cerrados sobre el arma
 	void SetDressedSignal(const FLinearColor& Color, float Strength);
 	void LoadAnimations();
-	void PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f);
+	UAnimMontage* PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn = 0.08f, float StartAt = 0.f);
+	void PlayHitReact(const FVector& Local, double Impact, bool bStrong);
+	void StopStunAnim();
 	void UpdateAnimations();
 	UAnimSequence* PickAttackAnim(char Kind, float& OutContact) const;
 	// Hito 8.
@@ -317,6 +338,10 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> HitReactAnims;
 	UPROPERTY() TObjectPtr<UAnimSequence> StunAnim;
 	UPROPERTY() TObjectPtr<UAnimSequence> DeathAnim;
+	UPROPERTY() TObjectPtr<UAnimSequence> LaunchAnim;
+	UPROPERTY() TObjectPtr<UAnimSequence> GetUpAnim;
+	TWeakObjectPtr<UAnimMontage> StunMontage;
+	bool bStaggerShown = false;  // El tambaleo en curso ya lo cuenta la reacción al golpe
 	bool bHasMannequin = false;
 	bool bWeaponOnHand = false;
 	bool bOwnEliteLook = false;  // Su ropa ya dice que es élite (el estandarte del Caudillo): sin cono dorado
@@ -370,6 +395,11 @@ protected:
 	float CircleTimer = 0.f;
 	float DeadTime = 0.f;
 	float DeathLean = 0.f;
+	float DeadFall = -1.f;        // cm/s con los que cae un cuerpo que murió en el aire; negativo: ya está en el suelo
+	double ShudderStart = -1.0;   // Tiempo real
+	float ShudderSeconds = 0.f;
+	FVector ShudderAxis = FVector::ForwardVector;  // En ejes del actor
+	FVector ShudderOffset = FVector::ZeroVector;
 	FVector BodyThrow = FVector::ZeroVector;  // cm/s: el remate que lo mató lo manda por el suelo
 	FVector2D Tilt = FVector2D::ZeroVector;
 	FVector2D TiltVelocity = FVector2D::ZeroVector;

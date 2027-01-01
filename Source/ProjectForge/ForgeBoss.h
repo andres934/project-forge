@@ -31,7 +31,7 @@ public:
 	// ---- IForgeCombatant ----
 	virtual void ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection) override;
 	virtual void ReceiveParry(double BreakImpact, const FVector& FromDirection) override;
-	virtual void ApplyKnock(const FVector& Velocity) override {}  // Pesa demasiado: ni vuela ni retrocede
+	virtual void ApplyKnock(const FVector& Velocity, bool bKnockdown = false) override {}  // Pesa demasiado: ni vuela ni retrocede
 	virtual double GetHealth() const override { return Beast.health(); }
 	virtual double GetMaxHealth() const override { return Beast.maxHealth(); }
 	virtual const forge::BreakMeter& GetBreak() const override { return Beast.breakMeter(); }
@@ -45,6 +45,9 @@ public:
 	virtual bool IsAlerting() const override { return false; }
 	virtual FString GetDebugState() const override;
 	virtual bool IsBoss() const override { return true; }
+	virtual bool IsNotable() const override { return true; }
+	virtual void Shudder(float Seconds, const FVector& Direction) override {}
+	virtual forge::HitMaterial GetHitMaterial() const override { return forge::HitMaterial::Armour; }
 	virtual bool CanBeHurt() const override { return Beast.canBeHurt(); }
 	virtual bool IsWeakPointExposed() const override { return Beast.weakPointExposed(); }
 	virtual float GetBulk(const FVector& From) const override { return FMath::Max(0.f, CapsuleRadius - 60.f); }
@@ -55,7 +58,7 @@ public:
 	virtual void SetDormant(bool bInDormant) override;
 
 	// Despierta y peleando: el HUD dibuja su barra.
-	bool IsFighting() const { return !bDormant && Beast.alive() && Beast.mode() != forge::BossMode::Asleep; }
+	virtual bool IsFighting() const override { return !bDormant && Beast.alive() && Beast.mode() != forge::BossMode::Asleep; }
 	const forge::BossBrain& GetBrain() const { return Beast; }
 	// Qué hacer ante lo que está preparando (vacío si no prepara nada).
 	FString GetAdvice() const;

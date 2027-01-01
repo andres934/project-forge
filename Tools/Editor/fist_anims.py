@@ -148,24 +148,26 @@ def spin_kick():
     # La pierna que patea va en el marco de la pelvis (gira con el cuerpo): coordenadas como de pie en referencia.
     return {"name": "FA_PatadaGiratoria", "length": end, "contact": hit, "keys": [
         (0.0, GUARD),
-        # Se carga sobre el pie de delante y la mirada busca ya el giro.
-        (0.045, {"pelvis_pos": V(4, -1, -9), "pelvis_rot": (45, 2, -2), "spine_rot": (0, 12, -2), "head_rot": (20, -8, 0),
-                 "foot_l": V(15, -9, 8.2), "foot_l_rot": (40, 0, 0), "foot_r": V(-12, 16, 14), "foot_r_rot": (30, 0, -10)}),
+        # Se enrosca al revés del giro, hundido, y espera un instante: después la vuelta entera sale de golpe (1 ene).
+        (0.065, {"pelvis_pos": V(0, 1, -26), "pelvis_rot": (-14, 10, 0), "spine_rot": (-22, 18, 0), "head_rot": (26, -22, 0),
+                 "foot_l": V(15, -11, 8.2), "foot_l_rot": (-4, 0, 0), "foot_r": V(-18, 16, 8.2), "foot_r_rot": (22, 0, 0),
+                 "hand_l": V(20, 6, 138), "hand_r": V(8, 24, 130)}),
+        (0.14, {"pelvis_pos": V(0, 1, -30), "pelvis_rot": (-20, 12, 0), "spine_rot": (-26, 18, 0), "head_rot": (34, -24, 0)}),
         # Arranque: el peso pasa al pie de delante, el cuerpo empieza a girar y la cabeza se adelanta al giro.
-        (0.09, {"pelvis_pos": V(6, -2, -10), "pelvis_rot": (95, 4, -4), "spine_rot": (10, 10, -4), "head_rot": (40, -4, 0),
+        (0.18, {"pelvis_pos": V(6, -2, -12), "pelvis_rot": (80, 4, -4), "spine_rot": (10, 10, -4), "head_rot": (40, -4, 0),
                 "foot_l": V(16, -6, 8.2), "foot_l_rot": (80, 0, 0),
                 "foot_r": V(-4, 20, 30), "foot_r_frame": 0.6, "foot_r_rot": (0, 0, -30), "knee_r": V(1, 0.5, 0),
                 "hand_l": V(26, -16, 146), "hand_r": V(20, 16, 146)}),
-        (0.14, {"pelvis_pos": V(10, -2, -8), "pelvis_rot": (145, 3, -8), "spine_rot": (9, 8, -7), "head_rot": (58, -3, 0),
+        (0.213, {"pelvis_pos": V(10, -2, -8), "pelvis_rot": (138, 3, -8), "spine_rot": (9, 8, -7), "head_rot": (58, -3, 0),
                 "foot_l": V(18, -5, 8.2), "foot_l_rot": (128, 0, 0),
                 "foot_r": V(-16, 50, 58), "foot_r_frame": 0.85, "foot_r_rot": (0, 5, -55), "knee_r": V(1, 0.2, 0.1),
                 "hand_l": V(24, -20, 143), "hand_r": V(19, 17, 145)}),
         # De espaldas al objetivo: la pierna derecha se abre y sube por el costado.
-        (0.19, {"pelvis_pos": V(15, -2, -7), "pelvis_rot": (195, 2, -12), "spine_rot": (8, 6, -10), "head_rot": (60, -2, 0),
+        (0.245, {"pelvis_pos": V(15, -2, -7), "pelvis_rot": (195, 2, -12), "spine_rot": (8, 6, -10), "head_rot": (60, -2, 0),
                 "foot_l": V(21, -4, 8.2), "foot_l_rot": (175, 0, 0),
                 "foot_r": V(-22, 78, 82), "foot_r_frame": 1.0, "foot_r_rot": (0, 10, -80), "knee_r": V(1, 0, 0.2),
                 "hand_l": V(22, -24, 140), "hand_r": V(18, 18, 144)}),
-        (0.25, {"pelvis_pos": V(21, -1, -6.5), "pelvis_rot": (235, 1, -13), "spine_rot": (7, 5, -11), "head_rot": (58, -3, 0),
+        (0.276, {"pelvis_pos": V(21, -1, -6.5), "pelvis_rot": (235, 1, -13), "spine_rot": (7, 5, -11), "head_rot": (58, -3, 0),
                 "foot_l": V(25, -3, 8.2), "foot_l_rot": (212, 0, 0),
                 "foot_r": V(-12, 94, 92), "foot_r_rot": (0, 13, -83)}),
         # Contacto (270°): el costado derecho mira al objetivo y el talón pasa por delante, pierna casi recta.
