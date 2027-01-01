@@ -18,6 +18,12 @@ def _rot(v, deg):
     return V(f * c - r * s, f * s + r * c, u)
 
 
+# Ritmo de anime en las habilidades (1 ene, pulido del combate; el porqué, en anime_anims.py): llega pronto a una carga muy
+# marcada, se queda casi quieto en ella, sale en 2–3 fotogramas y sostiene la pose del impacto. Los tiempos del núcleo
+# (duración e instante del contacto) y los puntos de contacto no cambian.
+F = 1.0 / 60.0
+
+
 # Brazos de vuelta a la guardia (para las claves de recuperación).
 ARMS_GUARD = {"hand_l": GUARD["hand_l"], "hand_r": GUARD["hand_r"], "hand_l_frame": 0.0, "hand_r_frame": 0.0,
               "elbow_l": GUARD["elbow_l"], "elbow_r": GUARD["elbow_r"], "palm_l": GUARD["palm_l"],
@@ -69,20 +75,25 @@ def embestida():
     hit = T(0.10)
     return {"name": "FA_Embestida", "length": T(0.44), "contact": hit, "keys": [
         (0.0, _LAND),
-        (0.05, {"pelvis_pos": V(8, 0, -16), "pelvis_rot": (-2, 16, 0), "spine_rot": (-10, 12, 0), "head_rot": (14, -24, 0),
-                "hand_r": V(12, 18, 124), "hand_r_frame": 0.6, "elbow_r": V(-0.6, 0.5, -0.6),
-                "foot_l": V(35, -13, 8.2), "foot_l_rot": (-5, 0, 0), "knee_l": V(1, 0, 0)}),
+        # Pisa y se retuerce: el puño se queda atrás, escondido, mientras el cuerpo ya ha llegado.
+        (3 * F, {"pelvis_pos": V(4, 0, -24), "pelvis_rot": (40, 16, 0), "spine_rot": (20, 14, 4), "head_rot": (-54, -24, 0),
+                 "clav_r": (-16, 0), "hand_r": V(-30, 24, 112), "hand_r_frame": 1.0, "elbow_r": V(-1, 0.3, 0.3),
+                 "hand_l": V(44, -12, 138), "elbow_l": V(-0.1, -1, -0.5), "palm_l": V(0, 0.3, -1), "clav_l": (14, 2),
+                 "foot_l": V(35, -13, 8.2), "foot_l_rot": (-5, 0, 0), "knee_l": V(1, 0, 0),
+                 "foot_r": V(-38, 15, 8.2), "foot_r_rot": (40, 0, 0)}),
+        (6 * F, {"pelvis_pos": V(5, 0, -27), "hand_r": V(-32, 24, 111)}),
         (hit, {"_snap": True, "extend_r": 1.0, "pelvis_pos": V(14, 0, -14), "pelvis_rot": (-20, 12, 0),
                "spine_rot": (-26, 10, 0), "head_rot": (42, -18, 0), "clav_r": (22, 2), "hand_r": V(92, 2, 140),
                "hand_r_frame": 1.0, "elbow_r": V(0, 1, -0.4), "palm_r": V(0, 0, -1),
-               "hand_l": V(-6, -24, 110), "foot_l": V(36, -12, 8.2), "foot_r": V(-32, 14, 12), "foot_r_rot": (5, -30, 0)}),
-        (hit + 0.035, {"hand_r": V(94, 2, 139.5), "pelvis_pos": V(15, 0, -14.5)}),
+               "hand_l": V(-10, -28, 112), "elbow_l": V(-1, -0.4, 0.1), "palm_l": V(0, 1, 0), "clav_l": (-10, 0), "foot_l": V(36, -12, 8.2), "foot_r": V(-32, 14, 12), "foot_r_rot": (5, -30, 0)}),
+        (hit + 0.05, {"hand_r": V(95, 2, 139.5), "pelvis_pos": V(16, 0, -14.5)}),
+        (hit + 0.17, {"hand_r": V(93, 2, 140), "pelvis_pos": V(15, 0, -14)}),
         # Frenado: el pie de atrás patina hasta su sitio.
-        (T(0.25), {"extend_r": 0.0, "pelvis_pos": V(12, 0, -11), "pelvis_rot": (0, 6, 0), "spine_rot": (-14, 10, 0),
+        (T(0.31), {"extend_r": 0.0, "pelvis_pos": V(12, 0, -11), "pelvis_rot": (0, 6, 0), "spine_rot": (-14, 10, 0),
                    "head_rot": (14, -10, 0), "clav_r": (8, 1), "hand_r": V(50, 8, 146), "hand_r_frame": 0.5,
                    "elbow_r": V(-0.1, 0.8, -0.7), "palm_r": V(0, -0.6, -0.7), "hand_l": V(20, -14, 140),
                    "hand_l_frame": 0.0, "clav_l": (0, 0), "foot_r": V(-20, 14, 8.2), "foot_r_rot": (30, -5, 0)}),
-        (T(0.36), dict(ARMS_GUARD, pelvis_pos=V(5, 0, -8), pelvis_rot=(16, 1, 0), spine_rot=(-8, 8, 0),
+        (T(0.38), dict(ARMS_GUARD, pelvis_pos=V(5, 0, -8), pelvis_rot=(16, 1, 0), spine_rot=(-8, 8, 0),
                        head_rot=(-10, -6, 0), foot_l=GUARD["foot_l"], foot_r=GUARD["foot_r"],
                        foot_r_rot=GUARD["foot_r_rot"])),
         (T(0.44), GUARD),
@@ -202,18 +213,21 @@ def rafaga_remate():
     hit = T(0.10)
     return {"name": "FA_RafagaRemate", "length": T(0.42), "contact": hit, "keys": [
         (0.0, _RAF_MID),
-        (0.07, dict(ROOT, pelvis_rot=(22, 8, 0), spine_rot=(16, 10, 0), head_rot=(-16, -12, 0),
-                    hand_r=V(4, 22, 128), hand_r_frame=1.0, elbow_r=V(-1, 0.4, -0.3), palm_r=V(0, -0.4, 1),
-                    hand_l=V(40, -8, 146), hand_l_frame=0.6)),
+        # La lluvia se corta de golpe: un instante quieto con el puño atrás y la palma por delante.
+        (3 * F, dict(ROOT, pelvis_pos=V(-8, 2, -32), pelvis_rot=(46, 8, 0), spine_rot=(26, 12, 6), head_rot=(-66, -16, 0),
+                     clav_r=(-18, 0), hand_r=V(-28, 26, 110), hand_r_frame=1.0, elbow_r=V(-1, 0.3, 0.3), palm_r=V(0, -0.3, 1),
+                     clav_l=(16, 3), hand_l=V(56, -6, 142), hand_l_frame=1.0, elbow_l=V(-0.1, -1, -0.5), fist_l=0.0,
+                     palm_l=V(1, 0, 0), knuckle_l=V(0.15, 0, 1))),
+        (6 * F, {"pelvis_pos": V(-10, 2, -35), "hand_r": V(-31, 27, 108), "hand_l": V(58, -6, 141)}),
         (hit, dict(ROOT, **{"_snap": True, "extend_r": 1.0, "pelvis_pos": V(8, 0, -21), "pelvis_rot": (-34, 10, 0),
                             "spine_rot": (-24, 12, 0), "head_rot": (44, -14, 0), "clav_r": (24, 2),
                             "hand_r": V(96, 2, 136), "hand_r_frame": 1.0, "elbow_r": V(0, 1, -0.3),
                             "palm_r": V(0, 0, -1), "hand_l": V(-4, -22, 112), "hand_l_frame": 1.0,
-                            "elbow_l": V(-1, -0.3, -0.2), "palm_l": V(0, 0, 1), "clav_l": (-4, 0),
+                            "elbow_l": V(-1, -0.3, -0.2), "palm_l": V(0, 0, 1), "clav_l": (-12, 0), "fist_l": 1.0, "knuckle_l": None,
                             "foot_r": V(-10, 30, 12), "foot_r_rot": (18, -30, 0)})),
-        (hit + 0.035, {"hand_r": V(98, 2, 135.5), "pelvis_pos": V(9, 0, -21.5)}),
-        (hit + 0.12, {"hand_r": V(95, 3, 136.5)}),
-        (T(0.30), dict(ARMS_GUARD, pelvis_pos=V(4, 0, -14), pelvis_rot=(10, 4, 0), spine_rot=(-8, 8, 0),
+        (hit + 0.05, {"hand_r": V(99, 2, 135.5), "pelvis_pos": V(10, 0, -22)}),
+        (hit + 0.22, {"hand_r": V(96, 3, 136.5), "pelvis_pos": V(9, 0, -21)}),
+        (T(0.345), dict(ARMS_GUARD, pelvis_pos=V(4, 0, -14), pelvis_rot=(10, 4, 0), spine_rot=(-8, 8, 0),
                        head_rot=(-6, -8, 0), hand_r=V(46, 8, 148), hand_r_frame=0.5, foot_l=V(16, -20, 8.2),
                        foot_r=V(-14, 22, 8.2), foot_l_rot=(0, 0, 0), foot_r_rot=(30, 0, 0))),
         (T(0.42), GUARD),
@@ -230,11 +244,13 @@ def hacha_invertida():
     return {"name": "FA_HachaInvertida", "length": T(0.54), "contact": hit, "keys": [
         (0.0, GUARD),
         # Carga: la pierna derecha atrás y el tronco adelante.
-        (0.08, {"pelvis_pos": V(4, 0, -10), "pelvis_rot": (14, 14, 0), "spine_rot": (-6, 12, 0), "head_rot": (-10, -18, 0),
-                "foot_r": V(-36, 14, 16), "foot_r_rot": (30, -40, 0), "foot_l": V(16, -11, 8.2)}),
-        (0.16, {"pelvis_pos": V(5, 0, -8), "pelvis_rot": (6, 2, 0), "spine_rot": (-4, 6, 0), "head_rot": (-4, -6, 0),
+        (5 * F, {"pelvis_pos": V(8, 0, -24), "pelvis_rot": (22, 24, 0), "spine_rot": (-6, 18, 0), "head_rot": (-16, -36, 0),
+                 "foot_r": V(-52, 15, 24), "foot_r_rot": (30, -60, 0), "foot_l": V(16, -11, 8.2), "knee_l": V(1, 0, 0.2),
+                 "hand_l": V(30, -14, 138), "hand_r": V(4, 24, 128)}),
+        (11 * F, {"pelvis_pos": V(9, 0, -28), "foot_r": V(-55, 15, 27)}),
+        (13.5 * F, {"pelvis_pos": V(5, 0, -8), "pelvis_rot": (6, 2, 0), "spine_rot": (-4, 6, 0), "head_rot": (-4, -6, 0),
                 "foot_r": V(14, 10, 46), "foot_r_rot": (15, 0, 0), "knee_r": V(1, 0.1, 0.4)}),
-        (0.23, {"pelvis_pos": V(6, 0, -7), "pelvis_rot": (2, -8, 0), "spine_rot": (-2, 0, 0), "head_rot": (-2, 4, 0),
+        (15.3 * F, {"pelvis_pos": V(6, 0, -7), "pelvis_rot": (2, -8, 0), "spine_rot": (-2, 0, 0), "head_rot": (-2, 4, 0),
                 "foot_r": V(56, 8, 104), "foot_r_rot": (10, 30, 0), "knee_r": V(0.6, 0.1, 0.8),
                 "hand_l": V(26, -16, 145), "hand_r": V(14, 20, 140)}),
         # Impacto delante (lanza): empeine y talón a la altura de la barbilla.
@@ -242,13 +258,14 @@ def hacha_invertida():
                "head_rot": (0, 14, 0), "foot_r": V(80, 6, 136), "foot_r_rot": (0, 65, 0), "knee_r": V(0, 0, 1),
                "foot_l": V(16, -9, 8.2), "foot_l_rot": (5, 0, 0), "hand_l": V(22, -26, 138), "hand_r": V(8, 26, 132)}),
         # Sigue por encima de la cabeza: el tronco se echa atrás y el pie pasa por arriba.
-        (T(0.25), {"pelvis_pos": V(2, 0, -8), "pelvis_rot": (0, -28, 0), "spine_rot": (0, -14, 0), "head_rot": (0, 22, 0),
+        (hit + 0.06, {"foot_r": V(76, 6, 141), "pelvis_rot": (0, -19, 0), "pelvis_pos": V(5, 0, -6)}),
+        (T(0.27), {"pelvis_pos": V(2, 0, -8), "pelvis_rot": (0, -28, 0), "spine_rot": (0, -14, 0), "head_rot": (0, 22, 0),
                    "foot_r": V(46, 6, 168), "foot_r_rot": (0, 80, 0), "knee_r": V(0, 0, 1),
                    "hand_l": V(18, -34, 130), "hand_r": V(4, 34, 126)}),
-        (T(0.30), {"pelvis_pos": V(-4, 0, -12), "pelvis_rot": (0, -38, 0), "spine_rot": (0, -18, 0), "head_rot": (0, 26, 0),
+        (T(0.31), {"pelvis_pos": V(-4, 0, -12), "pelvis_rot": (0, -38, 0), "spine_rot": (0, -18, 0), "head_rot": (0, 26, 0),
                    "foot_r": V(-2, 6, 178), "foot_r_rot": (0, 100, 0)}),
         # Golpea detrás.
-        (T(0.34), {"pelvis_pos": V(-6, 0, -14), "pelvis_rot": (0, -30, 0), "spine_rot": (0, -10, 0), "head_rot": (0, 18, 0),
+        (T(0.345), {"pelvis_pos": V(-6, 0, -14), "pelvis_rot": (0, -30, 0), "spine_rot": (0, -10, 0), "head_rot": (0, 18, 0),
                    "foot_r": V(-34, 8, 140), "foot_r_rot": (0, 120, 0), "knee_r": V(-0.2, 0, 1)}),
         (T(0.42), {"pelvis_pos": V(0, 0, -12), "pelvis_rot": (14, 6, 0), "spine_rot": (-6, 8, 0), "head_rot": (-10, -8, 0),
                    "foot_r": V(-26, 14, 28), "foot_r_rot": (35, -10, 0), "knee_r": GUARD["knee_r"],
@@ -271,11 +288,12 @@ def doble_palma():
     hit = T(0.23)
     return {"name": "FA_DoblePalma", "length": T(0.54), "contact": hit, "keys": [
         (0.0, GUARD),
-        (0.15, dict(_PALMS, pelvis_pos=V(-4, 0, -18), pelvis_rot=(8, 4, 0), spine_rot=(0, 6, 0), head_rot=(-8, -10, 0),
-                    hand_l=V(-6, -24, 106), hand_r=V(-6, 24, 106), hand_l_frame=1.0, hand_r_frame=1.0,
-                    elbow_l=V(-1, -0.3, 0), elbow_r=V(-1, 0.3, 0), clav_l=(-6, 0), clav_r=(-6, 0),
-                    foot_l=V(18, -13, 22), knee_l=V(1, 0, 0.5))),
-        (0.26, {"pelvis_pos": V(12, 0, -18), "pelvis_rot": (4, 6, 0), "spine_rot": (0, 8, 0),
+        (7 * F, dict(_PALMS, pelvis_pos=V(-16, 0, -28), pelvis_rot=(6, -6, 0), spine_rot=(0, 20, 0), head_rot=(-6, -16, 0),
+                    hand_l=V(-24, -26, 104), hand_r=V(-24, 26, 104), hand_l_frame=1.0, hand_r_frame=1.0,
+                    elbow_l=V(-1, -0.3, 0), elbow_r=V(-1, 0.3, 0), clav_l=(-16, 0), clav_r=(-16, 0),
+                    foot_l=V(18, -13, 20), knee_l=V(1, 0, 0.5))),
+        (16 * F, {"pelvis_pos": V(-18, 0, -32), "hand_l": V(-27, -27, 102), "hand_r": V(-27, 27, 102), "foot_l": V(22, -13, 16)}),
+        (17.7 * F, {"pelvis_pos": V(10, 0, -20), "pelvis_rot": (4, 6, 0), "spine_rot": (0, 8, 0),
                 "hand_l": V(30, -18, 112), "hand_r": V(30, 18, 112), "elbow_l": V(-0.6, -0.6, -0.4),
                 "elbow_r": V(-0.6, 0.6, -0.4), "clav_l": (6, 0), "clav_r": (6, 0),
                 "foot_l": V(34, -13, 8.2), "knee_l": V(1, 0, 0)}),
@@ -284,9 +302,9 @@ def doble_palma():
                               "hand_l": V(84, -12, 124), "hand_r": V(84, 12, 124), "elbow_l": V(0, -1, -0.5),
                               "elbow_r": V(0, 1, -0.5), "clav_l": (18, 0), "clav_r": (18, 0),
                               "foot_l": V(36, -13, 8.2), "foot_r": V(-14, 14, 12), "foot_r_rot": (5, -30, 0)})),
-        (hit + 0.035, {"hand_l": V(86, -12, 124), "hand_r": V(86, 12, 124), "pelvis_pos": V(21, 0, -17.5)}),
-        (hit + 0.14, {"hand_l": V(82, -12, 125), "hand_r": V(82, 12, 125)}),
-        (T(0.44), dict(ARMS_GUARD, pelvis_pos=V(8, 0, -10), pelvis_rot=(14, 2, 0), spine_rot=(-6, 8, 0),
+        (hit + 0.05, {"hand_l": V(87, -12, 124), "hand_r": V(87, 12, 124), "pelvis_pos": V(22, 0, -18)}),
+        (hit + 0.22, {"hand_l": V(84, -12, 125), "hand_r": V(84, 12, 125), "pelvis_pos": V(21, 0, -17)}),
+        (T(0.465), dict(ARMS_GUARD, pelvis_pos=V(8, 0, -10), pelvis_rot=(14, 2, 0), spine_rot=(-6, 8, 0),
                        head_rot=(-8, -6, 0), foot_l=V(20, -12, 8.2), foot_r=GUARD["foot_r"],
                        foot_r_rot=GUARD["foot_r_rot"])),
         (T(0.54), GUARD),
@@ -312,9 +330,11 @@ def mil_direcciones():
     length = T(0.39 + 4 * 0.143 + 0.54)
     keys = [(0.0, GUARD)]
     # Preparación: puños cruzados delante del pecho (marco del pecho: siguen al tronco al girar).
-    keys.append((w * 0.6, dict(_stance(0), pelvis_rot=(0, 6, 0), spine_rot=(0, 6, 0), head_rot=(0, -10, 0),
-                               hand_l=V(30, 8, 146), hand_r=V(30, -8, 140), hand_l_frame=0.0, hand_r_frame=0.0,
-                               elbow_l=V(0, -1, -0.4), elbow_r=V(0, 1, -0.4), clav_l=(8, 0), clav_r=(8, 0))))
+    gather = dict(_stance(0, low=-36), pelvis_rot=(26, 14, 0), spine_rot=(16, 20, 0), head_rot=(-36, -26, 0),
+                  hand_l=V(28, 8, 140), hand_r=V(28, -8, 134), hand_l_frame=0.0, hand_r_frame=0.0,
+                  elbow_l=V(0, -1, -0.4), elbow_r=V(0, 1, -0.4), clav_l=(10, 0), clav_r=(10, 0))
+    keys.append((w * 0.35, gather))
+    keys.append((w - 3 * F, dict(gather, pelvis_pos=V(0, 0, -41), pelvis_rot=(30, 16, 0))))
     # Golpes en el marco del pecho (V(alcance, lado, alto) con el tronco girado).
     punch_r = {"_snap": True, "extend_r": 1.0, "extend_l": 0.0, "hand_r": V(72, 4, 146), "hand_r_frame": 0.0,
                "elbow_r": V(0, 1, -0.4), "palm_r": V(0, 0, -1), "clav_r": (16, 2), "hand_l": V(26, -10, 150),
@@ -340,7 +360,8 @@ def mil_direcciones():
                                              foot_r_frame=0.0, **rest)))
     # Izquierda.
     keys.append((times[3], dict(_stance(270), pelvis_rot=(258, 8, 0), spine_rot=(-14, 10, 0), head_rot=(12, -12, 0), **punch_r)))
-    keys.append((times[3] + step * 0.5, dict(_stance(315), pelvis_rot=(315, 4, 0), spine_rot=(0, 6, 0), head_rot=(0, -8, 0),
+    # Se encoge un instante antes de soltarlo todo.
+    keys.append((times[3] + step * 0.62, dict(_stance(330, low=-38), pelvis_rot=(335, 14, 0), spine_rot=(0, 22, 0), head_rot=(0, -24, 0),
                                              hand_l=V(30, 8, 146), hand_r=V(30, -8, 140), elbow_l=V(0, -1, -0.4),
                                              elbow_r=V(0, 1, -0.4), extend_l=0.0, extend_r=0.0, clav_l=(8, 0), clav_r=(8, 0))))
     # Estallido: abre los brazos de golpe con las palmas abiertas.
@@ -351,7 +372,8 @@ def mil_direcciones():
                   "clav_l": (0, 8), "clav_r": (0, 8)})
     keys.append((times[4], burst))
     keys.append((times[4] + 0.05, {"hand_l": V(12, -80, 143), "hand_r": V(12, 80, 143)}))
-    keys.append((times[4] + 0.30, dict(rest, pelvis_rot=(370, 2, 0), spine_rot=(-6, 8, 0), head_rot=(-8, -6, 0),
+    keys.append((times[4] + 0.32, {"hand_l": V(11, -79, 142), "hand_r": V(11, 79, 142)}))
+    keys.append((times[4] + 0.50, dict(rest, pelvis_rot=(370, 2, 0), spine_rot=(-6, 8, 0), head_rot=(-8, -6, 0),
                                        fist_l=1.0, fist_r=1.0, pelvis_pos=V(2, 0, -14))))
     keys.append((length, g(pelvis_rot=(380.0, 0.0, 0.0), foot_l_rot=(370.0, 0.0, 0.0), foot_r_rot=(400.0, 0.0, 0.0))))
     return {"name": "FA_MilDirecciones", "length": length, "contact": times[0], "keys": keys}
@@ -366,10 +388,11 @@ def remate_marcial():
     hit = T(0.27)
     return {"name": "FA_RemateMarcial", "length": T(0.71), "contact": hit, "keys": [
         (0.0, GUARD),
-        (0.16, {"pelvis_pos": V(4, 0, -6), "pelvis_rot": (46, -4, 0), "spine_rot": (22, -8, 0), "head_rot": (-40, 6, 0),
+        (8 * F, {"pelvis_pos": V(2, 0, -4), "pelvis_rot": (50, -8, 0), "spine_rot": (26, -14, 0), "head_rot": (-46, 12, 0),
                 "hand_r": V(4, 20, 204), "hand_r_frame": 1.0, "elbow_r": V(0, 1, 0.4), "palm_r": V(0, -0.2, 1),
-                "clav_r": (0, 14), "hand_l": V(30, -18, 132), "hand_l_frame": 1.0}),
-        (0.30, {"pelvis_pos": V(10, 0, -42), "pelvis_rot": (12, 26, 0), "spine_rot": (0, 14, 0), "head_rot": (-6, -24, 0),
+                "clav_r": (0, 14), "hand_l": V(38, -18, 120), "hand_l_frame": 1.0}),
+        (18 * F, {"pelvis_pos": V(0, 0, -3), "pelvis_rot": (54, -10, 0), "hand_r": V(0, 21, 207), "hand_l": V(40, -18, 118)}),
+        (20.5 * F, {"pelvis_pos": V(10, 0, -42), "pelvis_rot": (12, 26, 0), "spine_rot": (0, 14, 0), "head_rot": (-6, -24, 0),
                 "hand_r": V(52, 10, 96), "elbow_r": V(-0.4, 1, 0.4), "clav_r": (10, 4),
                 "hand_l": V(4, -30, 104), "elbow_l": V(-1, -0.4, -0.3),
                 "foot_l": V(38, -13, 8.2), "knee_l": V(1, 0, 0.2),
@@ -379,7 +402,8 @@ def remate_marcial():
                "knuckle_r": V(0, 0, -1), "clav_r": (18, 0), "hand_l": V(0, -32, 92),
                "foot_r": V(-42, 15, 8.2), "knee_r": V(0.2, 0.2, -1)}),
         (hit + 0.05, {"hand_r": V(65, 8, 9), "pelvis_pos": V(15, 0, -51)}),
-        (T(0.52), {"extend_r": 0.0, "pelvis_pos": V(8, 0, -24), "pelvis_rot": (14, 14, 0), "spine_rot": (-6, 10, 0),
+        (hit + 0.24, {"hand_r": V(64, 8, 10), "pelvis_pos": V(14, 0, -50)}),
+        (T(0.55), {"extend_r": 0.0, "pelvis_pos": V(8, 0, -24), "pelvis_rot": (14, 14, 0), "spine_rot": (-6, 10, 0),
                    "head_rot": (-8, -10, 0), "hand_r": V(34, 14, 124), "knuckle_r": None, "palm_r": GUARD["palm_r"],
                    "elbow_r": V(-0.3, 0.6, -0.8), "clav_r": (4, 0), "hand_l": V(26, -12, 140),
                    "foot_l": V(26, -12, 8.2), "foot_r": V(-20, 15, 8.2), "foot_r_rot": (40, 0, 0), "knee_r": GUARD["knee_r"]}),

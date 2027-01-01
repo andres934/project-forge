@@ -512,6 +512,7 @@ void AForgeCharacter::Tick(float DeltaSeconds)
 	if (bAttackHeld)
 	{
 		AttackHeldTime += DeltaSeconds;
+		UpdateAttackPress();
 	}
 
 	if (MoveState != EForgeMoveState::Attacking && GetAnimRootMotionTranslationScale() != 1.f)
@@ -577,7 +578,8 @@ void AForgeCharacter::UpdateExhaustionBreathing(float DeltaSeconds)
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f - FloorGap + Lift));
 	// Con yaw -90 la malla mira al +X del actor; un Roll positivo inclina la cabeza hacia delante
 	// (comprobado en el editor: Roll -10 la echaba hacia atrás).
-	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, Hunch));
+	TurnOffset = FMath::Abs(TurnOffset) < 0.5f ? 0.f : TurnOffset * FMath::Exp(-DeltaSeconds * StrikeTurnRate);
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f + TurnOffset, Hunch));
 }
 
 void AForgeCharacter::UpdateSpeed()

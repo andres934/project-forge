@@ -43,6 +43,8 @@ void AForgeCharacter::KickCamera(const FVector& Direction, float Centimeters)
 		return;
 	}
 	const FVector Local = FollowCamera->GetComponentQuat().UnrotateVector(Direction.GetSafeNormal());
+	ShakeAxis = FVector2D(Local.Y, Local.Z);
+	ShakeAxisFrame = GFrameCounter;
 	const FVector Kick = Local * FVector(0.7f, 1.f, 1.f) * Centimeters * Feel->CameraKick;
 	if (Kick.SizeSquared() > CameraKickOffset.SizeSquared())
 	{
@@ -80,6 +82,8 @@ void AForgeCharacter::FeelImpact(AActor* Victim, const forge::AttackAction& Hit,
 	In.counter = Outcome.counter;
 	In.killed = !Target->IsAlive();
 	In.chain = FeelChain;
+	In.material = Target->GetHitMaterial();
+	In.burst = bChanneling || Hit.hits > 1;
 	forge::ImpactFeel Out = forge::impactFeel(In, Feel->GetTiers());
 	if (bFromProjectile)
 	{

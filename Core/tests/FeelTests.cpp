@@ -262,3 +262,59 @@ TEST_CASE("Efectos: la ceniza deja sitio para los golpes y se va con el viento h
     fx.spawn(*findFx("golpe_ligero"), {});
     CHECK(fx.particles().size() > 60);
 }
+
+TEST_CASE("Sensación: entre los golpes pesados la cámara crece con el impacto y nunca alcanza al remate") {
+    ImpactInput finisher = hit(12);
+    finisher.finisher = true;
+    CHECK(impactFeel(hit(40)).kick < impactFeel(hit(70)).kick && impactFeel(hit(40)).scale < impactFeel(hit(70)).scale);
+    ImpactInput all = hit(200);
+    all.critical = all.counter = all.brokeGuard = all.killed = true;
+    CHECK(impactFeel(all).kick < impactFeel(finisher).kick);
+    ImpactInput kill = hit(7);
+    kill.killed = true;
+    CHECK(impactFeel(kill).kick > impactFeel(hit(7)).kick * 2);  // Matar con un golpe flojo también cierra
+}
+
+TEST_CASE("Sensación: cada material suena y salta distinto") {
+    std::set<std::string> sounds, effects;
+    for (const HitMaterial m : {HitMaterial::Cloth, HitMaterial::Fur, HitMaterial::Armour, HitMaterial::Chitin, HitMaterial::Wood}) {
+        CHECK(findSound(materialSound(m)) && findFx(materialEffect(m)));
+        sounds.insert(materialSound(m));
+        effects.insert(materialEffect(m));
+        ImpactInput in = hit(25);
+        in.material = m;
+        CHECK(impactFeel(in).sounds.back().id == materialSound(m) && impactFeel(in).effects.back() == materialEffect(m));
+        in.burst = true;
+        CHECK(impactFeel(in).effects.back() != materialEffect(m));
+    }
+    CHECK(sounds.size() == 5 && effects.size() == 5);
+}
+
+TEST_CASE("Cámara: la sacudida es suave, va en la dirección del golpe, espera a la pausa y se apaga") {
+    for (const double fps : {30.0, 60.0, 144.0}) {
+        CameraShake shake;
+        shake.hit(1, 1, 0);
+        double last = 0, side = 0, up = 0, biggest = 0;
+        for (double t = 0; t < 1.2; t += 1 / fps) {
+            const ShakeOffset o = shake.tick(1 / fps, false);
+            biggest = std::max(biggest, std::abs(o.side - last));
+            last = o.side;
+            side = std::max(side, std::abs(o.side));
+            up = std::max(up, std::abs(o.up));
+        }
+        CHECK(side > 2 && side <= ShakeConfig{}.distance && up < side * 0.6);
+        CHECK(!shake.active() && shake.tick(1 / fps, false).side == 0);
+        if (fps > 100) CHECK(biggest < 4);  // Ningún salto de un fotograma a otro
+    }
+    CameraShake held, free;
+    held.hit(1, 0, 1);
+    free.hit(1, 0, 1);
+    for (int i = 0; i < 9; ++i) {
+        held.tick(1.0 / 60, true);
+        free.tick(1.0 / 60, false);
+    }
+    CHECK(held.strength() > free.strength() * 1.5);  // Lo fuerte queda para cuando el golpe sale
+    held.hit(0.1, 1, 0);
+    CHECK(held.strength() > 0.5);  // Uno flojo no pisa al fuerte
+    CHECK(hitShudder(0, 0.15, 3) == 3 && hitShudder(0.15, 0.15, 3) == 0 && hitShudder(-1, 0.15, 3) == 0);
+}

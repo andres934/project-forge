@@ -79,6 +79,7 @@ WeaponMoveset swordMoveset() {
 
 const AttackAction& ComboTracker::nextLight() {
     const AttackAction& action = moveset_->combo[static_cast<std::size_t>(step_)];
+    before_ = step_;
     step_ = (step_ + 1) % static_cast<int>(moveset_->combo.size());
     idle_ = 0;
     return action;
@@ -133,14 +134,16 @@ void BreakMeter::consumeVulnerability() {
 HitOutcome resolvePlayerHit(const AttackAction& action, const HitContext& ctx, Random& rng, const AttributeConfig& attr) {
     HitOutcome out;
     out.impact = action.impact;
+    const bool finisher = ctx.targetVulnerable && ctx.canFinish;
     const double raw = ctx.baseDamage * action.damageMultiplier * ctx.damageMultiplier;
     // Modelo C: remate, contraataque y punto débil son críticos por ejecución; fuera de ellos, crítico estadístico.
     // Nunca ambos en el mismo impacto.
-    const CritResult crit = resolveCrit(raw, ctx.statCritChance, ctx.targetVulnerable || ctx.counter || ctx.weakPoint, rng, attr);
+    const CritResult crit = resolveCrit(raw, ctx.statCritChance, finisher || ctx.counter || ctx.weakPoint, rng, attr);
     out.critical = crit.critical;
-    out.finisher = ctx.targetVulnerable;
-    out.counter = ctx.counter && !ctx.targetVulnerable;
-    out.weakPoint = ctx.weakPoint && !ctx.targetVulnerable;
+    out.finisher = finisher;
+    out.releases = ctx.targetVulnerable && !ctx.canFinish && !ctx.ownBreak;
+    out.counter = ctx.counter && !finisher;
+    out.weakPoint = ctx.weakPoint && !finisher;
     out.damage = crit.damage * (out.finisher ? ctx.finisherMultiplier : 1.0);
     out.effectiveDamage = std::min(out.damage, std::max(0.0, ctx.targetHealth));
     return out;

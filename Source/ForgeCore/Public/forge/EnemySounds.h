@@ -84,4 +84,8 @@ FORGECORE_API unsigned bossFootfalls(double gaitBefore, double gaitNow, double s
 FORGECORE_API const char* hitSound(CreatureKind kind);
 FORGECORE_API const char* hitSound(OutfitKind kind);
 
+// De qué está hecho su cuerpo, para los golpes que le das.
+FORGECORE_API HitMaterial bodyMaterial(CreatureKind kind);
+FORGECORE_API HitMaterial bodyMaterial(OutfitKind kind);
+
 } // namespace forge

@@ -223,3 +223,44 @@ TEST_CASE("Contraataque: el mundo sigue sin color hasta que llega el puño y lue
     in.finisher = true;
     CHECK(beatOf(in) == Beat::Finisher);
 }
+
+TEST_CASE("Puesta en escena: entre los golpes fuertes manda el impacto, siempre por debajo del remate") {
+    const auto hit = [](double impact) { BeatInput in; in.impact = impact; return stagingFor(in); };
+    const double finisher = stage(true, false, 12).freeze;
+    double last = 0;
+    for (const double impact : {12.0, 32.0, 45.0, 60.0, 70.0}) {
+        const Staging s = hit(impact);
+        CHECK(s.freeze > last || impact == 12);
+        CHECK(s.freeze < finisher && s.slowSeconds == 0);
+        last = s.freeze;
+    }
+    CHECK(hit(90).freeze == hit(70).freeze);  // Con tope
+    CHECK(std::abs(hit(70).camera.front().pose.dolly) > std::abs(hit(32).camera.front().pose.dolly) * 1.5);
+    CHECK(std::abs(hit(90).camera.front().pose.dolly) < std::abs(stage(true, false, 12).camera.front().pose.dolly));
+}
+
+TEST_CASE("Puesta en escena: los cierres pesan y la cámara lenta al romper se reserva") {
+    BeatInput last;
+    last.impact = 25;
+    last.hits = 5;
+    CHECK(stagingFor(last).freeze == 0);
+    last.closing = true;
+    const Staging closing = stagingFor(last), finisher = stage(true, false, 12);
+    CHECK(closing.freeze > DramaConfig{}.accentFreeze && closing.freeze < finisher.freeze);
+    CHECK(closing.slowSeconds > closing.freeze && closing.slowSeconds < finisher.slowSeconds && closing.slowScale > finisher.slowScale);
+    CHECK(closing.impactFrame == 0 && closing.throwSpeed == 0);
+    BeatInput broke;
+    broke.brokeGuard = true;
+    broke.impact = 12;
+    CHECK(stagingFor(broke).slowSeconds > 0);
+    broke.crowd = true;
+    CHECK(stagingFor(broke).slowSeconds == 0 && stagingFor(broke).freeze == stage(false, true, 12).freeze);
+    CHECK(worldSpeed(stagingFor(broke), 0) == 1);
+    // Matar con un golpe normal se nota un instante; en una ráfaga no corta el ritmo.
+    BeatInput kill;
+    kill.impact = 7;
+    kill.killed = true;
+    CHECK(stagingFor(kill).freeze > 0 && stagingFor(kill).freeze < DramaConfig{}.accentFreeze);
+    kill.channel = true;
+    CHECK(stagingFor(kill).freeze == 0);
+}

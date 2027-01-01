@@ -2,6 +2,7 @@
 
 #include "AIController.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -202,6 +203,9 @@ void AForgeEnemy::BuildBrain()
 	C.stability = Stability;
 	C.staggerSeconds = StaggerSeconds;
 	C.staggerImmunity = StaggerImmunity;
+	C.weight = BodyWeight;
+	C.landSeconds = LandSeconds;
+	C.knockdownSeconds = KnockdownSeconds;
 	C.parriedStun = ParriedStun;
 	C.alertTime = AlertTime;
 	C.loseTime = LoseTime;
@@ -606,7 +610,7 @@ void AForgeEnemy::Face(const forge::EnemyCommand& Command, const AForgeCharacter
 		if (Hero) WantYaw = (Hero->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation().Yaw;
 		break;
 	}
-	if (bTurn)
+	if (bTurn && !Brain.airborne() && !Brain.grounded())
 	{
 		FacingYaw = FMath::FixedTurn(FacingYaw, WantYaw, TurnRate * DeltaSeconds);
 	}
@@ -715,29 +719,31 @@ void AForgeEnemy::UpdateCharge(AForgeCharacter* Hero)
 
 void AForgeEnemy::ReceiveHit(const forge::HitOutcome& Outcome, const FVector& FromDirection)
 {
-	const forge::EnemyHitReaction R = Brain.receiveHit(Outcome.damage, Outcome.impact, Outcome.finisher);
+	const forge::EnemyHitReaction R = Brain.receiveHit(Outcome.damage, Outcome.impact, Outcome.finisher, Outcome.releases);
+	const double Response = forge::weightResponse(Brain.config().weight);
 	const FVector Local = GetActorTransform().InverseTransformVectorNoScale(FromDirection.GetSafeNormal2D());
-	const float Push = FMath::Clamp(static_cast<float>(Outcome.impact) * (Outcome.finisher ? 4.f : 1.5f), 10.f, 250.f);
-	TiltVelocity += FVector2D(Local.X, Local.Y) * Push;
+	const float Push = FMath::Clamp(static_cast<float>(Outcome.impact) * (Outcome.finisher ? 4.f : 1.5f), 10.f, 250.f) * static_cast<float>(Response);
+	// Preparando un golpe no se interrumpe: solo se inclina. En el aire manda la postura del lanzamiento.
+	const bool bReacts = !R.died && bHasMannequin && HitReactAnims.Num() > 0 && !Brain.telegraphing() && !Brain.airborne() && !Brain.grounded();
+	TiltVelocity += FVector2D(Local.X, Local.Y) * Push * (bReacts ? HitTiltShare : 1.f);
 	if (R.staggered)
 	{
-		LaunchCharacter(FromDirection.GetSafeNormal2D() * StaggerPush, true, false);
+		if (!Brain.airborne())
+		{
+			LaunchCharacter(FromDirection.GetSafeNormal2D() * StaggerPush * Response, true, false);
+		}
 		if (forge::AttackDirector* Director = GetDirector(this))
 		{
 			Director->release(EnemyId);
 		}
 	}
-	if (!R.died && !R.staggered && !Brain.telegraphing() && HitReactAnims.Num() > 0)
+	if (bReacts && !R.brokeGuard)
 	{
-		// Reacción según de dónde viene el golpe; con 4 animaciones el orden es: delante, detrás, izquierda, derecha.
-		const int32 Count = HitReactAnims.Num();
-		int32 Pick = (AttackAnimCursor++) % Count;
-		if (Count >= 4)
-		{
-			Pick = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? (Local.X < 0.f ? 0 : 1) : (Local.Y < 0.f ? 3 : 2);
-		}
-		PlayAnim(HitReactAnims[Pick], 1.f, 0.05f);
+		PlayHitReact(Local, Outcome.impact * Response, R.staggered || Outcome.finisher);
+		bStaggerShown = R.staggered;
 	}
+	CreatureMood.hurt = FMath::Max(CreatureMood.hurt, FMath::Clamp(Outcome.impact * Response / 40.0, 0.45, 1.0));
+	CreatureMood.hurtSide = FMath::Clamp(-Local.Y, -1.0, 1.0);
 	if (CreatureVisual.IsBuilt())
 	{
 		Speak(R.died ? Voice.die() : Voice.hurt(R.staggered));
@@ -768,19 +774,65 @@ void AForgeEnemy::ReceiveParry(double BreakImpact, const FVector& FromDirection)
 	}
 }
 
-void AForgeEnemy::ApplyKnock(const FVector& Velocity)
+void AForgeEnemy::PlayHitReact(const FVector& Local, double Impact, bool bStrong)
+{
+	// Reacción según de dónde viene el golpe: delante, detrás, izquierda, derecha; detrás de esas cuatro, las fuertes.
+	const int32 Count = HitReactAnims.Num();
+	int32 Pick = (AttackAnimCursor++) % Count;
+	if (Count >= 4)
+	{
+		Pick = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? (Local.X < 0.f ? 0 : 1) : (Local.Y < 0.f ? 3 : 2);
+		if (Count >= 8 && (bStrong || Impact >= StrongHitImpact))
+		{
+			Pick += 4;
+		}
+	}
+	// Sin mezcla: la animación empieza ya golpeada y la micro-pausa congela justo esa postura.
+	PlayAnim(HitReactAnims[Pick], 1.f, 0.f);
+}
+
+bool AForgeEnemy::IsFighting() const
+{
+	const forge::EnemyMode Mode = Brain.mode();
+	return Brain.alive() && !bDormant && Mode != forge::EnemyMode::Idle && Mode != forge::EnemyMode::Return && Mode != forge::EnemyMode::Flee;
+}
+
+forge::HitMaterial AForgeEnemy::GetHitMaterial() const
+{
+	if (CreatureVisual.IsBuilt())
+	{
+		return forge::bodyMaterial(Species);
+	}
+	return OutfitVisual.IsBuilt() ? forge::bodyMaterial(OutfitVisual.GetKind()) : forge::HitMaterial::Cloth;
+}
+
+void AForgeEnemy::Shudder(float Seconds, const FVector& Direction)
+{
+	ShudderStart = GetWorld()->GetRealTimeSeconds();
+	ShudderSeconds = Seconds;
+	ShudderAxis = GetActorTransform().InverseTransformVectorNoScale(Direction.GetSafeNormal2D());
+}
+
+void AForgeEnemy::ApplyKnock(const FVector& Velocity, bool bKnockdown)
 {
 	if (!Brain.alive())
 	{
-		BodyThrow = FVector(Velocity.X, Velocity.Y, 0.0);  // Cayó con ese golpe: el cuerpo sale despedido
+		BodyThrow = FVector(Velocity.X, Velocity.Y, 0.0) * forge::weightResponse(Brain.config().weight);  // Cayó con ese golpe: el cuerpo sale despedido
 		return;
 	}
 	// Habilidades que lanzan al aire o empujan (hito 6): el enemigo flota un poco para seguir el combo.
-	if (Velocity.Z > 0.f)
+	// Cuánto se mueve depende de su peso, y un ataque imparable en marcha no se corta.
+	const forge::EnemyKnock Knock = Brain.receiveKnock(Velocity.Size2D(), Velocity.Z, bKnockdown);
+	if (Knock.push < 1.0 && Knock.lift <= 0.0)
+	{
+		return;
+	}
+	if (Knock.lift > 0.0)
 	{
 		GetCharacterMovement()->GravityScale = AirGravityScale;
+		PlayAnim(LaunchAnim, 1.f, 0.f);
 	}
-	LaunchCharacter(Velocity, true, Velocity.Z > 0.f);
+	LaunchCharacter(Velocity.GetSafeNormal2D() * Knock.push + FVector(0.0, 0.0, Knock.lift), true, Knock.lift > 0.0);
 	if (forge::AttackDirector* Director = GetDirector(this))
 	{
 		Director->release(EnemyId);
@@ -791,6 +843,19 @@ void AForgeEnemy::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
 	GetCharacterMovement()->GravityScale = 1.f;
+	if (!Brain.alive() || !Brain.airborne())
+	{
+		return;
+	}
+	const bool bDown = Brain.knockedDown();
+	Brain.land();
+	AForgeFeel::Fx(this, "paso_polvo", FeetPoint() + FVector(0.f, 0.f, 6.f), FVector::UpVector, bDown ? 1.8f : 1.2f);
+	if (GetUpAnim)
+	{
+		// Tras un remate se levanta entero; si no, cae ya incorporándose. Ocupa lo que tarda en volver a moverse.
+		const float From = bDown ? 0.f : FMath::Min(GetUpFrom, GetUpAnim->GetPlayLength() * 0.8f);
+		PlayAnim(GetUpAnim, (GetUpAnim->GetPlayLength() - From) / FMath::Max(0.1f, static_cast<float>(Brain.downLeft())), 0.06f, From);
+	}
 }
 
 // ---------------------------------------------------------------- Efectos y sonidos
@@ -960,6 +1025,7 @@ void AForgeEnemy::Die()
 	Tags.Remove(LockOnTag);
 	DeadTime = 0.f;
 	DeathLean = 0.f;
+	DeadFall = GetCharacterMovement()->IsFalling() ? FMath::Max(0.f, static_cast<float>(-GetVelocity().Z)) : -1.f;
 	BodyThrow = FVector::ZeroVector;
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
@@ -1054,6 +1120,11 @@ void AForgeEnemy::SlideBody(float DeltaSeconds)
 		BodyThrow = FVector::ZeroVector;  // Una pared lo para
 		return;
 	}
+	if (DeadFall >= 0.f)
+	{
+		SetActorLocation(From + Step);  // Aún por el aire: DropBody lo baja
+		return;
+	}
 	// Muerto no tiene colisión: sigue el suelo a mano y no se cae por un borde.
 	const FVector Ahead = From + Step;
 	if (!GetWorld()->LineTraceSingleByChannel(Hit, Ahead, Ahead - FVector(0.0, 0.0, HalfHeight + 60.0), ECC_WorldStatic, Params))
@@ -1064,9 +1135,32 @@ void AForgeEnemy::SlideBody(float DeltaSeconds)
 	SetActorLocation(FVector(Ahead.X, Ahead.Y, Hit.ImpactPoint.Z + HalfHeight));
 }
 
+void AForgeEnemy::DropBody(float DeltaSeconds)
+{
+	// Murió por el aire: sin colisión ni movimiento se quedaría flotando.
+	if (DeadFall < 0.f)
+	{
+		return;
+	}
+	DeadFall += 980.f * DeltaSeconds;
+	const FVector From = GetActorLocation();
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const double Step = DeadFall * DeltaSeconds;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ForgeBody), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, From, From - FVector(0.0, 0.0, HalfHeight + Step), ECC_WorldStatic, Params))
+	{
+		SetActorLocation(FVector(From.X, From.Y, Hit.ImpactPoint.Z + HalfHeight));
+		DeadFall = -1.f;
+		return;
+	}
+	SetActorLocation(From - FVector(0.0, 0.0, Step));
+}
+
 void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 {
 	DeadTime += DeltaSeconds;
+	DropBody(DeltaSeconds);
 	SlideBody(DeltaSeconds);
 	if (!(bHasMannequin && DeathAnim))
 	{
@@ -1083,7 +1177,9 @@ void AForgeEnemy::UpdateDeath(float DeltaSeconds)
 		{
 			// Tumbado de espaldas, «arriba» apunta a la cabeza; las criaturas caen de lado y empiezan por la cola.
 			const bool bCreature = !bHasMannequin;
-			if (Ash.Begin(this, bCreature ? Visual->GetForwardVector() : Visual->GetUpVector(), AshWind, AshFlakes, AshGrain, AshEffect))
+			// Con la animación de morir el cuerpo cae sin girar Visual: la cabeza queda a la espalda de donde miraba.
+			const FVector ToHead = DeathAnim ? -Visual->GetForwardVector() : Visual->GetUpVector();
+			if (Ash.Begin(this, bCreature ? Visual->GetForwardVector() : ToHead, AshWind, AshFlakes, AshGrain, AshEffect))
 			{
 				GetMesh()->bPauseAnims = true;  // Quieto: si respirase, los trozos bailarían sobre él
 			}
@@ -1113,7 +1209,7 @@ void AForgeEnemy::LayWeaponDown()
 	const FTransform Hand = GetMesh()->GetSocketTransform(TEXT("hand_r"));
 	const FTransform Held = FTransform(WeaponGrip.GetRotation(), WeaponGrip.GetLocation()) * Hand;
 	const FVector Side = Visual->GetRightVector();
-	const FVector Feet = -FVector::VectorPlaneProject(Visual->GetUpVector(), FVector::UpVector).GetSafeNormal();
+	const FVector Feet = DeathAnim ? Visual->GetForwardVector() : -FVector::VectorPlaneProject(Visual->GetUpVector(), FVector::UpVector).GetSafeNormal();
 	const FQuat Flat = FRotationMatrix::MakeFromXZ((Side + Feet * 0.6).GetSafeNormal(UE_SMALL_NUMBER, Side), FVector::UpVector).ToQuat();
 	FVector Ground = Held.GetLocation() + Side * 8.f;
 	Ground.Z = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f;
@@ -1149,6 +1245,12 @@ void AForgeEnemy::Respawn()
 	Tags.AddUnique(LockOnTag);
 	DeadTime = 0.f;
 	DeathLean = 0.f;
+	DeadFall = -1.f;
+	ShudderStart = -1.0;
+	GetCharacterMovement()->GravityScale = 1.f;
+	CreatureMood.hurt = CreatureMood.dazed = 0.0;
+	StunMontage.Reset();
+	bStaggerShown = false;
 	Tilt = TiltVelocity = FVector2D::ZeroVector;
 	ArmPitch = -60.f;
 	HeadLunge = 0.f;
@@ -1301,6 +1403,8 @@ void AForgeEnemy::LoadAnimations()
 	}
 	StunAnim = Cast<UAnimSequence>(StunAnimPath.TryLoad());
 	DeathAnim = Cast<UAnimSequence>(DeathAnimPath.TryLoad());
+	LaunchAnim = Cast<UAnimSequence>(LaunchAnimPath.TryLoad());
+	GetUpAnim = Cast<UAnimSequence>(GetUpAnimPath.TryLoad());
 }
 
 UAnimSequence* AForgeEnemy::PickAttackAnim(char Kind, float& OutContact) const
@@ -1326,16 +1430,27 @@ UAnimSequence* AForgeEnemy::PickAttackAnim(char Kind, float& OutContact) const
 	return nullptr;
 }
 
-void AForgeEnemy::PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn)
+UAnimMontage* AForgeEnemy::PlayAnim(UAnimSequence* Anim, float Rate, float BlendIn, float StartAt)
 {
 	if (!Anim || !bHasMannequin)
 	{
-		return;
+		return nullptr;
 	}
 	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 	{
-		AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), BlendIn, 0.15f, FMath::Clamp(Rate, 0.2f, 3.f));
+		return AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, TEXT("DefaultSlot"), BlendIn, 0.15f, FMath::Clamp(Rate, 0.2f, 3.f), 1, -1.f, StartAt);
 	}
+	return nullptr;
+}
+
+void AForgeEnemy::StopStunAnim()
+{
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (AnimInstance && StunMontage.IsValid())
+	{
+		AnimInstance->Montage_Stop(0.2f, StunMontage.Get());
+	}
+	StunMontage.Reset();
 }
 
 void AForgeEnemy::UpdateAnimations()
@@ -1370,13 +1485,31 @@ void AForgeEnemy::UpdateAnimations()
 	{
 		if (Mode == forge::EnemyMode::Staggered || Mode == forge::EnemyMode::Broken)
 		{
-			PlayAnim(StunAnim, 1.f);
+			// Empiezan ya golpeados, así que sin mezcla. Lanzado por los aires, la postura es la de volar.
+			if (!Brain.airborne() && !Brain.grounded() && !(Mode == forge::EnemyMode::Staggered && bStaggerShown))
+			{
+				StunMontage = PlayAnim(StunAnim, 1.f, 0.f);
+			}
 		}
 		else if (Mode == forge::EnemyMode::Dead)
 		{
-			PlayAnim(DeathAnim, 1.f, 0.05f);
+			PlayAnim(DeathAnim, 1.f, 0.f);
 		}
+		else
+		{
+			StopStunAnim();
+		}
+		bStaggerShown = false;
 		LastAnimMode = Mode;
+	}
+	else if (Mode == forge::EnemyMode::Broken && StunAnim && !Brain.airborne() && !Brain.grounded())
+	{
+		// Sigue roto y la reacción a un golpe (o la propia animación) ha terminado: vuelve a quedarse aturdido.
+		const UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+		if (AnimInstance && !AnimInstance->GetCurrentActiveMontage())
+		{
+			StunMontage = PlayAnim(StunAnim, 1.f, 0.15f, StunLoopStart);
+		}
 	}
 }
 
@@ -1401,6 +1534,8 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	float Signal = 0.f;  // Con ropa: cuánto la tiñe el color de aviso o de estado
 	const double Now = GetWorld()->GetTimeSeconds();
 	const forge::EnemyMode Mode = Brain.mode();
+	Visual->AddRelativeLocation(-ShudderOffset);
+	ShudderOffset = FVector::ZeroVector;
 
 	if (Mode == forge::EnemyMode::Dead)
 	{
@@ -1481,7 +1616,7 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 	}
 
 	// Muelle amortiguado hacia la vertical; roto se queda inclinado y muerto cae de espaldas.
-	const FVector2D Rest = Brain.breakMeter().vulnerable() ? FVector2D(-12.f, 0.f) : FVector2D::ZeroVector;
+	const FVector2D Rest = Brain.breakMeter().vulnerable() && !(bHasMannequin && StunAnim) ? FVector2D(-12.f, 0.f) : FVector2D::ZeroVector;
 	const float TiltStep = FMath::Min(DeltaSeconds, 1.f / 30.f);  // Con un tirón largo el muelle se dispara y hasta levanta a los muertos
 	TiltVelocity += ((Rest - Tilt) * 120.f - TiltVelocity * 9.f) * TiltStep;
 	Tilt += TiltVelocity * TiltStep;
@@ -1505,7 +1640,22 @@ void AForgeEnemy::UpdateVisuals(float DeltaSeconds)
 		Visual->SetRelativeRotation(FRotator(-Tilt.X + DeathLean, 0.f, Tilt.Y));
 		if (OutfitVisual.IsBuilt())
 		{
-			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight + DressedDeathLift * DeathLean / 85.f));
+			const float Lying = DeathAnim && !Brain.alive() ? FMath::Clamp((DeadTime - 0.3f) / 0.3f, 0.f, 1.f) : DeathLean / 85.f;
+			Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight + DressedDeathLift * Lying));
+		}
+	}
+	// Micro-pausa: el cuerpo golpeado vibra en la dirección del golpe. Va en tiempo real, que el suyo está parado.
+	if (ShudderStart >= 0.0)
+	{
+		const double Since = GetWorld()->GetRealTimeSeconds() - ShudderStart;
+		if (Since < ShudderSeconds)
+		{
+			ShudderOffset = ShudderAxis * forge::hitShudder(Since, ShudderSeconds, ShudderDistance);
+			Visual->AddRelativeLocation(ShudderOffset);
+		}
+		else
+		{
+			ShudderStart = -1.0;
 		}
 	}
 	if (EliteMark)
@@ -1767,6 +1917,9 @@ void AForgeEnemy::UpdateCreaturePose(float DeltaSeconds)
 		CreatureMood.telegraph = bAlive && bTelegraph ? Frac : FMath::FInterpTo(CreatureMood.telegraph, 0.0, DeltaSeconds, 14.0);
 		CreatureMood.strike = bTelegraph ? Kind : CreatureMood.strike;
 		CreatureMood.lunge = HeadLunge;
+		const bool bDazed = bAlive && (Mode == forge::EnemyMode::Broken || Mode == forge::EnemyMode::Staggered || Brain.airborne() || Brain.grounded());
+		CreatureMood.hurt = FMath::Max(0.0, CreatureMood.hurt - 5.0 * DeltaSeconds);
+		CreatureMood.dazed = FMath::FInterpTo(CreatureMood.dazed, bDazed ? 1.0 : 0.0, DeltaSeconds, 8.0);
 		CreatureMood.fall = FMath::Clamp(DeathLean / 85.f, 0.f, 1.f);
 		CreatureVisual.SetPose(CreatureMood);
 	}

@@ -291,6 +291,11 @@ void AForgeCharacter::SlotPressed(int32 Slot)
 		ShowFloatingText(GetActorLocation() + FVector(0.f, 0.f, 120.f), TEXT("Acceso vacio (K: habilidades, Tab: objetos)"), FLinearColor(0.8f, 0.8f, 0.8f), 1.2f);
 		return;
 	}
+	if (CanBufferInput())
+	{
+		BufferInput(Slot);  // Sale en cuanto pueda
+		return;
+	}
 	LastPressedSlot = Slot;
 	TryCastAbility(*Def, false);
 	LastPressedSlot = -1;
@@ -303,12 +308,22 @@ void AForgeCharacter::SlotReleased(int32 Slot)
 	{
 		ChannelRunState.release();
 	}
+	const forge::AbilityDef* Def = BufferedInput == Slot ? Abilities.slot(ActiveFamily, Slot) : nullptr;
+	if (Def && Def->behavior == forge::AbilityBehavior::Channel)
+	{
+		BufferedInput = -1;  // Una de mantener que ya se ha soltado
+	}
 }
 
 void AForgeCharacter::UltimatePressed()
 {
 	InterruptGather();
 	const forge::AbilityDef* Def = forge::ultimateOf(ActiveFamily);
+	if (Def && CanBufferInput())
+	{
+		BufferInput(BufferUltimate);
+		return;
+	}
 	if (!Def || !CanCastNow())
 	{
 		return;
@@ -605,6 +620,7 @@ bool AForgeCharacter::TryCastAbility(const forge::AbilityDef& Def, bool bUltimat
 
 void AForgeCharacter::ExecuteAbility(const forge::AbilityDef& Def, int32 Rank)
 {
+	BrokenThisUse.Reset();
 	forge::AttackAction Action = forge::rankedAction(Def.action, Rank, Abilities.config());
 	UAnimSequence* Anim = AbilityAnimFor(Def);
 	switch (Def.behavior)
@@ -666,6 +682,8 @@ void AForgeCharacter::StartChannel(const forge::AbilityDef& Def, int32 Rank)
 	// y el ritmo lo lleva el núcleo (forge::ChannelRun), que acelera golpe a golpe y dice cuándo toca el remate.
 	CurrentAttack = forge::applyWeapon(forge::rankedAction(Def.action, Rank, Abilities.config()), ActiveWeapon);
 	CurrentAbility = &Def;
+	AttackPress = EAttackPress::None;
+	bStrikeHeld = false;
 	AttackElapsed = 0.f;
 	HitsDone = 0;
 	WhooshesDone = 0;
@@ -813,6 +831,7 @@ void AForgeCharacter::UpdateAbilities(float DeltaSeconds)
 	AbilityCooldowns.tick(DeltaSeconds);
 	MomentumMeter.tick(DeltaSeconds, SinceCombat);
 	UltimateLeft = FMath::Max(0.f, UltimateLeft - DeltaSeconds);
+	UpdateInputBuffer();
 
 	if (SwapLeft > 0.f)
 	{

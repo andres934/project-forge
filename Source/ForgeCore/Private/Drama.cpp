@@ -17,7 +17,35 @@ Beat beatOf(const BeatInput& in, const DramaConfig& cfg) {
     if (in.finisher) return Beat::Finisher;
     if (in.brokeGuard) return Beat::Break;
     if (in.counter && !in.channel && in.hits <= 1) return Beat::Counter;
+    if (in.closing) return Beat::Accent;
     return !in.channel && in.hits <= 1 && in.impact >= cfg.accentImpact ? Beat::Accent : Beat::Tap;
+}
+
+Staging stagingFor(const BeatInput& in, const DramaConfig& cfg) {
+    const Beat beat = beatOf(in, cfg);
+    Staging s = stagingFor(beat, cfg);
+    if (beat == Beat::Finisher) return s;
+    const bool single = in.closing || (!in.channel && in.hits <= 1);
+    const double impact = in.closing ? std::max(in.impact, cfg.closingImpact) : in.impact;
+    if (single && impact >= cfg.accentImpact) {
+        const double freeze = std::min(cfg.accentFreezeMax, cfg.accentFreeze + (impact - cfg.accentImpact) * cfg.accentFreezePerImpact);
+        s.freeze = std::max(s.freeze, freeze);
+        if (beat == Beat::Accent) {
+            const double range = std::max(1e-6, cfg.accentFreezeMax - cfg.accentFreeze);
+            const double grow = 1 + cfg.accentCamera * std::clamp((freeze - cfg.accentFreeze) / range, 0.0, 1.0);
+            for (CameraKey& k : s.camera) k.pose = {k.pose.dolly * grow, k.pose.roll * grow};
+        }
+    }
+    if (beat == Beat::Accent && in.closing) {
+        s.slowScale = cfg.closingSlow;
+        s.slowSeconds = s.freeze + cfg.closingSlowSeconds;
+    }
+    if (beat == Beat::Break && in.crowd) {
+        s.slowScale = 1;
+        s.slowSeconds = 0;
+    }
+    if (in.killed && single) s.freeze = std::max(s.freeze, cfg.killFreeze);
+    return s;
 }
 
 Staging stagingFor(Beat beat, const DramaConfig& cfg) {

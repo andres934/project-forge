@@ -426,6 +426,20 @@ public:
 	// con clics rápidos el combo sigue su ritmo en vez de esperar a que acabe cada animación.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float ComboCancelFraction = 0.3f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") float CameraShakeScale = 1.f;
+	// Respuesta de los controles (1 ene, pulido del combate).
+	// El golpe sale al pulsar, no al soltar. Si se sigue pulsando espera preparado, StrikeHoldBefore s antes de llegar, hasta
+	// saber si es un golpe cargado; un clic normal no llega a esperar.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") bool bAttackOnPress = true;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") float StrikeHoldBefore = 0.075f;
+	// s que se recuerda una habilidad o un clic pulsados mientras no se podía (esquivando, parando o tambaleándose). 0 = no se recuerda.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") float InputBufferSeconds = 0.35f;
+	// Parte de la recuperación tras la que andar ya corta el golpe del combo, y la de habilidades y remates. 1 = nunca antes.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") float MoveCancelCombo = 0.55f;
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") float MoveCancelAbility = 0.7f;
+	// Rapidez (1/s) con la que se ve girar al cuerpo hacia el enemigo; el golpe apunta bien desde el primer instante. 0 = de golpe.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Controles") float StrikeTurnRate = 35.f;
+	// Hasta dónde hay que mirar si pelea alguien más: con compañía, romper a un enemigo corriente no frena el mundo.
+	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") float CrowdRange = 1200.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate") TArray<FSoftObjectPath> ComboAnimPaths;
 	// Puesta en escena de anime (forge/Drama.h), solo con guanteletes. Cada parte va de 0 (sin ella) a 1.
 	UPROPERTY(Config, EditAnywhere, Category = "Forge|Combate|Anime") bool bAnimeCombat = true;
@@ -656,6 +670,14 @@ private:
 	void UpdateAttack(float DeltaSeconds);
 	void CancelAttack();
 	AActor* FaceAttackTarget();
+	void TurnTo(const FRotator& Facing);
+	void PressAttack();
+	void UpdateAttackPress();
+	bool HoldsStrike() const;
+	bool CanBufferInput() const;
+	void BufferInput(int32 What);
+	void UpdateInputBuffer();
+	bool HasCrowd(const AActor* Victim) const;
 	double DistanceTo2D(const AActor* Target) const;
 	double GroundSlant(const AActor* Target) const;  // cm por el suelo por cada cm en horizontal, con el objetivo cuesta abajo
 	float StopDistanceFor(double Reach, const AActor* Target = nullptr) const;
@@ -666,7 +688,7 @@ private:
 	void GatherHitboxPoints(TArray<FVector>& Out, float& Radius) const;
 	void UpdateWeaponHitbox();
 	void ApplyHitboxVictims(const TArray<AActor*>& Victims);
-	void StartHitstop(float Seconds, AActor* Other);
+	void StartHitstop(float Seconds, AActor* Other, bool bStruck = false);  // bStruck: Other es quien recibe el golpe, y tiembla
 	void UpdateHitstop();
 	void UpdateCameraShake(float DeltaSeconds);
 	void GrantCombatExperience(const forge::HitOutcome& Outcome, const forge::AttackAction& Action);
@@ -946,11 +968,25 @@ private:
 	bool bDrawHitboxes = false;
 	bool bAttackHeld = false;
 	float AttackHeldTime = 0.f;
+	enum class EAttackPress : uint8 { None, Started, Queued };  // El clic pulsado ya ha sacado su golpe, o espera turno
+	EAttackPress AttackPress = EAttackPress::None;
+	bool bStrikeHeld = false;    // Golpe detenido justo antes de llegar mientras se sigue pulsando
+	TWeakObjectPtr<UAnimMontage> AttackMontage;
+	static constexpr int32 BufferClick = -2;
+	static constexpr int32 BufferUltimate = -3;
+	int32 BufferedInput = -1;    // Ranura, BufferClick, BufferUltimate o -1
+	double BufferedAt = 0.0;
+	float TurnOffset = 0.f;      // Grados que el cuerpo aún no ha girado a la vista
+	TArray<TWeakObjectPtr<AActor>> BrokenThisUse;  // Los ha roto la habilidad en curso: sus golpes siguientes no gastan la ruptura
 	bool bQueuedLight = false;
 	bool bChainingHit = false;
 	double HitstopEndRealTime = 0.0;
 	TArray<TWeakObjectPtr<AActor>> HitstopActors;
 	float ShakeStrength = 0.f;
+	float LastShakeStrength = 0.f;
+	forge::CameraShake ShakeMotion;
+	FVector2D ShakeAxis = FVector2D(0.0, 1.0);  // Hacia dónde iba el último golpe, en la pantalla
+	uint64 ShakeAxisFrame = 0;
 	FVector BaseSocketOffset = FVector::ZeroVector;
 	bool bPanelVisible = false;
 

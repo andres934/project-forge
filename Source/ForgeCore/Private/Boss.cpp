@@ -316,12 +316,12 @@ BossCommand BossBrain::tick(double dt, const BossPerception& p, bool hasToken) {
     return done();
 }
 
-BossHitReaction BossBrain::receiveHit(double damage, double impact, bool finisher) {
+BossHitReaction BossBrain::receiveHit(double damage, double impact, bool finisher, bool releases) {
     BossHitReaction r;
     if (!canBeHurt()) return r;
     r.damage = std::min(health_, std::max(0.0, damage));
     health_ -= r.damage;
-    if (finisher) {
+    if (finisher || releases) {
         break_.consumeVulnerability();
     } else {
         r.brokeGuard = break_.addImpact(impact * (breakBoosted() ? config_.breakBoost : 1.0));
