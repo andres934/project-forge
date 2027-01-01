@@ -123,6 +123,31 @@ Bases, para repetir con cada estilo (reglas en `forge/Drama.h`, animaciones en `
 - Con varios enemigos delante, el golpe elige antes al que está roto, y el Puño plantado sigue al recién roto que recula.
 - `ForgeAnime 0|1` compara con el combate de antes (combo Aguja de brújula); `ForgeRomper` rompe la guardia del enemigo de delante. Cifras PROVISIONALES.
 
+## Pulido del combate (1 ene 2027, en pruebas)
+
+Paola: pulir el combate actual, no hacer otro. Las cifras de daño, vida, estamina, enfriamiento y alcance no cambian. Escrito y con
+las reglas probadas en el núcleo; **sin compilar en Unreal ni ver en el juego todavía**. Las cifras nuevas son PROVISIONALES.
+
+- **Quién remata** (Paola, 1 ene): solo la continuación del combo básico. Una habilidad sobre un enemigo roto lo saca del
+  aturdimiento sin el daño extra (`HitContext::canFinish`). Provisional: el golpe cargado y el contraataque sí rematan, y la
+  habilidad que rompe no gasta su propia ruptura con los golpes siguientes (`ownBreak`).
+- **1. El cuerpo encaja.** Dieciséis reacciones (cuatro lados, dos fuerzas, dos pesos), aturdido, volar, levantarse y morir en
+  `enemy_anims.py`. Empiezan ya golpeadas: la micro-pausa congela justo esa postura, y el cuerpo vibra (`hitShudder`). Preparando
+  un golpe no se interrumpen. Lobo, jabalí, ciervo y larva lo hacen con su propio modelo (`hurt`, `dazed`).
+- **2. Escala de fuerza.** Entre los golpes fuertes, la pausa y la cámara crecen con el impacto, siempre por debajo del remate. Los
+  cierres (remate de la Ráfaga, final de la definitiva, carga completa) tienen su instante de cámara lenta; matar también se nota.
+- **3. Peso.** `BodyWeight` por enemigo decide cuánto lo mueven los empujones (`weightResponse`): el rompemuros casi no se mueve y a
+  la larva la barres. Un ataque imparable en marcha no se corta. Romper a un enemigo corriente en grupo ya no frena el mundo.
+- **4. Controles.** El golpe sale al pulsar; si se mantiene, espera preparado hasta saber si es cargado (`bAttackOnPress`). Lo pulsado
+  al esquivar, parar o tambalearse se recuerda 0,35 s (`InputBufferSeconds`). Andar corta el final de la recuperación. El giro
+  hacia el enemigo se ve en vez de saltar.
+- **5. Cámara.** La sacudida sigue la dirección del golpe y se apaga como un balanceo (`CameraShake`), en vez de saltar al azar.
+- **6. Habilidades** con la base anime (carga, quietud, latigazo, pose): remate de la Ráfaga, Doble palma, Embestida, Hacha
+  invertida, Mil direcciones, Remate marcial y Rueda de torsión. Duración e instante del contacto, iguales.
+- **7. Material.** Tela, pelo, placa, quitina y madera: una capa de sonido y unos trozos encima del golpe de siempre.
+
+Cada PC vuelve a ejecutar `create_fist_anims.py` y `create_combat_fx.py`.
+
 ## Elecciones provisionales de los efectos y sonidos (hito 6g)
 
 Referencia de Paola (22 dic): la sensación de Lost Ark. Solo la sensación: efectos, sonidos y nombres son nuestros.

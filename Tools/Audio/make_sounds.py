@@ -283,6 +283,33 @@ def golpe_remate(k, i):
     return k.room(drive(x, 2.6), 0.6, 0.24)
 
 
+# De qué está hecho lo golpeado: capas cortas y flojas que suenan encima del golpe de siempre (forge::materialSound).
+def toca_tela(k, i):
+    flap = k.whoosh(0.11, 500, 2600 * k.vary(0.15), 0.2, 1.4)
+    return mix((k.body(260, 1100, 0.1, 0.018), 1, 0), (flap, 0.45, 0.004), (k.grains(0.08, 8, 900, 3200, 0.004, 0.3), 0.25, 0.006))
+
+
+def toca_pelo(k, i):
+    return mix((k.body(140, 620, 0.16, 0.032), 1, 0), (k.thump(150 * k.vary(), 75, 0.16, 0.03), 0.5, 0), (k.whoosh(0.13, 350, 1500, 0.18, 1.6), 0.35, 0.006))
+
+
+def toca_placa(k, i):
+    plate = k.metal(430 * k.vary(0.12), 0.34, 9, 1.4, 0.07)
+    rattle = k.metal(1150 * k.vary(0.15), 0.16, 6, 1.6, 0.03)
+    return k.room(mix((plate, 1, 0), (k.crack(1500, 7000, 1, 0.002, 0.004), 0.5, 0), (rattle, 0.35, 0.028 * k.vary(0.3)), (k.body(160, 700, 0.1, 0.02), 0.6, 0)), 0.18, 0.08)
+
+
+def toca_quitina(k, i):
+    shell = k.metal(780 * k.vary(0.12), 0.09, 5, 1.8, 0.014)
+    wet = k.grains(0.12, 16, 320, 1500, 0.008, 0.3)
+    return mix((k.crack(1400, 6200, 3, 0.006, 0.004), 0.8, 0), (shell, 0.6, 0), (wet, 0.55, 0.008), (k.body(220, 900, 0.08, 0.014), 0.6, 0))
+
+
+def toca_madera(k, i):
+    knock = k.metal(240 * k.vary(0.12), 0.2, 5, tau=0.04)
+    return k.room(mix((knock, 1, 0), (k.body(180, 800, 0.1, 0.016), 0.7, 0), (k.crack(900, 4200, 2, 0.004, 0.004), 0.45, 0), (k.grains(0.14, 7, 900, 3000, 0.005, 0.35), 0.25, 0.012)), 0.14, 0.08)
+
+
 def spark(k, d, rate, lo, hi):
     """Electricidad: descargas muy cortas que se van espaciando, con un zumbido roto por debajo."""
     t = secs(d)
@@ -924,6 +951,7 @@ def campana(k, i):
 # Reparto de energía de cada sonido (%): menos de 80 Hz, 80–250, 250–1000 y más de 1000. Sin esto el grave se come el
 # contacto y el golpe suena a bombo lejano. Cuanto más grande el golpe, más grave; los premios, más brillo.
 SHARES = {
+    "toca_tela": (2, 18, 48, 32), "toca_pelo": (8, 42, 36, 14), "toca_placa": (4, 18, 40, 38), "toca_quitina": (2, 14, 36, 48), "toca_madera": (4, 30, 44, 22),
     "chispazo": (3, 17, 42, 38), "rayo": (28, 26, 21, 25),
     "golpe_ligero": (14, 42, 26, 18), "golpe_medio": (24, 38, 23, 15), "golpe_pesado": (34, 33, 20, 13), "golpe_remate": (38, 30, 18, 14), "contragolpe": (36, 30, 19, 15),
     "ruptura": (30, 20, 16, 34), "enemigo_cae": (28, 40, 20, 12), "pisoton": (38, 33, 18, 11), "suelo_roto": (42, 30, 17, 11),
