@@ -208,4 +208,14 @@ const char* hitSound(OutfitKind kind) {
     }
 }
 
+HitMaterial bodyMaterial(CreatureKind kind) {
+    switch (kind) {
+    case CreatureKind::Boar: return HitMaterial::Armour;  // Acorazado
+    case CreatureKind::Larva: return HitMaterial::Chitin;
+    default: return HitMaterial::Fur;
+    }
+}
+
+HitMaterial bodyMaterial(OutfitKind kind) { return kind == OutfitKind::Wallbreaker ? HitMaterial::Armour : HitMaterial::Cloth; }
+
 } // namespace forge

@@ -131,7 +131,7 @@ public:
     BossCommand tick(double dt, const BossPerception& p, bool hasToken);
 
     // Golpe del jugador ya resuelto. Dormida, rugiendo o en el aire no le afecta.
-    BossHitReaction receiveHit(double damage, double impact, bool finisher);
+    BossHitReaction receiveHit(double damage, double impact, bool finisher, bool releases = false);
     // Le han desviado un zarpazo: corta el combo y suma ruptura.
     void receiveParry(double breakImpact);
     void reset();

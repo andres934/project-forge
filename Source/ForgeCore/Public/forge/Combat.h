@@ -81,11 +81,14 @@ public:
     const AttackAction& nextLight();
     void tick(double dt);
     void reset() { step_ = 0; idle_ = 0; }
+    // El último golpe pedido no llegó a darse (el clic acabó siendo un golpe cargado): vuelve a tocar el mismo.
+    void undo() { step_ = before_; }
     int step() const { return step_; }
 
 private:
     const WeaponMoveset* moveset_;
     int step_ = 0;
+    int before_ = 0;
     double idle_ = 0;
 };
 
@@ -131,7 +134,11 @@ private:
 struct HitContext {
     double baseDamage = 0;          // meleeDamage(...).value()
     double statCritChance = 0.05;   // Crítico estadístico de equipo y familia
-    bool targetVulnerable = false;  // Ruptura llena: el golpe es remate
+    bool targetVulnerable = false;  // Ruptura llena: el golpe es remate si canFinish
+    // Solo remata el clic (combo, su golpe cargado y el contraataque). Una habilidad saca al enemigo del aturdimiento sin el
+    // daño extra del remate (Paola, 1 ene).
+    bool canFinish = true;
+    bool ownBreak = false;          // Este mismo uso de la habilidad lo ha roto: sus golpes siguientes no gastan la ruptura
     bool counter = false;           // Contraataque tras parry o esquiva perfecta (crítico por ejecución)
     bool weakPoint = false;         // Punto débil a la vista (jefe, 5.5): crítico por ejecución sin ser remate
     double targetHealth = 1e9;      // Para no contar el daño sobrante en la XP
@@ -145,6 +152,7 @@ struct HitOutcome {
     double impact = 0;
     bool critical = false;
     bool finisher = false;  // Remate tras ruptura (crítico por ejecución)
+    bool releases = false;  // Habilidad a un enemigo roto: deja de estarlo, sin remate
     bool brokeGuard = false;
     bool counter = false;   // Contraataque (crítico por ejecución sin remate)
     bool weakPoint = false; // Golpe al punto débil

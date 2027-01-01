@@ -19,6 +19,7 @@ bool isLightning(const std::string& action) { return action.rfind("relampago", 0
 ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
     ImpactFeel f;
     f.tier = impactTier(in, cfg);
+    const double weight = std::clamp((in.impact - cfg.heavyImpact) / std::max(1.0, cfg.heavySpan), 0.0, 1.0);
     // Encadenar sube el tono: cada golpe suena un poco más arriba que el anterior y el cuerpo pide el siguiente.
     const double pitch = 1 + std::min(cfg.chainPitchMax, cfg.chainPitch * std::max(0, in.chain));
     switch (f.tier) {
@@ -39,8 +40,9 @@ ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
     case ImpactTier::Heavy:
         f.effects = {"golpe_pesado"};
         f.sounds = {{"golpe_pesado", 1.0, 1.0}};
-        f.kick = 11;
-        f.fovPunch = 2.5;
+        f.kick = 11 + cfg.heavyKick * weight;
+        f.fovPunch = 2.5 + cfg.heavyFov * weight;
+        f.scale = 1 + cfg.heavyScale * weight;
         f.flash = 1;
         break;
     case ImpactTier::Finisher:
@@ -76,7 +78,7 @@ ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
     }
     if (in.counter && !in.finisher) {
         if (!answer) f.effects.push_back("contraataque");
-        f.scale = 1.15;
+        f.scale = std::max(f.scale, 1.15);
         f.kick *= 1.2;
     }
     if (in.brokeGuard) {
@@ -88,10 +90,71 @@ ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg) {
     }
     if (in.killed) {
         f.effects.push_back("muerte_enemigo");
-        f.sounds.push_back({"enemigo_cae", 0.8, 1.0});
-        f.kick *= 1.15;
+        f.sounds.push_back({"enemigo_cae", 1.0, 1.0});
+        f.kick = std::max(f.kick * 1.15, 7.0);
+        f.fovPunch = std::max(f.fovPunch, 1.4);
     }
+    if (!in.finisher) f.kick = std::min(f.kick, cfg.kickMax);
+    // De qué es: suena siempre, más cuanto más fuerte; los trozos saltan desde los golpes medios o si es duro.
+    const bool hard = in.material == HitMaterial::Armour || in.material == HitMaterial::Chitin || in.material == HitMaterial::Wood;
+    const double loud = f.tier == ImpactTier::Light ? 0.55 : f.tier == ImpactTier::Medium ? 0.8 : 1.0;
+    f.sounds.push_back({materialSound(in.material), loud * (in.burst ? 0.6 : 1.0), 1.0});
+    if (!in.burst && (hard || f.tier != ImpactTier::Light)) f.effects.push_back(materialEffect(in.material));
     return f;
+}
+
+const char* materialSound(HitMaterial m) {
+    switch (m) {
+    case HitMaterial::Fur: return "toca_pelo";
+    case HitMaterial::Armour: return "toca_placa";
+    case HitMaterial::Chitin: return "toca_quitina";
+    case HitMaterial::Wood: return "toca_madera";
+    default: return "toca_tela";
+    }
+}
+
+const char* materialEffect(HitMaterial m) {
+    switch (m) {
+    case HitMaterial::Fur: return "trozos_pelo";
+    case HitMaterial::Armour: return "trozos_placa";
+    case HitMaterial::Chitin: return "trozos_quitina";
+    case HitMaterial::Wood: return "trozos_madera";
+    default: return "trozos_tela";
+    }
+}
+
+void CameraShake::hit(double strength, double side, double up) {
+    if (strength <= strength_) return;
+    const double l = std::hypot(side, up);
+    side_ = l > 1e-6 ? side / l : 0;
+    up_ = l > 1e-6 ? up / l : 1;
+    strength_ = std::min(strength, 2.0);
+    phase_ = 0;
+    from_ = now_;
+    blend_ = 1;
+}
+
+ShakeOffset CameraShake::tick(double dt, bool held, const ShakeConfig& cfg) {
+    if (strength_ <= 0) return now_ = {};
+    const double step = std::max(0.0, dt) * (held ? cfg.heldPace : 1.0);
+    strength_ *= std::exp(-step * cfg.decay);
+    if (strength_ < 0.01) {
+        strength_ = 0;
+        return now_ = {};
+    }
+    // Más lenta según se apaga: lo último es un balanceo, no un zumbido.
+    phase_ += step * 2 * 3.14159265358979 * cfg.frequency * (0.55 + 0.45 * std::min(1.0, strength_));
+    blend_ *= std::exp(-std::max(0.0, dt) * 30);
+    const double amount = strength_ * strength_ * cfg.distance, main = std::sin(phase_), cross = 0.35 * std::sin(phase_ * 0.73 + 0.0);
+    now_ = {(side_ * main - up_ * cross) * amount + from_.side * blend_, (up_ * main + side_ * cross) * amount + from_.up * blend_,
+            strength_ * strength_ * cfg.roll * std::sin(phase_ * 0.61) * (side_ < 0 ? -1 : 1) + from_.roll * blend_};
+    return now_;
+}
+
+double hitShudder(double t, double seconds, double centimeters) {
+    if (t < 0 || seconds <= 0 || t >= seconds) return 0;
+    const double left = 1 - t / seconds;
+    return centimeters * left * std::cos(t * 2 * 3.14159265358979 * 24);
 }
 
 void strikeLightning(FxSystem& fx, const FxVec& at, const FxVec& axis, double reach) {
@@ -230,6 +293,12 @@ const std::vector<SoundCue>& soundCatalog() {
         {"larva_ataque", 3, 0.50, 0.08, 600, 2500, 4},
         {"larva_dolor", 3, 0.45, 0.09, 600, 2500, 4},
         {"larva_muerte", 2, 0.50, 0.08, 700, 2800, 4},
+        // De qué está hecho lo que golpeas (encima del golpe)
+        {"toca_tela", 3, 0.40, 0.08, 800, 3000, 4},
+        {"toca_pelo", 3, 0.45, 0.08, 800, 3000, 4},
+        {"toca_placa", 4, 0.55, 0.07, 900, 3800, 4},
+        {"toca_quitina", 3, 0.50, 0.08, 900, 3400, 4},
+        {"toca_madera", 3, 0.50, 0.07, 900, 3400, 4},
         // Lo que se oye cuando te alcanzan
         {"corte", 3, 0.65, 0.06, 900, 3000, 2},
         {"mazazo", 2, 0.90, 0.04, 1000, 4500, 2},

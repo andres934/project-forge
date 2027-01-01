@@ -77,6 +77,8 @@ const char* temperamentName(Temperament t) {
     return "?";
 }
 
+double weightResponse(double weight) { return std::clamp(1.0 / std::max(0.1, weight), 0.25, 1.35); }
+
 EnemyBrain::EnemyBrain(EnemyConfig config, std::uint64_t seed)
     : config_(std::move(config)), rng_(seed), health_(config_.maxHealth), break_(config_.breakConfig) {}
 
@@ -186,11 +188,28 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
     }
 
     // Vengativo: tras encajar varios golpes seguidos contraataca al momento, sin esperar ficha.
-    if (vengeance_) {
+    if (vengeance_ && !airborne_ && downLeft_ <= 0) {
         vengeance_ = false;
         if (mode_ != EnemyMode::Broken && mode_ != EnemyMode::Attack && p.targetValid) {
             startCombo(&config_.vengefulCombo);
         }
+    }
+
+    // En el aire o recomponiéndose tras caer: no decide nada.
+    if (airborne_ || downLeft_ > 0) {
+        if (airborne_) {
+            airTime_ += dt;
+            if (airTime_ > 3) land();  // Por si el motor no avisa de que ha caído
+        } else {
+            downLeft_ -= dt;
+            if (downLeft_ <= 0) knockdown_ = false;
+        }
+        sinceCombat_ = 0;
+        if (mode_ == EnemyMode::Staggered) staggerLeft_ -= dt;
+        cmd.justAlerted = broadcast_;
+        broadcast_ = false;
+        cmd.mode = mode_;
+        return cmd;
     }
 
     // Pierde al jugador: muerto o sin verlo ni oírlo un rato.
@@ -323,7 +342,7 @@ EnemyCommand EnemyBrain::tick(double dt, const EnemyPerception& p, bool hasToken
     return cmd;
 }
 
-EnemyHitReaction EnemyBrain::receiveHit(double damage, double impact, bool finisher) {
+EnemyHitReaction EnemyBrain::receiveHit(double damage, double impact, bool finisher, bool releases) {
     EnemyHitReaction r;
     if (mode_ == EnemyMode::Dead) return r;
     const bool wasCalm = mode_ == EnemyMode::Idle || mode_ == EnemyMode::Return;
@@ -332,7 +351,7 @@ EnemyHitReaction EnemyBrain::receiveHit(double damage, double impact, bool finis
 
     r.damage = std::min(health_, std::max(0.0, damage * config_.damageTaken));
     health_ -= r.damage;
-    if (finisher) {
+    if (finisher || releases) {
         break_.consumeVulnerability();
     } else {
         r.brokeGuard = break_.addImpact(impact);
@@ -378,6 +397,29 @@ EnemyHitReaction EnemyBrain::receiveHit(double damage, double impact, bool finis
     return r;
 }
 
+EnemyKnock EnemyBrain::receiveKnock(double push, double lift, bool knockdown) {
+    const bool unstoppable = mode_ == EnemyMode::Attack && (currentKind() == 'I' || currentKind() == 'C' || chargeLeft_ > 0);
+    if (unstoppable) return {};
+    const double response = weightResponse(config_.weight);
+    EnemyKnock out{push * response, lift * response};
+    if (out.lift < config_.minLift) out.lift = 0;
+    if (mode_ == EnemyMode::Dead || out.lift <= 0) return out;
+    airborne_ = true;
+    airTime_ = downLeft_ = 0;
+    knockdown_ = knockdown;
+    if (mode_ == EnemyMode::Attack) {
+        enter(EnemyMode::Circle);
+        tokenCooldown_ = recoverTime() * 0.5;
+    }
+    return out;
+}
+
+void EnemyBrain::land() {
+    if (!airborne_) return;
+    airborne_ = false;
+    downLeft_ = knockdown_ ? config_.knockdownSeconds : config_.landSeconds;
+}
+
 void EnemyBrain::receiveParry(double breakImpact) {
     if (mode_ == EnemyMode::Dead) return;
     sinceCombat_ = 0;
@@ -412,6 +454,8 @@ void EnemyBrain::reset() {
     broadcast_ = vengeance_ = false;
     hitStreak_ = 0;
     sinceHit_ = 1e9;
+    airborne_ = knockdown_ = false;
+    airTime_ = downLeft_ = 0;
     enter(EnemyMode::Idle);
 }
 
@@ -448,6 +492,7 @@ EnemyConfig makeElite(EnemyConfig c, const std::vector<EliteTrait>& traits, cons
     c.breakConfig.maximum *= e.breakMultiplier;
     c.tokenCost = std::max(c.tokenCost, e.tokenCost);
     c.level += e.levelBonus;
+    c.weight *= e.weightMultiplier;
     for (EliteTrait trait : traits) {
         switch (trait) {
         case EliteTrait::Armored:
@@ -465,6 +510,7 @@ EnemyConfig makeElite(EnemyConfig c, const std::vector<EliteTrait>& traits, cons
             break;
         case EliteTrait::Immovable:
             c.stability += e.immovableStabilityBonus;
+            c.weight *= e.immovableWeight;
             c.unblockableChance = std::max(c.unblockableChance, e.immovableUnblockableChance);
             break;
         case EliteTrait::Vengeful:

@@ -27,6 +27,9 @@ struct BeatInput {
     int hits = 1;         // Impactos de la acción: las ráfagas no se paran en cada puño
     bool channel = false; // Puños de la Ráfaga
     bool counter = false; // Contraataque tras parry o esquive perfecto
+    bool closing = false; // Cierre de algo largo: remate de la Ráfaga, último golpe de la definitiva o carga completa
+    bool crowd = false;   // Enemigo corriente con más enemigos peleando: romperlo no frena el mundo
+    bool killed = false;  // Lo ha matado
 };
 
 // Posición de la cámara respecto a la de siempre.
@@ -54,6 +57,14 @@ struct Staging {
 struct DramaConfig {
     double accentImpact = 30;     // Impacto desde el que un golpe es acento
     double accentFreeze = 0.11;
+    // Entre los acentos manda la fuerza: cada punto de impacto de más para un poco más el tiempo y abre más la cámara.
+    double accentFreezePerImpact = 0.0025;
+    double accentFreezeMax = 0.21;    // Siempre por debajo del remate
+    double accentCamera = 0.9;        // Cuánto crece el movimiento de cámara del acento más suave al más fuerte
+    double closingImpact = 62;        // Un cierre pesa al menos como un golpe de este impacto…
+    double closingSlow = 0.45;        // …y deja un instante de cámara lenta
+    double closingSlowSeconds = 0.30;
+    double killFreeze = 0.06;         // Matar con un golpe normal también se nota
     double breakFreeze = 0.15;
     double finisherFreeze = 0.24;
     double breakSlow = 0.35;
@@ -95,6 +106,8 @@ struct DramaConfig {
 
 FORGECORE_API Beat beatOf(const BeatInput& in, const DramaConfig& cfg = {});
 FORGECORE_API Staging stagingFor(Beat beat, const DramaConfig& cfg = {});
+// La misma, medida por la fuerza del golpe y por lo que hay alrededor.
+FORGECORE_API Staging stagingFor(const BeatInput& in, const DramaConfig& cfg = {});
 
 FORGECORE_API Staging dodgeStaging(const DramaConfig& cfg = {});
 FORGECORE_API Staging parryStaging(const DramaConfig& cfg = {});

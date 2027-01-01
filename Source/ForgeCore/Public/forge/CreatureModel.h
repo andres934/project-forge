@@ -69,6 +69,9 @@ struct CreatureState {
     double telegraph = 0;  // Aviso del golpe
     char strike = 0;       // 'C' = embestida
     double lunge = 0;      // Mordisco o cornada: 1 al golpear y baja solo
+    double hurt = 0;       // Encaja un golpe: 1 al recibirlo y baja solo
+    double hurtSide = 0;   // Por dónde entra: -1 por su izquierda, 0 de frente, 1 por su derecha
+    double dazed = 0;      // Rota o tambaleándose: cabeza colgando
 };
 using CreaturePose = std::array<BonePose, kCreatureBones>;
 FORGECORE_API CreaturePose creaturePose(CreatureKind kind, const CreatureState& state);

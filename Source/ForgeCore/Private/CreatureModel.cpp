@@ -516,6 +516,16 @@ CreaturePose larvaPose(const CreatureState& s) {
         b.z += s.telegraph * alive * 26 * rear;
         b.pitch = s.telegraph * alive * 34 * rear;
         b.x = s.lunge * alive * (22 - 5.5 * i) - s.telegraph * alive * 5 * rear;
+        // Un golpe la encoge como un fuelle, levanta la cabeza y la dobla hacia el otro lado.
+        const double hurt = s.hurt * alive;
+        b.x -= hurt * (i == 0 ? 11 : i == 1 ? 7 : i == 2 ? 3 : 0);
+        b.z += hurt * (i == 0 ? 9 : i == 1 ? 6 : 0);
+        b.pitch += hurt * (i == 0 ? 26 : i == 1 ? 10 : 0);
+        b.yaw -= hurt * s.hurtSide * (i < 2 ? 24 : 10);
+        b.y -= hurt * s.hurtSide * (i < 2 ? 9 : 4);
+        const double dazed = s.dazed * alive;
+        b.yaw += dazed * std::sin(s.time * 5 - i * 0.7) * 9;
+        b.pitch -= dazed * (i == 0 ? 12 : 0);
         b.yaw += s.fall * (i - 2) * 16;  // Muerta queda enroscada
         b.x += s.fall * std::abs(i - 2) * (i < 2 ? -2.5 : 2.5);
     }
@@ -589,11 +599,25 @@ CreaturePose creaturePose(CreatureKind kind, const CreatureState& s) {
     jaw -= s.lunge * alive * 14;
     forward += s.lunge * alive * 15;
     if (deer && s.gallop) neck -= 22 * run, head += 14 * run;  // Huye con el cuello estirado
+    // Encajar un golpe: la cabeza sale despedida hacia atrás y al lado contrario, el lomo se arquea y las patas de delante frenan.
+    const double hurt = s.hurt * alive, front = 1 - std::min(1.0, std::abs(s.hurtSide));
+    neck += hurt * (boar ? 16 : 26) * (0.4 + 0.6 * front);
+    head += hurt * (boar ? 10 : 16) * front;
+    jaw -= hurt * 20;
+    forward -= hurt * (boar ? 5 : 9) * (0.5 + 0.5 * front);
+    body.pitch += hurt * (boar ? 3.5 : 6) * front;
+    body.yaw -= hurt * s.hurtSide * (boar ? 6 : 11);
+    for (int i = 0; i < 2; ++i) bone(static_cast<B>(static_cast<int>(B::Upper0) + i)).pitch += hurt * (boar ? 9 : 15) * front;
+    const double dazed = s.dazed * alive;
+    neck -= dazed * (boar ? 16 : 26);
+    head -= dazed * 8;
+    jaw -= dazed * 8;
+    body.pitch -= dazed * 3;
     neck -= s.fall * (deer ? 30 : 10);
     bone(B::Neck).pitch = neck;
     bone(B::Neck).x = forward;
     bone(B::Neck).z = deer ? -15 * graze : 0;  // Al pastar, la base del cuello baja entre los hombros
-    bone(B::Neck).yaw = std::sin(s.time * 1.3 + s.seed) * 7 * alive * (1 - std::min(1.0, run)) * (1 - s.telegraph);
+    bone(B::Neck).yaw = std::sin(s.time * 1.3 + s.seed) * 7 * alive * (1 - std::min(1.0, run)) * (1 - s.telegraph) - hurt * s.hurtSide * 30 + dazed * std::sin(s.time * 3.2 + s.seed) * 14;
     bone(B::Head).pitch = head;
     bone(B::Jaw).pitch = jaw - 14 * s.fall;
     bone(B::Tail).yaw = std::sin(s.time * (2 + 5 * run) + s.seed) * (8 + 8 * run) * alive;

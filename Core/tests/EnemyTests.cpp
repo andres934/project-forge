@@ -291,3 +291,70 @@ TEST_CASE("Enemigo: si le pegan estando tranquilo avisa a los aliados") {
     const EnemyCommand c = b.tick(0.05, near(300), false);
     CHECK(c.justAlerted);
 }
+
+TEST_CASE("Enemigo: una habilidad lo saca de la ruptura sin rematarlo") {
+    EnemyConfig c;
+    c.maxHealth = 1000;
+    EnemyBrain b(c, 1);
+    b.receiveHit(1, 1e6, false);
+    CHECK(b.breakMeter().vulnerable());
+    b.receiveHit(1, 30, false, true);
+    CHECK(!b.breakMeter().vulnerable());
+}
+
+TEST_CASE("Enemigo: el peso decide cuánto lo mueve un golpe") {
+    EnemyConfig c;
+    EnemyKnock last{1e9, 1e9};
+    for (const double weight : {0.7, 1.0, 1.8, 2.5}) {
+        c.weight = weight;
+        EnemyBrain b(c, 1);
+        const EnemyKnock k = b.receiveKnock(420, 260, true);
+        CHECK(k.push < last.push && k.push > 0 && k.lift <= last.lift);
+        CHECK(b.airborne() == (k.lift > 0));
+        last = k;
+    }
+    CHECK(last.lift == 0);  // Al bruto un remate no lo levanta del suelo…
+    EnemyBrain heavy(c, 1);
+    CHECK(heavy.receiveKnock(0, 750).lift > 0);  // …pero una patada que lanza, un poco sí
+}
+
+TEST_CASE("Enemigo: en el aire no ataca y al caer tarda en recomponerse") {
+    EnemyConfig c;
+    c.combos = {"N"};
+    EnemyPerception p;
+    p.targetValid = p.seen = true;
+    p.distance = 100;
+    for (const bool knockdown : {false, true}) {
+        EnemyBrain b(c, 1);
+        for (int i = 0; i < 600 && !b.telegraphing(); ++i) b.tick(1.0 / 60, p, true);
+        CHECK(b.telegraphing());
+        b.receiveKnock(0, 400, knockdown);
+        CHECK(b.airborne() && !b.telegraphing() && b.knockedDown() == knockdown);
+        for (int i = 0; i < 60; ++i) CHECK(!b.tick(1.0 / 60, p, true).strike && !b.telegraphing());
+        b.land();
+        CHECK(!b.airborne() && b.grounded());
+        double down = 0;
+        while (b.grounded() && down < 5) b.tick(1.0 / 60, p, true), down += 1.0 / 60;
+        CHECK(std::abs(down - (knockdown ? c.knockdownSeconds : c.landSeconds)) < 0.05);
+        for (int i = 0; i < 600 && !b.telegraphing(); ++i) b.tick(1.0 / 60, p, true);
+        CHECK(b.telegraphing());  // Vuelve a la pelea
+    }
+    // Sin aviso de aterrizaje tampoco se queda colgado.
+    EnemyBrain lost(c, 1);
+    lost.receiveKnock(0, 400);
+    for (int i = 0; i < 400; ++i) lost.tick(1.0 / 60, p, true);
+    CHECK(!lost.airborne() && !lost.grounded());
+}
+
+TEST_CASE("Enemigo: un ataque imparable no se corta lanzándolo") {
+    EnemyConfig c;
+    c.combos = {"I"};
+    EnemyBrain b(c, 1);
+    EnemyPerception p;
+    p.targetValid = p.seen = true;
+    p.distance = 100;
+    for (int i = 0; i < 600 && !b.telegraphing(); ++i) b.tick(1.0 / 60, p, true);
+    CHECK(b.telegraphing());
+    const EnemyKnock k = b.receiveKnock(900, 750);
+    CHECK(k.push == 0 && k.lift == 0 && b.telegraphing() && !b.airborne());
+}

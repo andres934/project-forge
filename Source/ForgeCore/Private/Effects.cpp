@@ -251,6 +251,27 @@ std::vector<FxRecipe> buildCatalog() {
         }, light(Flow, 1.6, 500, 0.3)});
     }
 
+    // ================= De qué está hecho lo golpeado =================
+    r.push_back({"trozos_tela", {dust(5, 300, 70, 20, 0.32, {0.62, 0.55, 0.45}, 0.35)}, {}});
+    {
+        FxEmitter tufts = shards(7, 380, 75, 9, 0.5, {0.30, 0.25, 0.20}, {0.30, 0.25, 0.20}, FxBlend::Alpha, 1);
+        tufts.drag = 5;
+        tufts.gravity = 320;  // El pelo flota
+        r.push_back({"trozos_pelo", {tufts, dust(3, 220, 80, 18, 0.35, {0.42, 0.36, 0.30}, 0.3)}, {}});
+    }
+    r.push_back({"trozos_placa", {
+        sparks(10, 1100, 75, 6, 0.28, White, Gold, 6),
+        shards(5, 620, 70, 8, 0.5, {0.34, 0.34, 0.36}, {0.24, 0.24, 0.26}, FxBlend::Alpha, 1),
+    }, {}});
+    r.push_back({"trozos_quitina", {
+        shards(9, 680, 75, 8, 0.5, {0.24, 0.16, 0.30}, {0.16, 0.10, 0.20}, FxBlend::Alpha, 1),
+        sparks(5, 800, 70, 5, 0.25, {0.75, 0.45, 1.0}, {0.45, 0.15, 0.8}, 3),
+    }, {}});
+    r.push_back({"trozos_madera", {
+        shards(9, 560, 75, 10, 0.55, {0.46, 0.31, 0.17}, {0.34, 0.22, 0.12}, FxBlend::Alpha, 1),
+        dust(3, 220, 80, 20, 0.4, {0.55, 0.42, 0.28}, 0.3),
+    }, {}});
+
     // ================= Combo Relámpago =================
     const FxColor pale{1.0, 0.86, 0.50};
     {

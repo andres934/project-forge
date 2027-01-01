@@ -137,3 +137,37 @@ TEST_CASE("Las metricas se exportan a CSV y JSON") {
     log.add(3.0, "golpe");
     CHECK(log.count("golpe") == 1);
 }
+
+TEST_CASE("Solo remata el combo: una habilidad saca al enemigo de la ruptura sin daño extra") {
+    const AttackAction a = gauntletMoveset().combo[0];
+    const auto roll = [&](bool broken, bool canFinish, bool own) {
+        Random rng(5);
+        HitContext ctx;
+        ctx.baseDamage = 100;
+        ctx.targetVulnerable = broken;
+        ctx.canFinish = canFinish;
+        ctx.ownBreak = own;
+        return resolvePlayerHit(a, ctx, rng);
+    };
+    const HitOutcome combo = roll(true, true, false), ability = roll(true, false, false), fresh = roll(false, false, false);
+    CHECK(combo.finisher && !combo.releases && combo.critical);
+    CHECK(!ability.finisher && ability.releases && !ability.critical);
+    CHECK(ability.damage == fresh.damage && combo.damage > ability.damage);  // Lo mismo que a un enemigo entero
+    CHECK(!fresh.releases);
+    // Los golpes siguientes de la habilidad que lo ha roto ni rematan ni le quitan el aturdimiento.
+    const HitOutcome same = roll(true, false, true);
+    CHECK(!same.finisher && !same.releases);
+}
+
+TEST_CASE("Combo: deshacer el último golpe pedido repite el mismo") {
+    const WeaponMoveset m = gauntletMoveset();
+    ComboTracker combo;
+    combo.setMoveset(&m);
+    const std::string first = combo.nextLight().id;
+    combo.undo();
+    CHECK(combo.step() == 0 && combo.nextLight().id == first);
+    for (std::size_t i = 1; i < m.combo.size(); ++i) combo.nextLight();
+    CHECK(combo.step() == 0);
+    combo.undo();
+    CHECK(combo.nextLight().id == m.combo.back().id);
+}

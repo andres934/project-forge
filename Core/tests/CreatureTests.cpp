@@ -94,3 +94,26 @@ TEST_CASE("Criaturas: se eligen por su nombre") {
     CHECK(parseCreatureKind("larva", kind) && kind == CreatureKind::Larva);
     CHECK(!parseCreatureKind("", kind) && !parseCreatureKind("oso", kind));
 }
+
+TEST_CASE("Criaturas: encajar un golpe se ve, va hacia el lado contrario y no toca a las muertas") {
+    for (const CreatureKind kind : {CreatureKind::Wolf, CreatureKind::Boar, CreatureKind::Deer, CreatureKind::Larva}) {
+        const CreatureBone skull = kind == CreatureKind::Larva ? CreatureBone::Segment0 : CreatureBone::Head;
+        const RigPoint rest = creatureJoints(kind)[static_cast<std::size_t>(skull)].at;
+        const RigPoint nose{rest.x + 15, rest.y, rest.z};
+        const auto at = [&](const CreatureState& s) { return creatureToWorld(kind, creaturePose(kind, s), skull, nose); };
+        CreatureState calm, front, left, right;
+        front.hurt = left.hurt = right.hurt = 1;
+        left.hurtSide = -1;
+        right.hurtSide = 1;
+        CHECK(at(front).x < at(calm).x - 4);           // De frente, hacia atrás
+        CHECK(at(front).z > at(calm).z + 2);           // …y la cabeza arriba
+        CHECK((at(left).y - at(calm).y) * (at(right).y - at(calm).y) < 0);
+        CHECK(std::abs(at(left).y - at(right).y) > 10);
+        CreatureState dead = front, corpse;
+        dead.fall = corpse.fall = 1;
+        CHECK(std::abs(at(dead).x - at(corpse).x) < 1e-9 && std::abs(at(dead).z - at(corpse).z) < 1e-9);
+        CreatureState dazed;
+        dazed.dazed = 1;
+        CHECK(at(dazed).z < at(calm).z - 1);
+    }
+}

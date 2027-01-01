@@ -92,6 +92,12 @@ struct EnemyConfig {
     double staggerImmunity = 1.5;  // s tras un tambaleo en que no se le puede volver a tambalear
     double parriedStun = 1.2;
 
+    // Peso (1 = saqueador raso): cuánto lo mueven los empujones y lanzamientos y cuánto acusa el cuerpo cada golpe.
+    double weight = 1.0;
+    double minLift = 140;           // cm/s: si su peso deja el lanzamiento en menos, no despega
+    double landSeconds = 0.35;      // s que tarda en recomponerse al caer de un lanzamiento
+    double knockdownSeconds = 0.9;  // s en levantarse tras un remate que lo ha tumbado
+
     // Percepción y persecución (2.5): persigue mientras vea u oiga al jugador.
     double alertTime = 0.5;    // s de reacción
     double loseTime = 5.0;     // s sin verlo ni oírlo para darse por perdido
@@ -182,6 +188,15 @@ struct EnemyHitReaction {
     bool died = false;
 };
 
+// Lo que un empujón o lanzamiento mueve de verdad a un enemigo (cm/s).
+struct EnemyKnock {
+    double push = 0;
+    double lift = 0;
+};
+
+// Cuánto se mueve un cuerpo de ese peso respecto al saqueador raso (0,25–1,35).
+FORGECORE_API double weightResponse(double weight);
+
 class FORGECORE_API EnemyBrain {
 public:
     explicit EnemyBrain(EnemyConfig config = {}, std::uint64_t seed = 1);
@@ -189,7 +204,16 @@ public:
     EnemyCommand tick(double dt, const EnemyPerception& perception, bool hasToken);
 
     // Golpe del jugador ya resuelto (resolvePlayerHit).
-    EnemyHitReaction receiveHit(double damage, double impact, bool finisher);
+    // releases: una habilidad lo saca de la ruptura sin rematarlo.
+    EnemyHitReaction receiveHit(double damage, double impact, bool finisher, bool releases = false);
+    // Empujón o lanzamiento, ya repartido según su peso. En el aire no ataca ni gira hasta caer (land). Los ataques
+    // imparables no se cortan: tampoco se le mueve.
+    EnemyKnock receiveKnock(double push, double lift, bool knockdown = false);
+    void land();
+    bool airborne() const { return airborne_; }
+    bool grounded() const { return downLeft_ > 0; }   // Ha caído y se está recomponiendo
+    bool knockedDown() const { return knockdown_ && (airborne_ || downLeft_ > 0); }
+    double downLeft() const { return downLeft_; }
     // El jugador desvió su golpe con parry: descolocado y ruptura (2.3).
     void receiveParry(double breakImpact);
     // Un aliado o un golpe le avisa de que hay pelea.
@@ -250,6 +274,10 @@ private:
     int hitStreak_ = 0;
     double sinceHit_ = 1e9;
     bool vengeance_ = false;
+    bool airborne_ = false;
+    bool knockdown_ = false;
+    double airTime_ = 0;
+    double downLeft_ = 0;
 };
 
 // ---- Élites (5.3) ----
@@ -266,6 +294,7 @@ struct EliteConfig {
     double breakMultiplier = 1.5;   // Barra de ruptura más grande
     int tokenCost = 2;
     int levelBonus = 2;
+    double weightMultiplier = 1.3;
     // Acorazado
     double armoredDamageTaken = 0.7;
     double armoredBreakResistance = 1.5;
@@ -276,6 +305,7 @@ struct EliteConfig {
     // Inamovible
     double immovableStabilityBonus = 40;
     double immovableUnblockableChance = 0.35;
+    double immovableWeight = 1.8;
     // Vengativo
     int vengefulHits = 3;
     // Caudillo

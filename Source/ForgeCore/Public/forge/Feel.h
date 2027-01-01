@@ -18,6 +18,9 @@ namespace forge {
 
 enum class ImpactTier { Light, Medium, Heavy, Finisher };
 
+// De qué está hecho lo que golpeas: una capa corta de sonido y unos trozos encima del golpe de siempre.
+enum class HitMaterial { Cloth, Fur, Armour, Chitin, Wood };
+
 struct ImpactInput {
     std::string action;      // Id de la acción: decide hacia dónde saltan las chispas
     double impact = 0;       // Impacto de la acción (no del arma): decide el escalón
@@ -27,6 +30,8 @@ struct ImpactInput {
     bool counter = false;
     bool killed = false;
     int chain = 0;           // Golpes seguidos (paso del combo o golpe de la Ráfaga): el tono va subiendo
+    HitMaterial material = HitMaterial::Cloth;
+    bool burst = false;      // Puño de una ráfaga: suena el material, pero no suelta trozos
 };
 
 struct SoundPlay {
@@ -50,16 +55,54 @@ struct ImpactFeel {
 struct FeelConfig {
     double mediumImpact = 18;   // Desde aquí el golpe es medio…
     double heavyImpact = 38;    // …y desde aquí, pesado
+    double heavySpan = 50;      // Impacto de más con el que un golpe pesado llega a su máximo de cámara
+    double heavyKick = 5;       // cm de empujón de cámara que gana hasta ahí
+    double heavyFov = 1.5;      // grados de campo de visión que gana hasta ahí
+    double heavyScale = 0.25;   // Cuánto crecen los efectos hasta ahí
+    double kickMax = 17;        // cm: ningún golpe empuja la cámara tanto como el remate
     double chainPitch = 0.035;  // Cuánto sube el tono por golpe seguido
     double chainPitchMax = 0.28;
 };
 
 FORGECORE_API ImpactTier impactTier(const ImpactInput& in, const FeelConfig& cfg = {});
+FORGECORE_API const char* materialSound(HitMaterial material);
+FORGECORE_API const char* materialEffect(HitMaterial material);
 // Golpes del combo Relámpago: dorados, con rayos.
 FORGECORE_API bool isLightning(const std::string& action);
 FORGECORE_API ImpactFeel impactFeel(const ImpactInput& in, const FeelConfig& cfg = {});
 // Los rayos de ese golpe: entran por el puño y salen reach cm por la espalda del enemigo. Se redibujan un par de veces, como a mano.
 FORGECORE_API void strikeLightning(FxSystem& fx, const FxVec& at, const FxVec& axis, double reach);
+
+// Sacudida de cámara: una oscilación suave en la dirección del golpe que se apaga, en vez de saltos al azar.
+struct ShakeConfig {
+    double distance = 9;       // cm a fuerza 1
+    double roll = 0.5;         // grados a fuerza 1
+    double frequency = 11;     // vaivenes por segundo al empezar; baja al apagarse
+    double decay = 7;          // 1/s
+    double heldPace = 0.22;    // Ritmo durante la micro-pausa: el movimiento fuerte llega cuando el golpe sale
+};
+struct ShakeOffset {
+    double side = 0, up = 0;   // cm
+    double roll = 0;           // grados
+};
+class FORGECORE_API CameraShake {
+public:
+    // strength 0–1; side y up: hacia dónde va el golpe en la pantalla. Uno más flojo no pisa al que está sonando.
+    void hit(double strength, double side, double up);
+    ShakeOffset tick(double dt, bool held, const ShakeConfig& cfg = {});
+    bool active() const { return strength_ > 0; }
+    double strength() const { return strength_; }
+    void reset() { *this = CameraShake(); }
+
+private:
+    double strength_ = 0;
+    double phase_ = 0;
+    double side_ = 0, up_ = 1;
+    ShakeOffset from_, now_;   // Un golpe a mitad de otro parte de donde esté la cámara
+    double blend_ = 0;
+};
+// Temblor del golpeado mientras el tiempo está parado: cm a un lado y a otro en la dirección del golpe. t, s reales.
+FORGECORE_API double hitShudder(double t, double seconds, double centimeters);
 
 // Hacia dónde va el golpe, en ejes del personaje: x delante, y derecha, z arriba (normalizado).
 FORGECORE_API FxVec strikeAxis(const std::string& action);
